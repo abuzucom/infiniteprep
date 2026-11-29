@@ -37,10 +37,20 @@ def test_path_change_keeps_playback(qtbot: Any, tmp_path: Path, monkeypatch: Any
         return SpectrumWaveform(peaks, peaks, peaks, peaks, TRACK_SECONDS)
 
     monkeypatch.setattr("infiniteprep.ui.waveform_worker.analyze_waveform", analyze)
+    # The worker reads the track for the fallback overview, calls analyze, and then
+    # reads the track again for the fake-lossless check. Either detection signal
+    # marks the end of the last read. Windows refuses to rename a file that a worker
+    # still holds open.
+    finished_generations: list[int] = []
+    panel.waveform_pool.fake_lossless_ready.connect(
+        lambda _file_id, generation, _result: finished_generations.append(generation)
+    )
+    panel.waveform_pool.fake_lossless_failed.connect(
+        lambda _file_id, generation, _message: finished_generations.append(generation)
+    )
     panel.load_file_asset(asset.id)
-    # The worker reads the track for the fallback overview before it calls analyze.
-    # Windows refuses to rename a file that a worker still holds open.
     qtbot.waitUntil(lambda: track in analyzed_paths, timeout=ANALYSIS_WAIT_TIMEOUT_MS)
+    qtbot.waitUntil(lambda: bool(finished_generations), timeout=ANALYSIS_WAIT_TIMEOUT_MS)
     loaded_path = panel.audio_player.current_file_path
     panel.audio_player.seek_to_seconds(SEEK_SECONDS)
     panel.audio_player.toggle_play_pause()
