@@ -5,6 +5,13 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.96.4] (2026-11-29)
+
+### Fixed
+
+- A test that blocks for 60 seconds prints the stack of every thread. A hung CI run now names the blocking call before the 25 minute job limit cancels it.
+- The `requirements-lock.txt` header names the current project version. The pins and hashes stay unchanged.
+
 ## [0.96.3] (2026-11-28)
 
 ### Added

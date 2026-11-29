@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "infiniteprep"
-version = "0.96.3"
+version = "0.96.4"
 description = "Cross-platform DJ music metadata identification, analysis, review, and tag management application"
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -44,6 +44,9 @@ where = ["src"]
 testpaths = ["tests"]
 pythonpath = ["src", "."]
 addopts = "-v"
+# A test that blocks this long prints every thread stack. The dump lands in
+# the log well before the 25 minute test-matrix job limit cancels the run.
+faulthandler_timeout = 60
 
 [tool.coverage.run]
 source = ["src/infiniteprep"]
