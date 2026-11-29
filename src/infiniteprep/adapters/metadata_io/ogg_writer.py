@@ -99,8 +99,19 @@ def write_ogg_tags(data: bytes, fields: Mapping[str, str]) -> bytes:
 
 
 def check_ogg_writable(data: bytes) -> None:
-    """Raise OggWriteError when an Ogg file cannot carry a tag write."""
-    write_ogg_tags(data, {})
+    """Raise OggWriteError when an Ogg file cannot carry a tag write.
+
+    The check reads and validates the pages only. It never rebuilds the file, so the preview
+    stays cheap.
+    """
+    _validate_for_write(data)
+
+
+def _validate_for_write(data: bytes) -> None:
+    """Refuse a stream that the writer cannot rename."""
+    pages = _read_pages(data)
+    codec = _detect_codec(data, pages)
+    _split_pages(pages, _header_packet_count(codec))
 
 
 def _read_pages(data: bytes) -> list[OggPage]:
@@ -239,7 +250,10 @@ def _render_comment(codec: str, original: bytes, fields: Mapping[str, str]) -> b
     comment = parse_vorbis_comment(body)
     for name, value in fields.items():
         comment = replace_field(comment, name, [value])
-    return magic + render_vorbis_comment(comment) + suffix
+    rendered = magic + render_vorbis_comment(comment) + suffix
+    if len(rendered) > MAX_HEADER_PACKET:
+        raise OggWriteError("The Ogg comment packet is larger than the writer allows.")
+    return rendered
 
 
 def _build_header_pages(

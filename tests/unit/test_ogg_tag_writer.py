@@ -205,6 +205,30 @@ def test_bad_page_checksum_is_refused() -> None:
         write_ogg_tags(bytes(data), _comment_fields())
 
 
+def test_failed_write_keeps_the_source(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A write that fails after the copy was written leaves the source file unchanged."""
+    adapter = MetadataTagAdapter()
+    repo = Repository(DatabaseManager(":memory:"))
+    source = tmp_path / "track.ogg"
+    source.write_bytes(sa.build_ogg_vorbis_bytes())
+    before = source.read_bytes()
+    asset = _import_track(repo, adapter, source)
+    service = WriteService(repo, adapter, backup_dir=tmp_path / "backups")
+    plan = service.build_batch_preview([asset.id])[0]
+    write_tags = adapter._write_ogg_tags
+
+    def fail_after_write(path: Path, tags: dict[str, str]) -> None:
+        write_tags(path, tags)
+        raise OSError("The write failed after the copy was written.")
+
+    monkeypatch.setattr(adapter, "_write_ogg_tags", fail_after_write)
+
+    with pytest.raises(OSError, match="failed after the copy"):
+        service.apply_single_plan(plan)
+
+    assert source.read_bytes() == before
+
+
 def test_changed_audio_byte_fails_write(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """An audio packet that changes during a write fails the write and keeps the file."""
     adapter = MetadataTagAdapter()

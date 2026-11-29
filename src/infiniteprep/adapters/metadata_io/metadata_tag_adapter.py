@@ -190,6 +190,15 @@ FIRST_PRINTABLE_ASCII: Final[int] = 0x20
 BACKUP_NAME_REPLACEMENT: Final[str] = "_"
 
 
+def _file_is_writable(path: Path) -> bool:
+    """Return whether the app can rewrite the file.
+
+    The access check follows the effective permissions. The mode check covers a run with
+    elevated privileges, where the access check reports a read-only file as writable.
+    """
+    return os.access(path, os.W_OK) and bool(path.stat().st_mode & 0o200)
+
+
 class SourceChangedDuringWriteError(OSError):
     """Raised when another program changes the source before the written copy replaces it.
 
@@ -1175,7 +1184,7 @@ class MetadataTagAdapter:
         if not source_path.exists():
             errors.append(f"Source file missing at {source_path}; re-import or locate file.")
             return errors
-        if not os.access(source_path, os.W_OK):
+        if not _file_is_writable(source_path):
             errors.append(
                 "The file is read-only, so a tag write would fail. "
                 "Fix the file permissions and try again."
