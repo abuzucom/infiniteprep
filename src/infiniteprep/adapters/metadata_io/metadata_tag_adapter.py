@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any, BinaryIO, Final
 
 from infiniteprep import __version__
+from infiniteprep.adapters.metadata_io import _riff_walk
 from infiniteprep.adapters.metadata_io.audio_payload import (
     AudioPayloadVerificationError,
     compute_audio_payload_digest,
@@ -369,23 +370,14 @@ def _riff_chunk_spans(
     A chunk whose size passes the end of data raises ValueError. With stop_at_damage the
     walk ends there and returns the chunks before the damage.
     """
-    spans: list[tuple[bytes, int, int, int]] = []
-    offset = start
-    total_length = len(data)
-    while offset + RIFF_CHUNK_HEADER_SIZE <= total_length:
-        chunk_id = data[offset : offset + RIFF_FOURCC_SIZE]
-        size_field = data[offset + RIFF_FOURCC_SIZE : offset + RIFF_CHUNK_HEADER_SIZE]
-        payload_start = offset + RIFF_CHUNK_HEADER_SIZE
-        payload_end = payload_start + struct.unpack("<I", size_field)[0]
-        if payload_end > total_length:
-            if stop_at_damage:
-                return spans
+    walk = _riff_walk.walk_form_chunks(data, start, len(data), "<I")
+    spans = walk.spans
+    if walk.damage is not None:
+        if stop_at_damage:
+            spans = spans[:-1]
+        else:
             raise ValueError("Malformed WAV file: RIFF subchunk size exceeds file bounds.")
-        pad_size = (payload_end - payload_start) % RIFF_CHUNK_ALIGNMENT
-        chunk_end = min(total_length, payload_end + pad_size)
-        spans.append((chunk_id, payload_start, payload_end, chunk_end))
-        offset = chunk_end
-    return spans
+    return [(span.chunk_id, span.payload_start, span.payload_end, span.stop) for span in spans]
 
 
 def _is_list_info(data: bytes, chunk_id: bytes, payload_start: int) -> bool:

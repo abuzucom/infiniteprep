@@ -11,6 +11,7 @@ import struct
 from dataclasses import dataclass
 from typing import Final
 
+from infiniteprep.adapters.metadata_io import _riff_walk
 from infiniteprep.adapters.metadata_io.id3v2 import (
     HEADER_SIZE,
     ID3_MAGIC,
@@ -21,11 +22,9 @@ from infiniteprep.adapters.metadata_io.id3v2 import (
     tag_size_from_header,
 )
 
-CHUNK_ID_SIZE: Final[int] = 4
 CHUNK_HEADER_SIZE: Final[int] = 8
 FORM_HEADER_SIZE: Final[int] = 12
-# Byte ranges of the form header: magic, then the size field, then the form type.
-FORM_SIZE_FIELD: Final[slice] = slice(CHUNK_ID_SIZE, CHUNK_HEADER_SIZE)
+# Byte range of the form type inside the form header, after the magic and size field.
 FORM_TYPE_FIELD: Final[slice] = slice(CHUNK_HEADER_SIZE, FORM_HEADER_SIZE)
 MAX_CHUNK_SIZE: Final[int] = 0xFFFFFFFF
 ID3_CHUNK_IDS: Final[frozenset[bytes]] = frozenset({b"id3 ", b"ID3 "})
@@ -154,39 +153,42 @@ def _write_chunk_tag(data: bytes, tag: Id3Tag, container: _Container) -> bytes:
 def _parse_form(data: bytes, container: _Container) -> _FormLayout:
     """Walk the chunks of a RIFF or FORM file, raising AudioContainerError on damage."""
     end = _form_end(data, container)
-    chunks: list[_Chunk] = []
-    offset = FORM_HEADER_SIZE
-    while offset + CHUNK_HEADER_SIZE <= end:
-        chunk = _read_chunk(data, offset, end, container)
-        chunks.append(chunk)
-        offset = chunk.end
-    return _FormLayout(tuple(chunks), data[offset:end], data[end:])
+    walk = _riff_walk.walk_form_chunks(data, FORM_HEADER_SIZE, end, container.size_format)
+    if walk.damage is not None:
+        raise _damaged_chunk(walk.damage.chunk_id, container)
+    chunks = tuple(_to_chunk(data, span) for span in walk.spans)
+    return _FormLayout(chunks, data[walk.stop : end], data[end:])
+
+
+def _damaged_chunk(chunk_id: bytes, container: _Container) -> AudioContainerError:
+    """Return the refusal for a chunk whose body passes the form end."""
+    chunk_name = chunk_id.decode("latin-1")
+    return AudioContainerError(
+        f"The {chunk_name!r} chunk runs past the end; the {container.name} file is damaged."
+    )
 
 
 def _form_end(data: bytes, container: _Container) -> int:
     """Check the form header and return where its declared size ends, within the data."""
-    magic_ok = data[: len(container.magic)] == container.magic
-    form_type = data[FORM_TYPE_FIELD]
-    if len(data) < FORM_HEADER_SIZE or not magic_ok or form_type not in container.form_types:
+    end = _riff_walk.form_end(
+        data,
+        magic=container.magic,
+        form_types=container.form_types,
+        size_format=container.size_format,
+    )
+    if end is None:
         raise AudioContainerError(f"Data is not a {container.name} file; check the file type.")
-    declared = struct.unpack(container.size_format, data[FORM_SIZE_FIELD])[0]
-    return min(CHUNK_HEADER_SIZE + declared, len(data))
+    return end
 
 
-def _read_chunk(data: bytes, offset: int, end: int, container: _Container) -> _Chunk:
-    """Read the chunk at offset, raising AudioContainerError when its body passes end."""
-    chunk_id = data[offset : offset + CHUNK_ID_SIZE]
-    size_field = data[offset + CHUNK_ID_SIZE : offset + CHUNK_HEADER_SIZE]
-    size = struct.unpack(container.size_format, size_field)[0]
-    body_start = offset + CHUNK_HEADER_SIZE
-    if body_start + size > end:
-        chunk_name = chunk_id.decode("latin-1")
-        raise AudioContainerError(
-            f"The {chunk_name!r} chunk runs past the end; the {container.name} file is damaged."
-        )
-    # A final chunk may omit its pad byte, so the chunk end never passes the form end.
-    chunk_end = min(body_start + size + size % 2, end)
-    return _Chunk(chunk_id, offset, chunk_end, data[body_start : body_start + size])
+def _to_chunk(data: bytes, span: _riff_walk.ChunkSpan) -> _Chunk:
+    """Convert one walked span into a chunk with its body copied out."""
+    return _Chunk(
+        span.chunk_id,
+        span.start,
+        span.stop,
+        data[span.payload_start : span.payload_end],
+    )
 
 
 def _build_chunk(chunk_id: bytes, body: bytes, container: _Container) -> bytes:

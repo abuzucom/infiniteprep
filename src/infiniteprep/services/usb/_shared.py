@@ -19,7 +19,8 @@ import stat
 import subprocess
 import sys
 import tempfile
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, Final
@@ -518,25 +519,59 @@ def normalize_iso_utc(raw_text: str, field_name: str = "timestamp") -> str:
     return parse_utc_datetime(raw_text, field_name).isoformat().replace("+00:00", "Z")
 
 
-def _ensure_confined_root(allowed_root: Path, *, create: bool) -> Path:
+def _default_root_symlink_message(allowed_root: Path) -> str:
+    """Return the shared refusal for a linked storage root."""
+    return f"Storage root cannot be a symbolic link: {allowed_root}"
+
+
+def _default_component_symlink_message(part: str) -> str:
+    """Return the shared refusal for a linked path component."""
+    return f"Path component cannot be a symbolic link: {part}"
+
+
+@dataclass(frozen=True)
+class ConfinementMessages:
+    """Refusal text for the confinement helpers, so each caller keeps its own wording."""
+
+    root_symlink: Callable[[Path], str] = _default_root_symlink_message
+    component_symlink: Callable[[str], str] = _default_component_symlink_message
+    # A set callable turns a missing root into ValueError instead of a None yield.
+    missing_root: Callable[[Path], str] | None = None
+
+
+DEFAULT_CONFINEMENT_MESSAGES: Final[ConfinementMessages] = ConfinementMessages()
+
+
+def _ensure_confined_root(
+    allowed_root: Path,
+    *,
+    create: bool,
+    messages: ConfinementMessages = DEFAULT_CONFINEMENT_MESSAGES,
+) -> Path:
     """Verify allowed_root is not a symlink and return its resolved directory path."""
     if is_symlink_or_reparse_point(allowed_root):
-        raise ValueError(f"Storage root cannot be a symbolic link: {allowed_root}")
+        raise ValueError(messages.root_symlink(allowed_root))
     if create:
         allowed_root.mkdir(parents=True, exist_ok=True)
     elif not allowed_root.exists():
         raise FileNotFoundError(allowed_root)
     if is_symlink_or_reparse_point(allowed_root):
-        raise ValueError(f"Storage root cannot be a symbolic link: {allowed_root}")
+        raise ValueError(messages.root_symlink(allowed_root))
     resolved_root = allowed_root.resolve(strict=True)
     if not resolved_root.is_dir():
         raise ValueError(f"Storage root is not a directory: {allowed_root}")
     return resolved_root
 
 
-def validate_confined_ancestors(target_dir: Path, allowed_root: Path, *, create: bool) -> Path:
+def validate_confined_ancestors(
+    target_dir: Path,
+    allowed_root: Path,
+    *,
+    create: bool,
+    messages: ConfinementMessages = DEFAULT_CONFINEMENT_MESSAGES,
+) -> Path:
     """Walk components from allowed_root to target_dir, rejecting symlinks and escapes."""
-    resolved_root = _ensure_confined_root(allowed_root, create=create)
+    resolved_root = _ensure_confined_root(allowed_root, create=create, messages=messages)
     try:
         relative = target_dir.relative_to(allowed_root)
     except ValueError as exc:
@@ -545,7 +580,7 @@ def validate_confined_ancestors(target_dir: Path, allowed_root: Path, *, create:
     for part in relative.parts:
         current = current / part
         if is_symlink_or_reparse_point(current):
-            raise ValueError(f"Path component cannot be a symbolic link: {current}")
+            raise ValueError(messages.component_symlink(str(current)))
         if create and not current.exists():
             current.mkdir(exist_ok=True)
         elif not current.exists():
@@ -556,7 +591,13 @@ def validate_confined_ancestors(target_dir: Path, allowed_root: Path, *, create:
     return resolved_target
 
 
-def _open_posix_dir_step(current_fd: int, part: str, *, create: bool) -> int | None:
+def _open_posix_dir_step(
+    current_fd: int,
+    part: str,
+    *,
+    create: bool,
+    messages: ConfinementMessages = DEFAULT_CONFINEMENT_MESSAGES,
+) -> int | None:
     """Open one child directory relative to current_fd without following symlinks."""
     if create:
         with contextlib.suppress(FileExistsError):
@@ -568,16 +609,20 @@ def _open_posix_dir_step(current_fd: int, part: str, *, create: bool) -> int | N
         return None
     except OSError as exc:
         if exc.errno in (errno.ELOOP, errno.ENOTDIR):
-            raise ValueError(f"Path component cannot be a symbolic link: {part}") from exc
+            raise ValueError(messages.component_symlink(part)) from exc
         raise
 
 
 def _open_posix_confined_dir(
-    target_dir: Path, allowed_root: Path, *, create: bool
+    target_dir: Path,
+    allowed_root: Path,
+    *,
+    create: bool,
+    messages: ConfinementMessages = DEFAULT_CONFINEMENT_MESSAGES,
 ) -> tuple[Path, int] | None:
     """Walk components with dir_fd + O_NOFOLLOW from allowed_root to target_dir."""
     if is_symlink_or_reparse_point(allowed_root):
-        raise ValueError(f"Storage root cannot be a symbolic link: {allowed_root}")
+        raise ValueError(messages.root_symlink(allowed_root))
     if create:
         allowed_root.mkdir(parents=True, exist_ok=True)
     elif not allowed_root.exists():
@@ -591,11 +636,11 @@ def _open_posix_confined_dir(
         current_fd = os.open(allowed_root, flags)
     except OSError as exc:
         if exc.errno in (errno.ELOOP, errno.ENOTDIR):
-            raise ValueError(f"Storage root cannot be a symbolic link: {allowed_root}") from exc
+            raise ValueError(messages.root_symlink(allowed_root)) from exc
         raise
     for part in relative.parts:
         try:
-            next_fd = _open_posix_dir_step(current_fd, part, create=create)
+            next_fd = _open_posix_dir_step(current_fd, part, create=create, messages=messages)
         finally:
             os.close(current_fd)
         if next_fd is None:
@@ -606,11 +651,20 @@ def _open_posix_confined_dir(
 
 @contextlib.contextmanager
 def open_confined_directory_context(
-    target_dir: Path, allowed_root: Path, *, create: bool
+    target_dir: Path,
+    allowed_root: Path,
+    *,
+    create: bool,
+    messages: ConfinementMessages = DEFAULT_CONFINEMENT_MESSAGES,
 ) -> Iterator[tuple[Path, int | None] | None]:
     """Yield (resolved_dir, optional_dir_fd) confined strictly under allowed_root."""
+    missing_root_message = messages.missing_root
+    if not create and missing_root_message is not None and not allowed_root.exists():
+        raise ValueError(missing_root_message(allowed_root))
     if supports_dir_fd_nofollow():
-        opened = _open_posix_confined_dir(target_dir, allowed_root, create=create)
+        opened = _open_posix_confined_dir(
+            target_dir, allowed_root, create=create, messages=messages
+        )
         if opened is None:
             yield None
             return
@@ -621,7 +675,9 @@ def open_confined_directory_context(
             os.close(dir_fd)
         return
     try:
-        resolved_dir = validate_confined_ancestors(target_dir, allowed_root, create=create)
+        resolved_dir = validate_confined_ancestors(
+            target_dir, allowed_root, create=create, messages=messages
+        )
     except FileNotFoundError:
         yield None
         return
@@ -639,7 +695,12 @@ def open_confined_directory_context(
 
 
 def read_confined_dir_json_text(
-    resolved_dir: Path, file_name: str, *, dir_fd: int | None, max_bytes: int = MAX_USB_JSON_BYTES
+    resolved_dir: Path,
+    file_name: str,
+    *,
+    dir_fd: int | None,
+    max_bytes: int = MAX_USB_JSON_BYTES,
+    symlink_message: str | None = None,
 ) -> str | None:
     """Read UTF-8 JSON text from file_name inside a confined directory handle or dir_fd."""
     nonblock = getattr(os, "O_NONBLOCK", 0)
@@ -649,6 +710,10 @@ def read_confined_dir_json_text(
             descriptor = os.open(file_name, flags, dir_fd=dir_fd)
         except FileNotFoundError:
             return None
+        except OSError as exc:
+            if exc.errno == errno.ELOOP and symlink_message is not None:
+                raise ValueError(symlink_message) from exc
+            raise
         return read_bounded_fd_utf8(descriptor, max_bytes=max_bytes)
     if sys.platform == "win32":
         descriptor = open_win32_confined_read_fd(resolved_dir / file_name, resolved_dir)
@@ -659,6 +724,10 @@ def read_confined_dir_json_text(
         descriptor = os.open(target, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | nonblock)
     except FileNotFoundError:
         return None
+    except OSError as exc:
+        if exc.errno == errno.ELOOP and symlink_message is not None:
+            raise ValueError(symlink_message) from exc
+        raise
     try:
         verify_fd_identity_and_parent(descriptor, target, resolved_dir)
     except BaseException:

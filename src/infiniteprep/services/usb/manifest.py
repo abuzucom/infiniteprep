@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import contextlib
-import errno
 import hashlib
 import json
 import os
@@ -15,19 +14,15 @@ from pathlib import Path
 from typing import Final
 
 from infiniteprep.services.usb._shared import (
-    MAX_USB_JSON_BYTES,
-    close_win32_handle,
+    ConfinementMessages,
     is_safe_relative_path,
     is_symlink_or_reparse_point,
     load_json_text,
     normalize_iso_utc,
-    open_win32_confined_read_fd,
-    open_win32_locked_dir,
-    read_bounded_fd_utf8,
+    open_confined_directory_context,
+    read_confined_dir_json_text,
     reject_symlink_target,
-    supports_dir_fd_nofollow,
     unlink_win32_confined_file,
-    verify_fd_identity_and_parent,
     write_json_atomic,
 )
 
@@ -36,6 +31,7 @@ COMPLETED_MANIFEST_FILE_NAME: Final[str] = "manifest.json"
 IN_PROGRESS_MANIFEST_FILE_NAME: Final[str] = "manifest.in-progress.json"
 MANIFEST_STATE_IN_PROGRESS: Final[str] = "in_progress"
 MANIFEST_STATE_COMPLETED: Final[str] = "completed"
+MANIFEST_FILE_LINK_MESSAGE: Final[str] = "USB manifest path cannot be a symbolic link"
 
 
 class ExportScope(StrEnum):
@@ -167,44 +163,26 @@ def _resolve_mount_root(mount_root: Path) -> Path:
     return base
 
 
-def _open_meta_child_fd(base_fd: int, *, create: bool) -> int | None:
-    """Open the USB metadata directory inside base_fd without following symbolic links."""
-    if create:
-        with contextlib.suppress(FileExistsError):
-            os.mkdir(USB_METADATA_DIR_NAME, 0o755, dir_fd=base_fd)
-    meta_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
-    try:
-        return os.open(USB_METADATA_DIR_NAME, meta_flags, dir_fd=base_fd)
-    except FileNotFoundError:
-        return None
-    except OSError as exc:
-        if exc.errno in (errno.ELOOP, errno.ENOTDIR):
-            raise ValueError("USB metadata folder cannot be a symbolic link.") from exc
-        raise
+def _mount_root_symlink_message(mount_root: Path) -> str:
+    """Return the refusal for a linked mount root."""
+    return f"Mount root cannot be a symbolic link: {mount_root}"
 
 
-def _prepare_path_meta_dir(
-    base: Path, meta_dir: Path, *, create: bool
-) -> tuple[Path, int | None] | None:
-    """Prepare and verify canonical meta_dir when dir_fd operations are unavailable."""
-    if create:
-        meta_dir.mkdir(exist_ok=True)
-    elif not meta_dir.exists():
-        return None
-    if is_symlink_or_reparse_point(meta_dir):
-        raise ValueError("USB metadata folder cannot be a symbolic link.")
-    resolved = meta_dir.resolve(strict=True)
-    if resolved != meta_dir or not resolved.is_relative_to(base):
-        raise ValueError("USB metadata folder resolves outside the mount root.")
-    return meta_dir, None
+def _metadata_folder_symlink_message(_part: str) -> str:
+    """Return the refusal for a linked metadata folder at any walk step."""
+    return "USB metadata folder cannot be a symbolic link."
 
 
-def _win32_confined_meta_handle(base: Path, meta_dir: Path, *, create: bool) -> int | None:
-    """Open a delete-locked Win32 directory handle inside base without following links."""
-    prepared = _prepare_path_meta_dir(base, meta_dir, create=create)
-    if prepared is None:
-        return None
-    return open_win32_locked_dir(meta_dir, meta_dir)
+def _missing_mount_root_message(mount_root: Path) -> str:
+    """Return the refusal for a missing mount root."""
+    return f"Mount root is missing or not a directory: {mount_root}"
+
+
+USB_CONFINEMENT_MESSAGES: Final[ConfinementMessages] = ConfinementMessages(
+    root_symlink=_mount_root_symlink_message,
+    component_symlink=_metadata_folder_symlink_message,
+    missing_root=_missing_mount_root_message,
+)
 
 
 @contextlib.contextmanager
@@ -213,74 +191,20 @@ def _open_confined_meta_dir(
 ) -> Iterator[tuple[Path, int | None] | None]:
     """Yield (canonical_meta_dir, optional_dir_fd) confined strictly inside mount_root."""
     base = _resolve_mount_root(mount_root)
-    meta_dir = base / USB_METADATA_DIR_NAME
-    if is_symlink_or_reparse_point(meta_dir):
-        raise ValueError("USB metadata folder cannot be a symbolic link.")
-    if supports_dir_fd_nofollow():
-        base_fd = os.open(base, os.O_RDONLY | os.O_DIRECTORY)
-        try:
-            meta_fd = _open_meta_child_fd(base_fd, create=create)
-        finally:
-            os.close(base_fd)
-        if meta_fd is None:
-            yield None
-            return
-        try:
-            yield meta_dir, meta_fd
-        finally:
-            os.close(meta_fd)
-        return
-    if sys.platform == "win32":
-        meta_handle = _win32_confined_meta_handle(base, meta_dir, create=create)
-        if meta_handle is None:
-            yield None
-            return
-        try:
-            yield meta_dir, None
-        finally:
-            close_win32_handle(meta_handle)
-        return
-    yield _prepare_path_meta_dir(base, meta_dir, create=create)
-
-
-def _open_confined_read_fd(meta_dir: Path, file_name: str, *, dir_fd: int | None) -> int | None:
-    """Open file_name for reading inside meta_dir or dir_fd without following symlinks."""
-    nonblock = getattr(os, "O_NONBLOCK", 0)
-    if dir_fd is not None:
-        flags = os.O_RDONLY | os.O_NOFOLLOW | nonblock
-        try:
-            return os.open(file_name, flags, dir_fd=dir_fd)
-        except FileNotFoundError:
-            return None
-        except OSError as exc:
-            if exc.errno == errno.ELOOP:
-                raise ValueError(
-                    f"USB manifest path cannot be a symbolic link: {file_name}"
-                ) from exc
-            raise
-    if sys.platform == "win32":
-        return open_win32_confined_read_fd(meta_dir / file_name, meta_dir)
-    reject_symlink_target(meta_dir, file_name)
-    target = meta_dir / file_name
-    try:
-        descriptor = os.open(target, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | nonblock)
-    except FileNotFoundError:
-        return None
-    try:
-        verify_fd_identity_and_parent(descriptor, target, meta_dir)
-    except BaseException:
-        os.close(descriptor)
-        raise
-    return descriptor
+    with open_confined_directory_context(
+        base / USB_METADATA_DIR_NAME,
+        base,
+        create=create,
+        messages=USB_CONFINEMENT_MESSAGES,
+    ) as opened:
+        yield opened
 
 
 def _read_confined_json_text(meta_dir: Path, file_name: str, *, dir_fd: int | None) -> str | None:
     """Read UTF-8 JSON text from a confined regular manifest file."""
     _validate_manifest_file_name(file_name)
-    descriptor = _open_confined_read_fd(meta_dir, file_name, dir_fd=dir_fd)
-    if descriptor is None:
-        return None
-    return read_bounded_fd_utf8(descriptor, max_bytes=MAX_USB_JSON_BYTES)
+    message = f"{MANIFEST_FILE_LINK_MESSAGE}: {file_name}"
+    return read_confined_dir_json_text(meta_dir, file_name, dir_fd=dir_fd, symlink_message=message)
 
 
 def _unlink_confined_file(meta_dir: Path, file_name: str, *, dir_fd: int | None) -> bool:

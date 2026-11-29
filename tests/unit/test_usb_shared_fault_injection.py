@@ -256,7 +256,9 @@ def test_open_confined_context_handles_missing(
 ) -> None:
     """The confined context yields None for missing directories and closes handles."""
     monkeypatch.setattr(shared, "supports_dir_fd_nofollow", lambda: True)
-    monkeypatch.setattr(shared, "_open_posix_confined_dir", lambda target, root, create: None)
+    monkeypatch.setattr(
+        shared, "_open_posix_confined_dir", lambda target, root, create, **_kw: None
+    )
     with shared.open_confined_directory_context(tmp_path, tmp_path, create=False) as opened:
         assert opened is None
 
@@ -264,7 +266,7 @@ def test_open_confined_context_handles_missing(
     monkeypatch.setattr(
         shared,
         "_open_posix_confined_dir",
-        lambda target, root, create: (target, 44),
+        lambda target, root, create, **_kw: (target, 44),
     )
     monkeypatch.setattr(shared.os, "close", closed.append)
     with shared.open_confined_directory_context(tmp_path, tmp_path, create=False) as opened:
