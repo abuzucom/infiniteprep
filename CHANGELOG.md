@@ -5,7 +5,7 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.97.0] (2026-11-29)
+## [0.98.0] (2026-11-29)
 
 ### Added
 
@@ -18,6 +18,11 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `tests/test_persona_review_wiring.py` checks the adorno caller, the label caller, the stop notice, and the manifest digests.
 - `.compliance-tree-exemptions.json` reviews two `pull_request_target` workflows for the `abuzucom/agents-personas` label reviews. `persona-review-labels.yml` may use the `OLLAMA_API_KEY` secret, `checks: write`, and `pull-requests: write`. It may call the five persona wrappers at agents-personas commit `1649e5c9710fd85d6cca12006e344af27a5404a6` (1.0.0). `stop-requested-notice.yml` may use `pull-requests: write` and no secret.
   - Each entry pins the SHA-256 of the reviewed workflow bytes. The trusted `Immutable Compliance` scan reads this manifest from the base branch only. The manifest reaches `main` before the two workflows.
+- Ogg Vorbis and Ogg Opus files accept tag writes (FMT-5, #106).
+  - The new `adapters/metadata_io/ogg_writer.py` rebuilds the header pages with the new comment, keeps the audio packets, renumbers every page, and recomputes every page checksum.
+  - The writer refuses a chained or multiplexed stream, a page with a wrong checksum, and a header packet that shares a page with an audio packet.
+  - The Ogg locator joins the audio payload check. It covers the page bodies that hold audio packets and skips the page headers and the header packets. A write that renumbers the pages then keeps the audio digest equal.
+  - Ogg joins the write-enabled formats. The reader maps every stored comment field back to its field.
 
 ### Changed
 
@@ -26,6 +31,13 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The Ogg writer refuses a header page that starts an audio packet. The writer keeps the audio packets. The bytes that follow the header packets now stay in place.
+- The Ogg write check reads and validates the pages without rebuilding the file. The preview no longer rewrites the whole stream.
+- The Ogg writer refuses a comment packet larger than the writer allows.
+- The read-only check also reads the file mode. A run with elevated privileges no longer treats a read-only file as writable. Any write bit counts. A file that the group or the others may write stays writable.
+- The Ogg writer sets the continued page flag from the packet flow. A page that starts a new packet no longer claims a continuation.
+- The Ogg page walk counts every page while it reads the file. A file with more pages than the reader allows now fails at once.
+- The tag write preview refuses a read-only file. The DJ then sees the block before a write starts. The end-to-end fixture now marks its read-only file as read-only.
 - Waveform seeks during playback fade through silence. Zoom scrubbing combines rapid updates and lands at the release position (#246).
 - Stop during a seek fade no longer freezes the player. Stop restores the gain before the audio output stops. The fade reacts to a stop or a pause after the transport call returns.
 - The quiet seek step drops a check for an empty pending position. The fade-out phase that runs the step always holds one.

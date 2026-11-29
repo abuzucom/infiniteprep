@@ -21,12 +21,13 @@ from infiniteprep.domain.models import FileAsset, ReleaseDetails
 
 
 def test_supported_formats_include_aiff_wav() -> None:
-    """Verify MP3, FLAC, WAV, and AIFF are write-supported while OGG/M4A are read-only."""
+    """Verify MP3, FLAC, WAV, AIFF, M4A, and OGG are write-supported and readable."""
     assert AudioFormat.MP3 in WRITE_SUPPORTED_FORMATS
     assert AudioFormat.FLAC in WRITE_SUPPORTED_FORMATS
     assert AudioFormat.WAV in WRITE_SUPPORTED_FORMATS
     assert AudioFormat.AIFF in WRITE_SUPPORTED_FORMATS
-    assert AudioFormat.OGG not in WRITE_SUPPORTED_FORMATS
+    assert AudioFormat.M4A in WRITE_SUPPORTED_FORMATS
+    assert AudioFormat.OGG in WRITE_SUPPORTED_FORMATS
     assert AudioFormat.OGG in READ_SUPPORTED_FORMATS
     assert AudioFormat.UNSUPPORTED not in READ_SUPPORTED_FORMATS
 
@@ -104,7 +105,7 @@ def test_release_roundtrip_and_asset_write() -> None:
         source_group_id=None,
     )
     assert aiff_asset.is_write_supported is True
-    assert ogg_asset.is_write_supported is False
+    assert ogg_asset.is_write_supported is True
     assert aiff_asset.task_status == TaskStatus.IDLE
     assert aiff_asset.review_status == ReviewStatus.UNPROCESSED
     assert EntityType.RECORDING == "recording"
