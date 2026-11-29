@@ -5,7 +5,7 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.97.6] (2026-11-29)
+## [0.97.7] (2026-11-29)
 
 ### Added
 
@@ -18,7 +18,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
-- Dropdown text stays readable in both themes. Transcode and analysis dropdowns show readable labels and preserve their stored values (UI-7, #362).
+- Dropdown text stays readable in both themes. Transcode and analysis use readable labels for the existing stored values (UI-7, #362).
 - The Ogg writer refuses a header page that starts an audio packet. The writer keeps the audio packets. The bytes that follow the header packets now stay in place.
 - The Ogg write check reads and validates the pages without rebuilding the file. The preview no longer rewrites the whole stream.
 - The Ogg writer refuses a comment packet larger than the writer allows.
