@@ -11,6 +11,7 @@ PYPROJECT_PATH = REPOSITORY_ROOT / "pyproject.toml"
 CI_WORKFLOW_PATH = REPOSITORY_ROOT / ".github" / "workflows" / "ci.yml"
 SECONDS_PER_MINUTE = 60
 TEST_MATRIX_JOB_PATTERN = re.compile(r"^  test-matrix:\s*$", re.MULTILINE)
+JOB_HEADER_PATTERN = re.compile(r"^  [A-Za-z0-9_-]+:\s*$", re.MULTILINE)
 JOB_TIMEOUT_PATTERN = re.compile(r"^    timeout-minutes:\s*(\d+)\s*$", re.MULTILINE)
 
 
@@ -26,7 +27,10 @@ def read_test_matrix_timeout_sec() -> int:
     workflow_text = CI_WORKFLOW_PATH.read_text(encoding="utf-8")
     job_match = TEST_MATRIX_JOB_PATTERN.search(workflow_text)
     assert job_match is not None, "ci.yml defines no test-matrix job"
-    timeout_match = JOB_TIMEOUT_PATTERN.search(workflow_text, job_match.end())
+    # The block ends at the next job header. A later job's timeout must not stand in.
+    next_job_match = JOB_HEADER_PATTERN.search(workflow_text, job_match.end())
+    block_end = len(workflow_text) if next_job_match is None else next_job_match.start()
+    timeout_match = JOB_TIMEOUT_PATTERN.search(workflow_text, job_match.end(), block_end)
     assert timeout_match is not None, "test-matrix job sets no timeout-minutes"
     return int(timeout_match.group(1)) * SECONDS_PER_MINUTE
 
