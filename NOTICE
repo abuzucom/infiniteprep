@@ -19,6 +19,9 @@ Tag writing reference
 - The M4A padding atom follows the MIT-licensed `Zeugma440/atldotnet` writer.
   Copyright (c) 2017 Zeugma440. The free atom that absorbs a size change comes
   from that project.
+- The Ogg tag writer follows the MIT-licensed `Borewit/music-metadata` writer.
+  Copyright (c) 2026 Borewit. The port covers the page walk, the page checksum,
+  and the Vorbis comment layout.
 
 Desktop UI and playback
 - Qt 6 and PySide6 6.12.0 (QtCore, QtGui, QtWidgets, QtMultimedia):

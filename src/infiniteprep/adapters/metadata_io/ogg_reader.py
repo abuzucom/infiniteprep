@@ -17,6 +17,8 @@ from infiniteprep.adapters.metadata_io.flac_vorbis import (
 OGG_MAGIC: Final[bytes] = b"OggS"
 HEADER_SIZE: Final[int] = 27
 MAX_PAGE_COUNT: Final[int] = 65536
+# The page walk reads at most this many pages, so a crafted file cannot exhaust memory.
+MAX_STREAM_PAGES: Final[int] = 100_000
 MAX_PACKET_SIZE: Final[int] = 16 * 1024 * 1024
 VORBIS_ID_MAGIC: Final[bytes] = b"\x01vorbis"
 VORBIS_COMMENT_MAGIC: Final[bytes] = b"\x03vorbis"
@@ -46,7 +48,56 @@ class OggMetadata:
         return self.comment
 
 
-def _read_page_header(data: bytes, offset: int) -> tuple[int, int, int, int, int]:
+@dataclass(frozen=True)
+class OggPage:
+    """One Ogg page: its header fields, its lacing values, and the range of its body."""
+
+    header_type: int
+    granule: int
+    serial: int
+    sequence: int
+    lacing: bytes
+    start: int
+    body_start: int
+    body_end: int
+
+
+def read_ogg_pages(data: bytes) -> list[OggPage]:
+    """Return every page of the stream with its header fields and the range of its body."""
+    pages: list[OggPage] = []
+    offset = 0
+    while offset < len(data):
+        page = _read_page_at(data, offset)
+        pages.append(page)
+        offset = page.body_end
+        if len(pages) > MAX_STREAM_PAGES:
+            raise OggFormatError(f"The Ogg file holds more than {MAX_STREAM_PAGES} pages.")
+    return pages
+
+
+def _read_page_at(data: bytes, offset: int) -> OggPage:
+    """Read the page at offset into its header fields and the range of its body."""
+    header = _read_page_header(data, offset)
+    segment_offset, segment_count = header[5], header[4]
+    if segment_offset + segment_count > len(data):
+        raise OggFormatError("Truncated Ogg segment table.")
+    lacing = bytes(data[segment_offset : segment_offset + segment_count])
+    body_end = segment_offset + segment_count + sum(lacing)
+    if body_end > len(data):
+        raise OggFormatError("Truncated Ogg page body.")
+    return OggPage(
+        header[0],
+        header[1],
+        header[2],
+        header[3],
+        lacing,
+        offset,
+        segment_offset + segment_count,
+        body_end,
+    )
+
+
+def _read_page_header(data: bytes, offset: int) -> tuple[int, int, int, int, int, int]:
     """Read essential header fields and offset past the 27-byte header."""
     capture = data[offset : offset + len(OGG_MAGIC)]
     invalid_magic = len(capture) == len(OGG_MAGIC) and capture != OGG_MAGIC
@@ -60,11 +111,13 @@ def _read_page_header(data: bytes, offset: int) -> tuple[int, int, int, int, int
     header_type = data[offset + 5]
     granule = struct.unpack_from("<q", data, offset + 6)[0]
     serial = struct.unpack_from("<I", data, offset + 14)[0]
+    sequence = struct.unpack_from("<I", data, offset + 18)[0]
     segment_count = data[offset + 26]
     return (
         header_type,
         granule,
         serial,
+        sequence,
         segment_count,
         offset + HEADER_SIZE,
     )
@@ -73,7 +126,7 @@ def _read_page_header(data: bytes, offset: int) -> tuple[int, int, int, int, int
 def _parse_page(data: bytes, offset: int) -> tuple[int, int, int, list[int], bytes, int]:
     """Parse one Ogg page at offset into header info, lacing, body, and next offset."""
     page_header = _read_page_header(data, offset)
-    segment_offset, segment_count = page_header[4], page_header[3]
+    segment_offset, segment_count = page_header[5], page_header[4]
     if segment_offset + segment_count > len(data):
         raise OggFormatError("Truncated Ogg segment table.")
     lacing = list(data[segment_offset : segment_offset + segment_count])
@@ -289,6 +342,40 @@ def _read_ogg_data(raw: bytes | mmap.mmap) -> OggMetadata:
 def read_ogg_metadata(source: bytes | Path | str) -> OggMetadata:
     """Read metadata, codec parameters, and comments from Ogg Vorbis or Opus data."""
     return read_ogg(source)
+
+
+def find_ogg_payload(data: bytes) -> tuple[tuple[int, int], ...]:
+    """Return the byte range of every page body that holds an audio packet.
+
+    The page headers and the identification, comment, and setup packets stay out of the ranges.
+    A tag write renumbers the pages and recomputes their checksums, so those bytes change while
+    the audio packets keep the same bytes.
+    """
+    pages = read_ogg_pages(data)
+    header_packets = _header_packet_count(data)
+    ranges: list[tuple[int, int]] = []
+    finished = 0
+    for page in pages:
+        if finished < header_packets:
+            finished += _packets_in_page(page.lacing)
+            continue
+        ranges.append((page.body_start, page.body_end))
+    return tuple(ranges)
+
+
+def _packets_in_page(lacing: bytes) -> int:
+    """Return the number of packets that finish inside one page."""
+    return sum(1 for length in lacing if length < 255)
+
+
+def _header_packet_count(data: bytes) -> int:
+    """Return the number of header packets the stream holds."""
+    _serial, packets = _assemble_stream_headers(data)
+    if packets[0].startswith(OPUS_HEAD_MAGIC):
+        return 2
+    if packets[0].startswith(VORBIS_ID_MAGIC):
+        return 3
+    raise OggFormatError("The Ogg stream is neither Vorbis nor Opus.")
 
 
 def read_ogg_from_handle(handle: BinaryIO) -> OggMetadata:
