@@ -22,6 +22,7 @@ WRITE_SUPPORTED_FORMATS: frozenset[AudioFormat] = frozenset(
         AudioFormat.WAV,
         AudioFormat.AIFF,
         AudioFormat.M4A,
+        AudioFormat.OGG,
     }
 )
 

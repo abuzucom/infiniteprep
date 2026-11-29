@@ -4,7 +4,7 @@
 
 # InfinitePrep
 
-**InfinitePrep** is a cross-platform desktop application (**Windows, macOS, and Linux**) built for DJs to identify, correct, enrich, and safely organize music files (**MP3, FLAC, WAV, AIFF, and M4A** write-enabled; **OGG** read-only and convertible).
+**InfinitePrep** is a cross-platform desktop application (**Windows, macOS, and Linux**) built for DJs to identify, correct, enrich, and safely organize music files (**MP3, FLAC, WAV, AIFF, M4A, and OGG** write-enabled).
 
 ## Core Loop
 
