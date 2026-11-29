@@ -646,7 +646,12 @@ class _WaveformSeek(QObject):
         self._timer.setTimerType(Qt.TimerType.PreciseTimer)
         self._timer.setInterval(SEEK_GAIN_INTERVAL_MS)
         self._timer.timeout.connect(self._advance_fade)
-        player.playbackStateChanged.connect(self._update_playback_state)
+        # The multimedia backend emits this signal from inside stop() and pause(). A gain
+        # change at that point waits on the audio thread that the call is tearing down, and
+        # the UI thread deadlocks. The queued slot runs after the transport call returns.
+        player.playbackStateChanged.connect(
+            self._update_playback_state, Qt.ConnectionType.QueuedConnection
+        )
 
     @property
     def has_pending_position(self) -> bool:
@@ -674,7 +679,9 @@ class _WaveformSeek(QObject):
         if volume is not None:
             self._output.setVolume(volume)
 
-    def _update_playback_state(self, state: QMediaPlayer.PlaybackState) -> None:
+    def _update_playback_state(self, _signaled_state: QMediaPlayer.PlaybackState) -> None:
+        # A queued slot can run after a later transport change. The current state wins.
+        state = self._player.playbackState()
         if state == QMediaPlayer.PlaybackState.PlayingState:
             return
         target = self._pending_ms
@@ -1081,6 +1088,9 @@ class AudioPreviewWidget(QWidget):
 
     def stop_playback(self) -> None:
         """Stop playback and reset playhead to 0.0."""
+        # Restore the gain before stop() tears down the audio output.
+        if self._waveform_seek is not None:
+            self._waveform_seek.cancel()
         if self.player is not None:
             self.player.stop()
         self.play_btn.setText("Play")
