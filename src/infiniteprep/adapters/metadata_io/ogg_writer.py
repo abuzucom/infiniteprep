@@ -200,7 +200,23 @@ def _split_pages(
             )
         header.append(page)
         finished += count
+        if finished == header_packets and _page_carries_extra_bytes(page, count):
+            raise OggWriteError(
+                "The Ogg file holds a header packet that shares a page with an audio packet."
+            )
     return header, audio
+
+
+def _page_carries_extra_bytes(page: OggPage, count: int) -> bool:
+    """Return whether a page holds bytes after the last packet that ends on it.
+
+    Those bytes belong to a packet that starts on the page and continues onto the next one.
+    The writer cannot keep them when it rebuilds the header pages.
+    """
+    if count == 0:
+        return False
+    ends = [index for index, value in enumerate(page.lacing) if value < MAX_SEGMENTS_PER_PAGE]
+    return ends[count - 1] < len(page.lacing) - 1
 
 
 def _packets_in_page(lacing: bytes) -> int:

@@ -18,6 +18,7 @@ from infiniteprep.adapters.metadata_io.metadata_tag_adapter import MetadataTagAd
 from infiniteprep.adapters.metadata_io.ogg_reader import (
     MAX_STREAM_PAGES,
     OggFormatError,
+    OggPage,
     find_ogg_payload,
     read_ogg,
     read_ogg_pages,
@@ -227,6 +228,16 @@ def test_failed_write_keeps_the_source(tmp_path: Path, monkeypatch: pytest.Monke
         service.apply_single_plan(plan)
 
     assert source.read_bytes() == before
+
+
+def test_audio_start_on_header_refused() -> None:
+    """A header page that starts an audio packet is refused."""
+    pages = [
+        OggPage(2, 0, 1, 0, bytes([10]), 0, 27, 37),
+        OggPage(0, 0, 1, 1, bytes([10, 255]), 38, 65, 300),
+    ]
+    with pytest.raises(OggWriteError, match="shares a page"):
+        ogg_writer._split_pages(pages, 2)
 
 
 def test_changed_audio_byte_fails_write(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
