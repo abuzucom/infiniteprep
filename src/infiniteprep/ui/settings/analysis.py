@@ -11,7 +11,7 @@ from infiniteprep.config.settings import (
     MIN_ANALYSIS_WORKERS,
     AppSettings,
 )
-from infiniteprep.services.fake_lossless import available_methods
+from infiniteprep.services.fake_lossless import FakeLosslessMethod, available_methods
 from infiniteprep.ui.settings.base import FormSettingsTab
 
 STOP_ON_FAILURE_LABEL: Final[str] = "Stop when a file fails"
@@ -20,6 +20,9 @@ WORKER_COUNT_TOOLTIP: Final[str] = (
     "How many tracks the app analyzes at the same time. The count never passes the "
     "number of processor cores."
 )
+FAKE_LOSSLESS_METHOD_LABELS: Final[dict[str, str]] = {
+    FakeLosslessMethod.SIGNAL_ANALYSIS.value: "Audio signal analysis",
+}
 
 
 class AnalysisTab(FormSettingsTab):
@@ -46,15 +49,17 @@ class AnalysisTab(FormSettingsTab):
 
         self.fake_lossless_method_combo = QComboBox(self)
         for method in available_methods():
-            self.fake_lossless_method_combo.addItem(method)
-        self.fake_lossless_method_combo.setCurrentText(settings.fake_lossless_method)
+            self.fake_lossless_method_combo.addItem(FAKE_LOSSLESS_METHOD_LABELS[method], method)
+        self.fake_lossless_method_combo.setCurrentIndex(
+            max(0, self.fake_lossless_method_combo.findData(settings.fake_lossless_method))
+        )
         self.form.addRow("Fake lossless check:", self.fake_lossless_method_combo)
 
     def apply_to(self, settings: AppSettings) -> None:
         """Copy the batch stop rule, worker count, and fake-lossless method into settings."""
         settings.stop_batch_on_first_failure = self.stop_on_failure_checkbox.isChecked()
         settings.analysis_workers = self.worker_count_spin.value()
-        settings.fake_lossless_method = self.fake_lossless_method_combo.currentText()
+        settings.fake_lossless_method = self.fake_lossless_method_combo.currentData()
 
 
 TAB_CLASS = AnalysisTab

@@ -9,6 +9,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Settings Apply saves edits without closing the current section. Cancel discards edits made since the last save (UI-7, #362).
 - `ui-review-pr.yml` runs the `abuzucom/agents-personas` adorno UI review after `ci` on pull requests that touch `src/infiniteprep/ui/`. Any other pull request gets a skipped `adorno / ui` check.
 - `persona-review-labels.yml` runs the five persona reviews on request through labels:
   - `foucault-scan-requested`, `euler-scan-requested`, and `adorno-scan-requested` start that review at once.
@@ -34,6 +35,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Dropdown text stays readable in both themes. Transcode and analysis use readable labels for the existing stored values (UI-7, #362).
 - The Ogg writer refuses a header page that starts an audio packet. The writer keeps the audio packets. The bytes that follow the header packets now stay in place.
 - The Ogg write check reads and validates the pages without rebuilding the file. The preview no longer rewrites the whole stream.
 - The Ogg writer refuses a comment packet larger than the writer allows.
