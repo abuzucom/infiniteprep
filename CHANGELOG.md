@@ -5,7 +5,7 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.97.1] (2026-11-29)
+## [0.97.2] (2026-11-29)
 
 ### Added
 
@@ -17,6 +17,8 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The Ogg writer sets the continued page flag from the packet flow. A page that starts a new packet no longer claims a continuation.
+- The Ogg page walk counts every page while it reads the file. A file with more pages than the reader allows now fails at once.
 - The tag write preview refuses a read-only file. The DJ then sees the block before a write starts. The end-to-end fixture now marks its read-only file as read-only.
 - Waveform seeks during playback fade through silence. Zoom scrubbing combines rapid updates and lands at the release position (#246).
 - Stop during a seek fade no longer freezes the player. Stop restores the gain before the audio output stops. The fade reacts to a stop or a pause after the transport call returns.

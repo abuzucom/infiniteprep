@@ -20,7 +20,11 @@ from infiniteprep.adapters.metadata_io.flac_vorbis import (
     render_vorbis_comment,
     replace_field,
 )
-from infiniteprep.adapters.metadata_io.ogg_reader import OggPage, read_ogg_pages
+from infiniteprep.adapters.metadata_io.ogg_reader import (
+    OggFormatError,
+    OggPage,
+    read_ogg_pages,
+)
 
 OGG_MAGIC: Final[bytes] = b"OggS"
 HEADER_SIZE: Final[int] = 27
@@ -84,8 +88,7 @@ def write_ogg_tags(data: bytes, fields: Mapping[str, str]) -> bytes:
 
     The fields use the Vorbis comment names, such as ARTIST or TITLE.
     """
-    pages = read_ogg_pages(data)
-    _refuse_unwritable_stream(data, pages)
+    pages = _read_pages(data)
     codec = _detect_codec(data, pages)
     header_pages, audio_pages = _split_pages(pages, _header_packet_count(codec))
     packets = _assemble_packets(data, header_pages, _header_packet_count(codec))
@@ -98,6 +101,16 @@ def write_ogg_tags(data: bytes, fields: Mapping[str, str]) -> bytes:
 def check_ogg_writable(data: bytes) -> None:
     """Raise OggWriteError when an Ogg file cannot carry a tag write."""
     write_ogg_tags(data, {})
+
+
+def _read_pages(data: bytes) -> list[OggPage]:
+    """Return the pages of the stream and refuse the ones the writer cannot rename."""
+    try:
+        pages = read_ogg_pages(data)
+    except OggFormatError as exc:
+        raise OggWriteError(str(exc)) from exc
+    _refuse_unwritable_stream(data, pages)
+    return pages
 
 
 def _header_packet_count(codec: str) -> int:
@@ -252,7 +265,7 @@ def _packets_into_pages(
     while segment < len(lacing):
         chunk = lacing[segment : segment + MAX_SEGMENTS_PER_PAGE]
         size = sum(chunk)
-        page_flags = flags if segment == 0 else FLAG_CONTINUED
+        page_flags = flags if segment == 0 else _continued_flag(lacing, segment)
         header = _page_header(serial, sequence, page_flags, len(chunk))
         page = header + chunk + body[position : position + size]
         pages.append(_with_crc(page))
@@ -260,6 +273,17 @@ def _packets_into_pages(
         segment += len(chunk)
         sequence += 1
     return pages
+
+
+def _continued_flag(lacing: bytes, segment: int) -> int:
+    """Return the continued flag for the page that starts at the given segment.
+
+    The flag marks a page whose first packet carries on from the page before it. The previous
+    page ends with a lacing value of 255 when that packet continues.
+    """
+    if lacing[segment - 1] == MAX_SEGMENTS_PER_PAGE:
+        return FLAG_CONTINUED
+    return 0
 
 
 def _lace(packets: Sequence[bytes]) -> bytes:

@@ -17,6 +17,8 @@ from infiniteprep.adapters.metadata_io.flac_vorbis import (
 OGG_MAGIC: Final[bytes] = b"OggS"
 HEADER_SIZE: Final[int] = 27
 MAX_PAGE_COUNT: Final[int] = 65536
+# The page walk reads at most this many pages, so a crafted file cannot exhaust memory.
+MAX_STREAM_PAGES: Final[int] = 100_000
 MAX_PACKET_SIZE: Final[int] = 16 * 1024 * 1024
 VORBIS_ID_MAGIC: Final[bytes] = b"\x01vorbis"
 VORBIS_COMMENT_MAGIC: Final[bytes] = b"\x03vorbis"
@@ -68,6 +70,8 @@ def read_ogg_pages(data: bytes) -> list[OggPage]:
         page = _read_page_at(data, offset)
         pages.append(page)
         offset = page.body_end
+        if len(pages) > MAX_STREAM_PAGES:
+            raise OggFormatError(f"The Ogg file holds more than {MAX_STREAM_PAGES} pages.")
     return pages
 
 

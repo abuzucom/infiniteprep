@@ -12,10 +12,21 @@ from pathlib import Path
 
 import pytest
 
+from infiniteprep.adapters.metadata_io import ogg_writer
 from infiniteprep.adapters.metadata_io.audio_payload import compute_audio_payload_digest
 from infiniteprep.adapters.metadata_io.metadata_tag_adapter import MetadataTagAdapter
-from infiniteprep.adapters.metadata_io.ogg_reader import find_ogg_payload, read_ogg, read_ogg_pages
-from infiniteprep.adapters.metadata_io.ogg_writer import OggWriteError, write_ogg_tags
+from infiniteprep.adapters.metadata_io.ogg_reader import (
+    MAX_STREAM_PAGES,
+    OggFormatError,
+    find_ogg_payload,
+    read_ogg,
+    read_ogg_pages,
+)
+from infiniteprep.adapters.metadata_io.ogg_writer import (
+    FLAG_CONTINUED,
+    OggWriteError,
+    write_ogg_tags,
+)
 from infiniteprep.db.connection import DatabaseManager
 from infiniteprep.db.repositories import Repository
 from infiniteprep.domain.enums import AudioFormat, FieldName, OperationStatus
@@ -24,6 +35,7 @@ from infiniteprep.services.import_service import ImportService
 from infiniteprep.services.review_service import ReviewService
 from infiniteprep.services.write_service import WriteService
 from tests.fixtures import synthetic_audio as sa
+from tests.fixtures.ogg_bytes import make_ogg_page
 
 STORED_FIELDS: dict[str, str] = {
     FieldName.ARTIST.value: "Artist",
@@ -147,6 +159,28 @@ def test_audio_digest_stays_equal(tmp_path: Path) -> None:
     assert compute_audio_payload_digest(result, AudioFormat.OGG) == compute_audio_payload_digest(
         source, AudioFormat.OGG
     )
+
+
+def test_continued_flag_marks_split_packet() -> None:
+    """A packet that spans two pages sets the continued flag on the second page."""
+    pages = ogg_writer._packets_into_pages([b"A" * 70_000, b"B" * 10], 1, 0, 0)
+    assert len(pages) == 2
+    assert pages[0][5] & FLAG_CONTINUED == 0
+    assert pages[1][5] & FLAG_CONTINUED == FLAG_CONTINUED
+
+
+def test_continued_flag_off_at_edge() -> None:
+    """A page that starts a new packet carries no continued flag."""
+    pages = ogg_writer._packets_into_pages([b"A" * (255 * 254 + 100), b"B" * 10], 1, 0, 0)
+    assert len(pages) == 2
+    assert pages[1][5] & FLAG_CONTINUED == 0
+
+
+def test_page_count_limit_is_enforced() -> None:
+    """A file with more pages than the reader allows is refused."""
+    page = make_ogg_page(1, 0, 0, [b"\x00"])
+    with pytest.raises(OggFormatError, match="more than"):
+        read_ogg_pages(page * (MAX_STREAM_PAGES + 1))
 
 
 def test_chained_stream_is_refused() -> None:
