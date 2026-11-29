@@ -5,7 +5,16 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.96.4] (2026-11-28)
+## [0.96.7] (2026-11-29)
+
+### Fixed
+
+- Waveform seeks during playback fade through silence. Zoom scrubbing combines rapid updates and lands at the release position (#246).
+- A test that blocks for 60 seconds prints the stack of every thread. A hung CI run now names the blocking call before the 25 minute job limit cancels it. The check reads the timeout from the `test-matrix` job alone.
+- The detail panel path change test waits for the fake-lossless check to finish before it renames the track. Windows refused the rename while that check still held the file open.
+- The `requirements-lock.txt` header names the current project version. The pins and hashes stay unchanged.
+
+## [0.96.3] (2026-11-28)
 
 ### Added
 
@@ -38,7 +47,6 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
-- Waveform seeks during playback fade through silence. Zoom scrubbing combines rapid updates and lands at the release position (#246).
 - The branch merges `main` and advances the version to 0.96.3. The lock file header names the current version.
 - The M4A stem walk counts every atom as it reads it. A movie with more atoms than the walk allows now fails at once.
 - The M4A file walk counts every top-level atom as it reads it. A file with more atoms than the walk allows now fails at once.
