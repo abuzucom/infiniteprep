@@ -153,8 +153,8 @@ def test_stored_settings_load_into_tabs(qtbot: Any, tmp_path: Path) -> None:
 
     assert dialog.theme_combo.currentData() == stored.theme
     assert dialog.stop_on_failure_checkbox.isChecked() is True
-    assert dialog.transcode_mode_combo.currentText() == stored.transcode_mode
-    assert dialog.transcode_preset_combo.currentText() == stored.transcode_preset
+    assert dialog.transcode_mode_combo.currentData() == stored.transcode_mode
+    assert dialog.transcode_preset_combo.currentData() == stored.transcode_preset
     assert dialog.playlist_relative_checkbox.isChecked() is False
     assert dialog.acoustid_key_input.text() == ACOUSTID_KEY
     assert dialog.discogs_token_input.text() == DISCOGS_CREDENTIAL
@@ -191,8 +191,12 @@ def test_tab_edits_save_and_reload(qtbot: Any, tmp_path: Path) -> None:
 
     dialog.theme_combo.setCurrentIndex(dialog.theme_combo.findData(expected.theme))
     dialog.stop_on_failure_checkbox.setChecked(True)
-    dialog.transcode_mode_combo.setCurrentText(expected.transcode_mode)
-    dialog.transcode_preset_combo.setCurrentText(expected.transcode_preset)
+    dialog.transcode_mode_combo.setCurrentIndex(
+        dialog.transcode_mode_combo.findData(expected.transcode_mode)
+    )
+    dialog.transcode_preset_combo.setCurrentIndex(
+        dialog.transcode_preset_combo.findData(expected.transcode_preset)
+    )
     dialog.playlist_relative_checkbox.setChecked(False)
     dialog.acoustid_key_input.setText(ACOUSTID_KEY)
     dialog.discogs_token_input.setText(DISCOGS_CREDENTIAL)

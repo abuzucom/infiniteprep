@@ -36,7 +36,7 @@ class GeneralTab(FormSettingsTab):
     TITLE = "General"
     ICON = "adjustments"
     TAKES_EFFECT = (
-        "Theme, text size, and row order change when you save. "
+        "Theme, text size, and row order change when you apply or save settings. "
         "Key and BPM formats apply the next time you save tags."
     )
 

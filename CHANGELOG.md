@@ -5,10 +5,15 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.96.9] (2026-11-29)
+## [0.96.10] (2026-11-29)
+
+### Added
+
+- Settings Apply saves edits without closing the current section. Cancel discards edits made since the last save (UI-7, #362).
 
 ### Fixed
 
+- Dropdown text stays readable in both themes. Transcode and analysis dropdowns show readable labels and preserve their stored values (UI-7, #362).
 - Waveform seeks during playback fade through silence. Zoom scrubbing combines rapid updates and lands at the release position (#246).
 - Stop during a seek fade no longer freezes the player. Stop restores the gain before the audio output stops. The fade reacts to a stop or a pause after the transport call returns.
 - The quiet seek step drops a check for an empty pending position. The fade-out phase that runs the step always holds one.

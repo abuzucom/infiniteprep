@@ -87,7 +87,23 @@ def _table_rules(palette: Palette) -> list[str]:
     ]
 
 
+def _dropdown_rules(palette: Palette) -> list[str]:
+    """Keep closed field text and popup rows readable on their themed surfaces."""
+    return [
+        f"QComboBox:enabled, QComboBox QLineEdit:enabled {{ color: {palette.text}; "
+        f"background-color: {palette.surface}; }}",
+        f"QComboBox QAbstractItemView {{ color: {palette.text}; "
+        f"background-color: {palette.surface}; "
+        f"selection-color: {palette.on_primary}; selection-background-color: {palette.primary}; }}",
+        f"QComboBox::item:enabled {{ color: {palette.text}; }}",
+        f"QComboBox::item:selected:enabled {{ color: {palette.on_primary}; "
+        f"background-color: {palette.primary}; }}",
+    ]
+
+
 def build_style_sheet(palette: Palette, preset: str) -> str:
     """Return the app style sheet for a palette and a text size preset."""
-    rules = _text_rules(palette, preset) + _button_rules(palette, preset) + _table_rules(palette)
+    rules = _text_rules(palette, preset) + _button_rules(palette, preset)
+    rules.extend(_table_rules(palette))
+    rules.extend(_dropdown_rules(palette))
     return "\n".join(rules)
