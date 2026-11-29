@@ -194,9 +194,10 @@ def _file_is_writable(path: Path) -> bool:
     """Return whether the app can rewrite the file.
 
     The access check follows the effective permissions. The mode check covers a run with
-    elevated privileges, where the access check reports a read-only file as writable.
+    elevated privileges, where the access check reports a read-only file as writable. Any write
+    bit counts, so a file that the group or the others may write stays writable.
     """
-    return os.access(path, os.W_OK) and bool(path.stat().st_mode & 0o200)
+    return os.access(path, os.W_OK) and bool(path.stat().st_mode & 0o222)
 
 
 class SourceChangedDuringWriteError(OSError):
