@@ -706,11 +706,12 @@ class _WaveformSeek(QObject):
                 self._clock.start()
 
     def _commit_quiet_seek(self) -> None:
+        # Only the fade-out phase calls this. seek() sets the pending position before
+        # it enters that phase, and fade-in enters it only with a pending position.
         target = self._pending_ms
         self._pending_ms = None
         self._phase = _SeekPhase.HOLD
-        if target is not None:
-            self._player.setPosition(target)
+        self._player.setPosition(target)
         # Keep output at zero while the backend replaces the old audio buffer.
         self._clock.start()
 
