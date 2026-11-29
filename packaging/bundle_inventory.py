@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Collection, Iterable
+from collections.abc import Collection, Iterable, Iterator
 from importlib import import_module
 from importlib.metadata import Distribution
 from pathlib import Path, PurePosixPath
@@ -35,19 +35,21 @@ def _source_module(path: PurePosixPath) -> str:
     return ".".join(path.with_suffix("").parts)
 
 
-def _contains_shipped_file(
+def _match_bundle_entries(
     files: Iterable[PurePosixPath], archive_modules: Collection[str], collected: Collection[str]
-) -> bool:
-    """Match wheel RECORD paths to bundle files or their corresponding module names."""
+) -> Iterator[tuple[str, str]]:
+    """Yield the bundle file paths and archive module names claimed by a wheel."""
     for path in files:
         if path.is_absolute() or ".." in path.parts:
             continue
         if any(part.endswith(METADATA_SUFFIXES) for part in path.parts):
             continue
+        file_name = path.as_posix()
+        if file_name in collected:
+            yield "file", file_name
         module = _source_module(path)
-        if path.as_posix() in collected or (module and module in archive_modules):
-            return True
-    return False
+        if module and module in archive_modules:
+            yield "module", module
 
 
 def find_shipped_distributions(
@@ -55,11 +57,15 @@ def find_shipped_distributions(
     collected_files: Iterable[str],
     installed: Iterable[Distribution],
 ) -> frozenset[str]:
-    """Return normalized distribution names with a file in either bundle inventory."""
+    """Return distributions with at least one uniquely owned bundle entry."""
     collected = {path.removeprefix(COLLECTED_PREFIX) for path in collected_files}
     modules = frozenset(archive_modules)
-    return frozenset(
-        canonicalize_name(distribution.name)
-        for distribution in installed
-        if _contains_shipped_file(distribution.files or (), modules, collected)
-    )
+    owners: dict[tuple[str, str], str | None] = {}
+    for distribution in installed:
+        name = canonicalize_name(distribution.name)
+        for entry in _match_bundle_entries(distribution.files or (), modules, collected):
+            owner = owners.setdefault(entry, name)
+            if owner != name:
+                # Several wheels can provide the same module in a shared namespace.
+                owners[entry] = None
+    return frozenset(owner for owner in owners.values() if owner is not None)
