@@ -1,0 +1,127 @@
+name: persona-review-labels
+
+# Runs the abuzucom/agents-personas reviewers on request through labels. A
+# person with triage access or higher adds a <persona>-scan-requested label to
+# start that review at once. Removing the stop-requested label reviews the
+# current head again. These checks stay optional in branch protection.
+#
+# foucault and euler also run after every ci run through
+# security-review-pr.yml and quality-review-pr.yml. This file adds only the
+# label start and the stop-requested resume for those two personas.
+#
+# adorno also runs after every ci run through ui-review-pr.yml for pull
+# requests that touch src/infiniteprep/ui/. A labeled pull request passes
+# that path filter there. That caller reviews each push to it.
+#
+# havel and generay run from this file alone. A push to a pull request with
+# the persona label reviews again.
+#
+# pull_request_target runs this file from the base branch, so a pull request
+# cannot edit the caller. The engine reads the head as git objects and never
+# executes it. same_repository_only fails each job on a fork head before any
+# job receives the provider key. The .compliance-tree-exemptions.json manifest
+# on main pins this file's bytes.
+
+"on":
+  pull_request_target:
+    types: [labeled, synchronize, unlabeled]
+
+concurrency:
+  group: persona-review-labels-${{ github.event.pull_request.number }}-${{ github.event.label.name || 'push' }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  foucault:
+    if: >-
+      (github.event.action == 'labeled' && github.event.label.name == 'foucault-scan-requested') ||
+      (github.event.action == 'unlabeled' && github.event.label.name == 'stop-requested')
+    permissions:
+      checks: write
+      contents: read
+      pull-requests: write
+    # agents-personas 1.0.0. Keep the uses: pin and personas_ref on the same commit.
+    uses: abuzucom/agents-personas/.github/workflows/foucault-security-review.yml@1649e5c9710fd85d6cca12006e344af27a5404a6
+    with:
+      personas_ref: "1649e5c9710fd85d6cca12006e344af27a5404a6"
+      same_repository_only: true
+    secrets:
+      MODEL_API_KEY: ${{ secrets.OLLAMA_API_KEY }}
+
+  euler:
+    if: >-
+      (github.event.action == 'labeled' && github.event.label.name == 'euler-scan-requested') ||
+      (github.event.action == 'unlabeled' && github.event.label.name == 'stop-requested')
+    permissions:
+      checks: write
+      contents: read
+      pull-requests: write
+    # agents-personas 1.0.0. Keep the uses: pin and personas_ref on the same commit.
+    uses: abuzucom/agents-personas/.github/workflows/euler-quality-review.yml@1649e5c9710fd85d6cca12006e344af27a5404a6
+    with:
+      personas_ref: "1649e5c9710fd85d6cca12006e344af27a5404a6"
+      same_repository_only: true
+    secrets:
+      MODEL_API_KEY: ${{ secrets.OLLAMA_API_KEY }}
+
+  adorno:
+    if: >-
+      (github.event.action == 'labeled' && github.event.label.name == 'adorno-scan-requested') ||
+      (github.event.action == 'unlabeled' && github.event.label.name == 'stop-requested')
+    permissions:
+      checks: write
+      contents: read
+      pull-requests: write
+    # agents-personas 1.0.0. Keep the uses: pin and personas_ref on the same commit.
+    uses: abuzucom/agents-personas/.github/workflows/adorno-ui-review.yml@1649e5c9710fd85d6cca12006e344af27a5404a6
+    with:
+      personas_ref: "1649e5c9710fd85d6cca12006e344af27a5404a6"
+      same_repository_only: true
+      # The label passes this filter. A stop-requested resume without the
+      # label reviews only a pull request that touches UI code.
+      paths: |
+        src/infiniteprep/ui/**
+    secrets:
+      MODEL_API_KEY: ${{ secrets.OLLAMA_API_KEY }}
+
+  generay:
+    if: >-
+      contains(github.event.pull_request.labels.*.name, 'generay-scan-requested') &&
+      (github.event.action == 'synchronize' ||
+      (github.event.action == 'labeled' && github.event.label.name == 'generay-scan-requested') ||
+      (github.event.action == 'unlabeled' && github.event.label.name == 'stop-requested'))
+    permissions:
+      checks: write
+      contents: read
+      pull-requests: write
+    # agents-personas 1.0.0. Keep the uses: pin and personas_ref on the same commit.
+    uses: abuzucom/agents-personas/.github/workflows/generay-time-review.yml@1649e5c9710fd85d6cca12006e344af27a5404a6
+    with:
+      personas_ref: "1649e5c9710fd85d6cca12006e344af27a5404a6"
+      same_repository_only: true
+    secrets:
+      MODEL_API_KEY: ${{ secrets.OLLAMA_API_KEY }}
+
+  havel:
+    if: >-
+      contains(github.event.pull_request.labels.*.name, 'havel-scan-requested') &&
+      (github.event.action == 'synchronize' ||
+      (github.event.action == 'labeled' && github.event.label.name == 'havel-scan-requested') ||
+      (github.event.action == 'unlabeled' && github.event.label.name == 'stop-requested'))
+    permissions:
+      checks: write
+      contents: read
+      pull-requests: write
+    # agents-personas 1.0.0. Keep the uses: pin and personas_ref on the same commit.
+    uses: abuzucom/agents-personas/.github/workflows/havel-privacy-review.yml@1649e5c9710fd85d6cca12006e344af27a5404a6
+    with:
+      personas_ref: "1649e5c9710fd85d6cca12006e344af27a5404a6"
+      same_repository_only: true
+      # The eu profile covers GDPR, ePrivacy, and eIDAS. The second profile
+      # covers the United States state privacy laws. havel lists both in
+      # docs/regimes/scope-profiles.md.
+      regimes: "eu, us"
+    secrets:
+      MODEL_API_KEY: ${{ secrets.OLLAMA_API_KEY }}

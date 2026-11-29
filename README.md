@@ -63,12 +63,15 @@ These modules exist under `src/infiniteprep/` with tests. The desktop launcher a
 
 ## Pull Request Review
 
-Every pull request receives two model reviews:
+Five `abuzucom/agents-personas` model reviewers cover pull requests:
 
-- The `abuzucom/agents-personas` foucault security review through the `foucault / security` check.
-- The `abuzucom/agents-personas` euler code quality review through the `euler / quality` check.
+- The foucault security review through the `foucault / security` check. It runs on every pull request.
+- The euler code quality review through the `euler / quality` check. It runs on every pull request.
+- The adorno UI review through the `adorno / ui` check. It runs on pull requests that touch `src/infiniteprep/ui/`.
+- The havel privacy review through the `havel / privacy` check. It runs on request through a label.
+- The generay time review through the `generay / time` check. It runs on request through a label.
 
-Both reviews run after the `ci` workflow completes. A human approval remains required. See [`docs/pr-review.md`](docs/pr-review.md) for pins, settings, and upgrades.
+The automatic reviews run after the `ci` workflow completes. A `<persona>-scan-requested` label starts a review at once. The `stop-requested` label pauses every review. A human approval remains required. See [`docs/pr-review.md`](docs/pr-review.md) for pins, labels, settings, and upgrades.
 
 ## Code Scanning
 
