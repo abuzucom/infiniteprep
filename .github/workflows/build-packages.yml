@@ -207,6 +207,12 @@ jobs:
           os_name="$(printf '%s' "$RUNNER_OS" | tr '[:upper:]' '[:lower:]')"
           python packaging/check_bundle.py dist/InfinitePrep "$os_name"
 
+      - name: List shipped Python distributions
+        run: python packaging/audit_bundle_notices.py dist/InfinitePrep --inventory-only
+
+      - name: Check shipped Python distribution notices
+        run: python packaging/audit_bundle_notices.py dist/InfinitePrep
+
       - name: Upload Python SBOM
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
