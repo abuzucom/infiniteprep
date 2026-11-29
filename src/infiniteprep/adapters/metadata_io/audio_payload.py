@@ -15,6 +15,7 @@ from infiniteprep.adapters.metadata_io.audio_properties import (
     find_mp3_payload,
     find_wav_payload,
 )
+from infiniteprep.adapters.metadata_io.ogg_reader import find_ogg_payload
 from infiniteprep.domain.enums import AudioFormat
 
 RANGE_LENGTH_BYTES: Final[int] = 8
@@ -24,6 +25,7 @@ PAYLOAD_LOCATORS: Final[dict[AudioFormat, Callable[[bytes], tuple[tuple[int, int
     AudioFormat.WAV: find_wav_payload,
     AudioFormat.AIFF: find_aiff_payload,
     AudioFormat.M4A: find_m4a_payload,
+    AudioFormat.OGG: find_ogg_payload,
 }
 
 

@@ -203,11 +203,14 @@ def create_ogg_fixture(
     file_path: Path,
     duration_sec: float = 2.0,
     sample_rate: int = DEFAULT_SAMPLE_RATE,
+    read_only: bool = False,
 ) -> Path:
     """Create a valid OGG Vorbis file for read-only and XDJ-RX3 warning tests."""
     file_path.parent.mkdir(parents=True, exist_ok=True)
     pcm = synthesize_rhythmic_chord_pcm(duration_sec=duration_sec, sample_rate=sample_rate)
     sf.write(str(file_path), pcm, sample_rate, format="OGG", subtype="VORBIS")
+    if read_only:
+        file_path.chmod(0o444)
     return file_path
 
 

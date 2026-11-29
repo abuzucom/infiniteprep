@@ -5,10 +5,19 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.96.6] (2026-11-29)
+## [0.97.0] (2026-11-29)
+
+### Added
+
+- Ogg Vorbis and Ogg Opus files accept tag writes (FMT-5, #106).
+  - The new `adapters/metadata_io/ogg_writer.py` rebuilds the header pages with the new comment, keeps the audio packets, renumbers every page, and recomputes every page checksum.
+  - The writer refuses a chained or multiplexed stream, a page with a wrong checksum, and a header packet that shares a page with an audio packet.
+  - The Ogg locator joins the audio payload check. It covers the page bodies that hold audio packets and skips the page headers and the header packets. A write that renumbers the pages then keeps the audio digest equal.
+  - Ogg joins the write-enabled formats. The reader maps every stored comment field back to its field.
 
 ### Fixed
 
+- The tag write preview refuses a read-only file. The DJ then sees the block before a write starts. The end-to-end fixture now marks its read-only file as read-only.
 - A test that blocks for 60 seconds prints the stack of every thread. A hung CI run now names the blocking call before the 25 minute job limit cancels it. The check reads the timeout from the `test-matrix` job alone.
 - The detail panel path change test waits for the fake-lossless check to finish before it renames the track. Windows refused the rename while that check still held the file open.
 - The `requirements-lock.txt` header names the current project version. The pins and hashes stay unchanged.

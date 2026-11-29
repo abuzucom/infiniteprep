@@ -1,4 +1,4 @@
-"""Metadata reader and writer for MP3, FLAC, WAV, AIFF, and M4A, plus read-only OGG.
+"""Metadata reader and writer for MP3, FLAC, WAV, AIFF, M4A, and OGG.
 
 Reads and writes use the in-house codecs in this package.
 """
@@ -69,6 +69,11 @@ from infiniteprep.adapters.metadata_io.mp4_writer import (
 )
 from infiniteprep.adapters.metadata_io.no_clobber_move import move_to_new_path
 from infiniteprep.adapters.metadata_io.ogg_reader import OggMetadata, read_ogg, read_ogg_from_handle
+from infiniteprep.adapters.metadata_io.ogg_writer import (
+    OggWriteError,
+    check_ogg_writable,
+    write_ogg_tags,
+)
 from infiniteprep.domain.enums import (
     WRITE_SUPPORTED_FORMATS,
     AudioFormat,
@@ -559,8 +564,10 @@ MP4_TAG_FIELDS: Final[dict[str, str]] = {
 }
 # The fields the M4A writer stores and the reader maps back.
 MP4_STORED_FIELDS: Final[frozenset[str]] = frozenset(MP4_TAG_FIELDS.values())
-VORBIS_KEY_TEMPO_FIELDS: Final[dict[str, str]] = {
-    VORBIS_FIELD_MAP[field].lower(): field.value for field in (FieldName.KEY, FieldName.BPM)
+# The Vorbis comment names the reader maps back to app fields. The reader lowercases every
+# comment name, so the map does the same.
+VORBIS_TAG_FIELDS: Final[dict[str, str]] = {
+    name.lower(): field.value for field, name in VORBIS_FIELD_MAP.items()
 }
 
 
@@ -611,7 +618,7 @@ def _ogg_metadata(info: OggMetadata) -> _ParsedAudio:
         info.duration, info.sample_rate, info.channels, info.bitrate or None, None
     )
     grouped = _group_vorbis_fields(info.comment)
-    standard = _read_stored_fields(grouped, VORBIS_KEY_TEMPO_FIELDS)
+    standard = _read_stored_fields(grouped, VORBIS_TAG_FIELDS)
     return _ParsedAudio(properties, standard, {key: str(values) for key, values in grouped.items()})
 
 
@@ -695,10 +702,10 @@ def _expected_read_back(field_name: str, value: str, audio_format: AudioFormat) 
     """Return the value a written field reads back as.
 
     The ID3v2.3 date frames hold a year, a calendar date, and a time of day. A YEAR such as
-    2020-05 then reads back as 2020. FLAC stores the text as written. An M4A tempo atom holds
-    an integer, so a decimal tempo reads back as the rounded number.
+    2020-05 then reads back as 2020. FLAC and Ogg store the text as written. An M4A tempo atom
+    holds an integer, so a decimal tempo reads back as the rounded number.
     """
-    if audio_format == AudioFormat.FLAC:
+    if audio_format in (AudioFormat.FLAC, AudioFormat.OGG):
         return value
     if audio_format == AudioFormat.M4A:
         return _expected_m4a_read_back(field_name, value)
@@ -719,7 +726,7 @@ def _expected_m4a_read_back(field_name: str, value: str) -> str:
 
 def _stored_fields(audio_format: AudioFormat) -> frozenset[str]:
     """Return the fields each format stores and reads back."""
-    if audio_format == AudioFormat.FLAC:
+    if audio_format in (AudioFormat.FLAC, AudioFormat.OGG):
         return VORBIS_STORED_FIELDS
     if audio_format == AudioFormat.M4A:
         return MP4_STORED_FIELDS
@@ -1091,7 +1098,7 @@ class MetadataTagAdapter:
         except ValueError as exc:
             validation_errors.append(str(exc))
         tag_data_warnings = self._check_dropped_tag_data(source_path, validation_errors)
-        self._check_m4a_write_support(source_path, validation_errors)
+        self._check_container_write_support(source_path, validation_errors)
 
         return FileWritePlan(
             file_id=file_asset.id,
@@ -1132,22 +1139,29 @@ class MetadataTagAdapter:
             return []
         return [DROPPED_TAG_DATA_WARNING.format(names=", ".join(dropped))]
 
-    def _check_m4a_write_support(self, source_path: Path, validation_errors: list[str]) -> None:
-        """Block an M4A file that the writer cannot rewrite safely.
+    def _check_container_write_support(
+        self, source_path: Path, validation_errors: list[str]
+    ) -> None:
+        """Block an M4A or Ogg file that the writer cannot rewrite safely.
 
-        A fragmented file, a protected file, and a file with no chunk offset table carry media
-        the writer cannot move. The check runs before the plan is approved, so no file is
-        touched.
+        A fragmented, chained, multiplexed, or protected file carries media the writer cannot
+        move. The check runs before the plan is approved, so no file is touched.
         """
-        if self.detect_format(source_path) != AudioFormat.M4A:
+        audio_format = self.detect_format(source_path)
+        if audio_format not in (AudioFormat.M4A, AudioFormat.OGG):
             return
         if not source_path.is_file():
             return
         try:
-            check_m4a_writable(source_path.read_bytes())
-        except (Mp4WriteError, OSError) as exc:
+            data = source_path.read_bytes()
+            if audio_format == AudioFormat.M4A:
+                check_m4a_writable(data)
+            else:
+                check_ogg_writable(data)
+        except (Mp4WriteError, OggWriteError, OSError) as exc:
             validation_errors.append(
-                f"The M4A file cannot carry a tag write ({exc}). The file stays unchanged."
+                f"The {audio_format.value.upper()} file cannot carry a tag write ({exc}). "
+                "The file stays unchanged."
             )
 
     def _validate_source_for_write(self, file_asset: FileAsset, source_path: Path) -> list[str]:
@@ -1156,11 +1170,16 @@ class MetadataTagAdapter:
         if not file_asset.is_write_supported:
             errors.append(
                 f"Format '{file_asset.format}' is not enabled for tag writing; "
-                "use MP3, FLAC, WAV, AIFF, or M4A."
+                "use MP3, FLAC, WAV, AIFF, M4A, or OGG."
             )
         if not source_path.exists():
             errors.append(f"Source file missing at {source_path}; re-import or locate file.")
             return errors
+        if not os.access(source_path, os.W_OK):
+            errors.append(
+                "The file is read-only, so a tag write would fail. "
+                "Fix the file permissions and try again."
+            )
         errors.extend(self._validate_replaceable(source_path))
         if compute_sha256(source_path) != file_asset.content_hash:
             errors.append(
@@ -1386,10 +1405,11 @@ class MetadataTagAdapter:
             AudioFormat.AIFF: self._write_aiff_tags,
             AudioFormat.FLAC: self._write_flac_tags,
             AudioFormat.M4A: self._write_m4a_tags,
+            AudioFormat.OGG: self._write_ogg_tags,
         }.get(audio_format)
         if writer is None:
             raise ValueError(
-                f"Unsupported write format {audio_format}; use MP3, FLAC, WAV, AIFF, or M4A."
+                f"Unsupported write format {audio_format}; use MP3, FLAC, WAV, AIFF, M4A, or OGG."
             )
         before = compute_audio_payload_digest(file_path, audio_format)
         writer(file_path, tags_to_write)
@@ -1439,6 +1459,23 @@ class MetadataTagAdapter:
         except Mp4WriteError as exc:
             raise Mp4WriteError(
                 f"The M4A file cannot carry a tag write ({exc}). No tags were written and the "
+                "file is unchanged."
+            ) from exc
+        file_path.write_bytes(written)
+
+    def _write_ogg_tags(self, file_path: Path, tags_to_write: dict[str, str]) -> None:
+        """Write Vorbis comment tags to an Ogg file, keeping the audio packets unchanged."""
+        data = file_path.read_bytes()
+        fields = {
+            VORBIS_FIELD_MAP[field]: value
+            for field, value in tags_to_write.items()
+            if field in VORBIS_FIELD_MAP
+        }
+        try:
+            written = write_ogg_tags(data, fields)
+        except OggWriteError as exc:
+            raise OggWriteError(
+                f"The Ogg file cannot carry a tag write ({exc}). No tags were written and the "
                 "file is unchanged."
             ) from exc
         file_path.write_bytes(written)

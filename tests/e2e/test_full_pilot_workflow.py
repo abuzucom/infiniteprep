@@ -113,7 +113,7 @@ def test_core_loop_and_edge_cases(tmp_path: Path) -> None:
         tags={"artist": "Deep Dish", "title": "The Dream (Radio)"},
         include_traktor_frame=True,
     )
-    ogg_ro = create_ogg_fixture(crate_dir / "D1_readonly.ogg")
+    ogg_ro = create_ogg_fixture(crate_dir / "D1_readonly.ogg", read_only=True)
     long_mix = create_wav_fixture(crate_dir / "E1_continuous_mix.wav", duration_sec=2.0)
 
     orig_a1_hash = compute_sha256(wav_a1)
