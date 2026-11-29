@@ -77,7 +77,7 @@ def test_identification_transcode_rows_are_plain(qtbot: Any, tmp_path: Path) -> 
         row_label(transcode, transcode.transcode_mode_combo),
         row_label(transcode, transcode.transcode_preset_combo),
         row_label(transcode, transcode.playlist_relative_checkbox),
-    ] == ["Mode:", "Format:", "Playlists:"]
+    ] == ["Transcode mode:", "Transcode format:", "Playlists:"]
 
 
 def test_storage_rows_messages_are_plain(qtbot: Any, tmp_path: Path) -> None:

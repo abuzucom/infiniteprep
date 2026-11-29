@@ -129,6 +129,7 @@ def open_settings_dialog(window: MainWindow, repo: Repository) -> None:
         parent=window,
         # Deleting the data under a running or waiting batch would pull files from it.
         cleanup_enabled=not window.batch_queue.is_busy(),
+        on_applied=window.reload_settings,
     )
     dialog.exec()
     if dialog.result() == QDialog.DialogCode.Accepted:
