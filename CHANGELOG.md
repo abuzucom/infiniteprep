@@ -5,12 +5,24 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.96.10] (2026-11-29)
+## [0.97.0] (2026-11-29)
 
 ### Added
 
+- `ui-review-pr.yml` runs the `abuzucom/agents-personas` adorno UI review after `ci` on pull requests that touch `src/infiniteprep/ui/`. Any other pull request gets a skipped `adorno / ui` check.
+- `persona-review-labels.yml` runs the five persona reviews on request through labels:
+  - `foucault-scan-requested`, `euler-scan-requested`, and `adorno-scan-requested` start that review at once.
+  - `havel-scan-requested` and `generay-scan-requested` start that review and review each later push. havel declares the `eu, us` regime scope.
+  - Removing `stop-requested` reviews the current head again.
+- `stop-requested-notice.yml` posts a comment when a person adds `stop-requested`. It copies the agents-personas 1.0.0 notice and adds a five minute job timeout.
+- `tests/test_persona_review_wiring.py` checks the adorno caller, the label caller, the stop notice, and the manifest digests.
 - `.compliance-tree-exemptions.json` reviews two `pull_request_target` workflows for the `abuzucom/agents-personas` label reviews. `persona-review-labels.yml` may use the `OLLAMA_API_KEY` secret, `checks: write`, and `pull-requests: write`. It may call the five persona wrappers at agents-personas commit `1649e5c9710fd85d6cca12006e344af27a5404a6` (1.0.0). `stop-requested-notice.yml` may use `pull-requests: write` and no secret.
-  - Each entry pins the SHA-256 of the reviewed workflow bytes. The trusted `Immutable Compliance` scan reads this manifest from the base branch only. The two workflows follow in a later pull request.
+  - Each entry pins the SHA-256 of the reviewed workflow bytes. The trusted `Immutable Compliance` scan reads this manifest from the base branch only. The manifest reaches `main` before the two workflows.
+
+### Changed
+
+- `security-review-pr.yml` and `quality-review-pr.yml` pin `uses:` and `personas_ref` to agents-personas commit `1649e5c9710fd85d6cca12006e344af27a5404a6` (1.0.0). The previous pin was `c43f4592191b42b9f66072622b082fc2f4dc3217` (0.22.0).
+- `docs/pr-review.md` and the README list the five reviewers, the labels, and the two-step change for a reviewed `pull_request_target` workflow.
 
 ### Fixed
 

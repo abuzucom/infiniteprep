@@ -1,38 +1,91 @@
 # Pull request review wiring
 
-Two model reviewers from `abuzucom/agents-personas` run on every infiniteprep
-pull request:
+Five model reviewers from `abuzucom/agents-personas` cover infiniteprep pull
+requests:
 
-- foucault applies its security policy.
-- euler applies its code quality policy.
+| Persona | Policy | Check | Runs |
+|---|---|---|---|
+| foucault | security | `foucault / security` | after every `ci` run, and on its label |
+| euler | code quality | `euler / quality` | after every `ci` run, and on its label |
+| adorno | UI | `adorno / ui` | after every `ci` run for UI changes, and on its label |
+| havel | privacy | `havel / privacy` | on its label only |
+| generay | date and time | `generay / time` | on its label only |
 
-Each reviewer posts a pull request comment and a check run. The
-`foucault / security` check covers foucault. The `euler / quality` check
-covers euler.
+Each reviewer posts a pull request comment and a check run.
 
 ## Pins
 
 | Repository | Release | Commit |
 |---|---|---|
-| `abuzucom/agents-personas` | 0.22.0 | `c43f4592191b42b9f66072622b082fc2f4dc3217` |
+| `abuzucom/agents-personas` | 1.0.0 | `1649e5c9710fd85d6cca12006e344af27a5404a6` |
 
-Each caller pins the wrapper `uses:` reference and the `personas_ref` input
-to the same full commit SHA. Upgrade both values together.
+Each caller job pins the wrapper `uses:` reference and the `personas_ref`
+input to the same full commit SHA. Upgrade every value together.
 
 ## Event flow
 
 1. `.github/workflows/ci.yml` runs the wiring tests on the pull request.
-2. `security-review-pr.yml` and `quality-review-pr.yml` trigger on completion
-   of `ci`.
-3. Each caller resolves the pull request from the workflow run head.
-4. A docs-only pull request gets a skipped check and no model call.
+2. `security-review-pr.yml`, `quality-review-pr.yml`, and `ui-review-pr.yml`
+   trigger on completion of `ci`.
+3. Each of those callers resolves the pull request from the workflow run head.
+4. A pull request that changes only documentation gets a skipped check and
+   no model call.
 5. Each caller calls its pinned wrapper.
 
 Every completed `ci` run gets a review. No existing check run skips it. Any
 workflow with `checks: write` can publish a check with any name and title.
 
-`workflow_run` runs only from the default branch. Both reviews start after
-this wiring reaches `main`. Renaming the `ci` workflow stops both reviews.
+`workflow_run` runs only from the default branch. Renaming the `ci` workflow
+stops the three automatic reviews.
+
+## UI path filter
+
+`ui-review-pr.yml` passes `paths: src/infiniteprep/ui/**` to the adorno
+wrapper. A pull request without a matching file gets a skipped
+`adorno / ui` check titled "No matching files". A pull request with the
+`adorno-scan-requested` label passes that filter.
+
+## Labels
+
+`persona-review-labels.yml` runs on `pull_request_target` label and push
+events. GitHub runs that file from the base branch. A pull request cannot
+edit it. The engine reads the head as Git objects and never executes it.
+
+| Label | Effect |
+|---|---|
+| `foucault-scan-requested` | Starts a foucault review at once. |
+| `euler-scan-requested` | Starts a euler review at once. |
+| `adorno-scan-requested` | Starts an adorno review at once and passes the UI path filter. |
+| `havel-scan-requested` | Starts a havel review. Each later push reviews again. |
+| `generay-scan-requested` | Starts a generay review. Each later push reviews again. |
+| `stop-requested` | Pauses every persona. Each paused review posts a skipped check titled "Scans stopped". |
+
+Removing `stop-requested` reviews the current head with foucault, euler,
+and adorno. It also reviews with each label-only persona that carries its
+label. `stop-requested-notice.yml` posts a comment when a person adds
+`stop-requested`. The comment says to remove the label before merge.
+
+Anyone with triage access or higher can add or remove a label. Repository
+access is the only control on who requests a scan.
+
+havel declares the `eu, us` regime scope. The scope covers GDPR, ePrivacy,
+eIDAS, and the United States state privacy laws in havel's scope profiles.
+
+## Reviewed pull_request_target workflows
+
+The trusted `Immutable Compliance` scan refuses a `pull_request_target`
+workflow that `.compliance-tree-exemptions.json` does not review. The scan
+reads that manifest from the base branch only. The manifest pins the SHA-256
+of `persona-review-labels.yml` and `stop-requested-notice.yml`. It lists the
+allowed secret, write scopes, and remote wrappers.
+
+A change to either workflow needs two pull requests:
+
+1. Update the manifest digest and merge it to `main`.
+2. Change the workflow bytes to match.
+
+`tests/test_persona_review_wiring.py` computes each digest and reports the
+expected value.
 
 ## Files
 
@@ -40,10 +93,14 @@ this wiring reaches `main`. Renaming the `ci` workflow stops both reviews.
   `foucault-security-review.yml`.
 - `.github/workflows/quality-review-pr.yml` calls
   `euler-quality-review.yml`. `exclude_paths` stays empty.
+- `.github/workflows/ui-review-pr.yml` calls `adorno-ui-review.yml`.
+- `.github/workflows/persona-review-labels.yml` calls all five wrappers.
+- `.github/workflows/stop-requested-notice.yml` posts the stop notice.
 - The wrappers load the engine, the persona policy, and the model adapter
   from the pinned commit. This repository holds no adapter copies.
-- `tests/test_review_wiring.py` checks the triggers, the pins, the
-  permissions, the secret mapping, the check names, and the action pins.
+- `tests/test_review_wiring.py` checks the foucault and euler callers.
+  `tests/test_persona_review_wiring.py` checks the adorno caller, the label
+  caller, the stop notice, and the manifest pins.
 
 ## Large diffs
 
@@ -61,19 +118,23 @@ the provider key from the fork. The callers set no `fork_review` input.
 
 Configure these settings in the GitHub repository:
 
-- An `OLLAMA_API_KEY` repository secret. Both callers map it to
+- An `OLLAMA_API_KEY` repository secret. Every caller maps it to
   `MODEL_API_KEY`.
+- The six labels from the label table.
 - Branch protection that requires a human approval. Never configure a model
   review check as the only required status. Prompt injection in the pull
   request can steer a model verdict.
-- A branch protection rule that required `security-review` or
-  `quality-review` needs the new names `foucault / security` and
-  `euler / quality`.
+- Keep `adorno / ui`, `havel / privacy`, and `generay / time` optional. A
+  required label check stops each pull request without the label from
+  merging.
 
 ## Upgrade procedure
 
 1. Pick the new `abuzucom/agents-personas` commit on its `main` branch.
-2. Update both `uses:` pins, both `personas_ref` values, and both release
-   comments together.
-3. Update `PERSONAS_COMMIT` in `tests/test_review_wiring.py`.
-4. Update the pin table above and `CHANGELOG.md`.
+2. Update every `uses:` pin, every `personas_ref` value, and every release
+   comment together.
+3. Update `PERSONAS_COMMIT` in `tests/test_review_wiring.py` and
+   `tests/test_persona_review_wiring.py`.
+4. Update the label caller digest in `.compliance-tree-exemptions.json`
+   first. Merge that change before the workflow change.
+5. Update the pin table above and `CHANGELOG.md`.
