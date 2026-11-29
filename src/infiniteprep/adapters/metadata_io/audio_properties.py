@@ -13,6 +13,7 @@ import struct
 from dataclasses import dataclass
 from typing import Final
 
+from infiniteprep.adapters.metadata_io import _riff_walk
 from infiniteprep.adapters.metadata_io.id3_containers import mp3_audio_offset
 
 BITS_PER_BYTE: Final[int] = 8
@@ -414,25 +415,32 @@ def _walk_form(
     verify_bounds: bool = False,
 ) -> list[_ChunkSpan]:
     """List the chunks of a RIFF or IFF form without copying their bodies."""
-    if data[: len(magic)] != magic or data[CHUNK_HEADER_SIZE:FORM_HEADER_SIZE] not in form_types:
+    end = _riff_walk.form_end(data, magic=magic, form_types=form_types, size_format=size_format)
+    if end is None:
         raise AudioPropertiesError(f"Data is not a {magic.decode()} audio file; check the type.")
-    declared = struct.unpack(size_format, data[UINT32_SIZE:CHUNK_HEADER_SIZE])[0]
-    end = min(CHUNK_HEADER_SIZE + declared, len(data))
-    chunks: list[_ChunkSpan] = []
-    offset = FORM_HEADER_SIZE
-    while offset + CHUNK_HEADER_SIZE <= end and len(chunks) < MAX_CHUNKS:
-        size_field = data[offset + UINT32_SIZE : offset + CHUNK_HEADER_SIZE]
-        size = struct.unpack(size_format, size_field)[0]
-        start = offset + CHUNK_HEADER_SIZE
-        if verify_bounds and start + size > end:
-            raise AudioPropertiesError("An audio container chunk runs past the end of the form.")
-        # A truncated recording can declare more bytes than exist. Count only the real ones.
-        chunk_id = data[offset : offset + UINT32_SIZE]
-        chunks.append(_ChunkSpan(chunk_id, start, min(size, end - start)))
-        offset = start + size + size % 2
-    if verify_bounds and offset + CHUNK_HEADER_SIZE <= end:
+    walk = _riff_walk.walk_form_chunks(
+        data, FORM_HEADER_SIZE, end, size_format, max_chunks=MAX_CHUNKS
+    )
+    if verify_bounds:
+        _reject_walk_damage(walk)
+    return [_to_chunk_span(span, end, clamp=not verify_bounds) for span in walk.spans]
+
+
+def _reject_walk_damage(walk: _riff_walk.ChunkWalk) -> None:
+    """Raise when a verifying walk hit damage or the chunk cap."""
+    if walk.damage is not None:
+        raise AudioPropertiesError("An audio container chunk runs past the end of the form.")
+    if walk.capped:
         raise AudioPropertiesError("The audio container has too many chunks to verify.")
-    return chunks
+
+
+def _to_chunk_span(span: _riff_walk.ChunkSpan, end: int, *, clamp: bool) -> _ChunkSpan:
+    """Convert one walked span, clamping its size to the form end when not verifying."""
+    size = span.payload_end - span.payload_start
+    if clamp:
+        # A truncated recording can declare more bytes than exist. Count only the real ones.
+        size = min(size, end - span.payload_start)
+    return _ChunkSpan(span.chunk_id, span.payload_start, size)
 
 
 def _first_chunk(chunks: list[_ChunkSpan], ids: frozenset[bytes]) -> _ChunkSpan | None:

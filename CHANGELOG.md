@@ -5,7 +5,7 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.97.5] (2026-11-29)
+## [0.97.6] (2026-11-29)
 
 ### Added
 
@@ -30,6 +30,12 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A test that blocks for 60 seconds prints the stack of every thread. A hung CI run now names the blocking call before the 25 minute job limit cancels it. The check reads the timeout from the `test-matrix` job alone.
 - The detail panel path change test waits for the fake-lossless check to finish before it renames the track. Windows refused the rename while that check still held the file open.
 - The `requirements-lock.txt` header names the current project version. The pins and hashes stay unchanged.
+
+### Changed
+
+- The USB metadata confinement steps move into the shared helper module. The manifest module passes its own refusal text and keeps its public functions.
+- The RIFF and IFF chunk walkers move into one module that records damage instead of raising it. Each reader keeps its error type, message, and clamp or raise policy.
+- The manifest path fallback without dir_fd support uses the shared component and escape checks. A linked metadata folder reports the shared component message, and an escape reports the shared storage root message.
 
 ## [0.96.3] (2026-11-28)
 

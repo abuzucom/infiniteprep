@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from infiniteprep.services.usb import manifest
+from infiniteprep.services.usb import _shared, manifest
 from tests.unit.usb_manifest_support import build_manifest
 
 POSIX_DIR_FD_SUPPORT = (
@@ -269,10 +269,13 @@ def test_posix_manifest_directory_and_file(tmp_path: Path) -> None:
         resolved_meta_dir, meta_fd = opened
         assert resolved_meta_dir == meta_dir
         assert meta_fd is not None
-        descriptor = manifest._open_confined_read_fd(
-            resolved_meta_dir, manifest.COMPLETED_MANIFEST_FILE_NAME, dir_fd=meta_fd
+        content = _shared.read_confined_dir_json_text(
+            resolved_meta_dir,
+            manifest.COMPLETED_MANIFEST_FILE_NAME,
+            dir_fd=meta_fd,
+            symlink_message=manifest.MANIFEST_FILE_LINK_MESSAGE,
         )
-        assert descriptor is None
+        assert content is None
 
     target = meta_dir / manifest.COMPLETED_MANIFEST_FILE_NAME
     target.write_text("{}", encoding="utf-8")
@@ -280,11 +283,13 @@ def test_posix_manifest_directory_and_file(tmp_path: Path) -> None:
         assert opened is not None
         resolved_meta_dir, meta_fd = opened
         assert meta_fd is not None
-        descriptor = manifest._open_confined_read_fd(
-            resolved_meta_dir, manifest.COMPLETED_MANIFEST_FILE_NAME, dir_fd=meta_fd
+        content = _shared.read_confined_dir_json_text(
+            resolved_meta_dir,
+            manifest.COMPLETED_MANIFEST_FILE_NAME,
+            dir_fd=meta_fd,
+            symlink_message=manifest.MANIFEST_FILE_LINK_MESSAGE,
         )
-        assert descriptor is not None
-        os.close(descriptor)
+        assert content == "{}"
 
 
 def test_confined_unlink_reports_absence_and(tmp_path: Path) -> None:
@@ -309,10 +314,10 @@ def test_win32_manifest_context_closes_the(tmp_path: Path, monkeypatch: pytest.M
     mount_root = tmp_path / "usb"
     mount_root.mkdir()
     closed: list[int] = []
-    monkeypatch.setattr(manifest, "supports_dir_fd_nofollow", lambda: False)
-    monkeypatch.setattr(manifest.sys, "platform", "win32")
-    monkeypatch.setattr(manifest, "open_win32_locked_dir", lambda path, expected: 77)
-    monkeypatch.setattr(manifest, "close_win32_handle", closed.append)
+    monkeypatch.setattr(_shared, "supports_dir_fd_nofollow", lambda: False)
+    monkeypatch.setattr(_shared.sys, "platform", "win32")
+    monkeypatch.setattr(_shared, "open_win32_locked_dir", lambda path, expected: 77)
+    monkeypatch.setattr(_shared, "close_win32_handle", closed.append)
 
     with manifest._open_confined_meta_dir(mount_root, create=True) as opened:
         assert opened is not None
