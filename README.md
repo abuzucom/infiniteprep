@@ -236,7 +236,9 @@ Click **Settings & Providers**. The dialog holds one tab per area:
   application data cleanup action.
 - **Playback** and **Updates** hold no settings yet.
 
-Click **Save Settings**. Secrets go to the OS keyring under the
+Click **Apply** to save changes and keep the current section open. Click **Save**
+to save changes and close Settings. **Cancel** discards edits since the last Apply.
+Secrets go to the OS keyring under the
 `InfinitePrep` service. The application refuses a plaintext fallback when the
 keyring fails. Environment variables override the keyring:
 

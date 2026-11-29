@@ -5,10 +5,21 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.97.6] (2026-11-29)
+## [0.97.9] (2026-11-29)
+
+### Changed
+
+- The USB metadata confinement steps move into the shared helper module. The manifest module passes its own refusal text and keeps its public functions.
+- The RIFF and IFF chunk walkers move into one module that records damage. Each reader keeps its error type, message, and clamp or raise policy.
+- The manifest path fallback without dir_fd support uses the shared component and escape checks. A linked metadata folder reports the shared component message. An escape reports the shared storage root message.
+
+## [0.97.8] (2026-11-29)
 
 ### Added
 
+- Settings Apply saves edits without closing the current section. Cancel discards edits made since the last save (UI-7, #362).
+- `.compliance-tree-exemptions.json` reviews two `pull_request_target` workflows for the `abuzucom/agents-personas` label reviews. `persona-review-labels.yml` may use the `OLLAMA_API_KEY` secret, `checks: write`, and `pull-requests: write`. It may call the five persona wrappers at agents-personas commit `1649e5c9710fd85d6cca12006e344af27a5404a6` (1.0.0). `stop-requested-notice.yml` may use `pull-requests: write` and no secret.
+  - Each entry pins the SHA-256 of the reviewed workflow bytes. The trusted `Immutable Compliance` scan reads this manifest from the base branch only. The two workflows follow in a later pull request.
 - Ogg Vorbis and Ogg Opus files accept tag writes (FMT-5, #106).
   - The new `adapters/metadata_io/ogg_writer.py` rebuilds the header pages with the new comment, keeps the audio packets, renumbers every page, and recomputes every page checksum.
   - The writer refuses a chained or multiplexed stream, a page with a wrong checksum, and a header packet that shares a page with an audio packet.
@@ -17,6 +28,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Dropdown text stays readable in both themes. Transcode and analysis use readable labels for the existing stored values (UI-7, #362).
 - The Ogg writer refuses a header page that starts an audio packet. The writer keeps the audio packets. The bytes that follow the header packets now stay in place.
 - The Ogg write check reads and validates the pages without rebuilding the file. The preview no longer rewrites the whole stream.
 - The Ogg writer refuses a comment packet larger than the writer allows.
@@ -30,12 +42,6 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A test that blocks for 60 seconds prints the stack of every thread. A hung CI run now names the blocking call before the 25 minute job limit cancels it. The check reads the timeout from the `test-matrix` job alone.
 - The detail panel path change test waits for the fake-lossless check to finish before it renames the track. Windows refused the rename while that check still held the file open.
 - The `requirements-lock.txt` header names the current project version. The pins and hashes stay unchanged.
-
-### Changed
-
-- The USB metadata confinement steps move into the shared helper module. The manifest module passes its own refusal text and keeps its public functions.
-- The RIFF and IFF chunk walkers move into one module that records damage instead of raising it. Each reader keeps its error type, message, and clamp or raise policy.
-- The manifest path fallback without dir_fd support uses the shared component and escape checks. A linked metadata folder reports the shared component message, and an escape reports the shared storage root message.
 
 ## [0.96.3] (2026-11-28)
 

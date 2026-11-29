@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "pull_request_target": {
+    ".github/workflows/persona-review-labels.yml": {
+      "secrets": [
+        "OLLAMA_API_KEY"
+      ],
+      "sha256": "490d4dac916d3407ece51ed1b38be19175404574ee593cf1aef2ee818ccd43c7",
+      "reusable_workflows": {
+        "abuzucom/agents-personas/.github/workflows/adorno-ui-review.yml@1649e5c9710fd85d6cca12006e344af27a5404a6": null,
+        "abuzucom/agents-personas/.github/workflows/euler-quality-review.yml@1649e5c9710fd85d6cca12006e344af27a5404a6": null,
+        "abuzucom/agents-personas/.github/workflows/foucault-security-review.yml@1649e5c9710fd85d6cca12006e344af27a5404a6": null,
+        "abuzucom/agents-personas/.github/workflows/generay-time-review.yml@1649e5c9710fd85d6cca12006e344af27a5404a6": null,
+        "abuzucom/agents-personas/.github/workflows/havel-privacy-review.yml@1649e5c9710fd85d6cca12006e344af27a5404a6": null
+      },
+      "permissions": {
+        "checks": "write",
+        "pull-requests": "write"
+      }
+    },
+    ".github/workflows/stop-requested-notice.yml": {
+      "secrets": [],
+      "sha256": "cddad6fb2b53fbb91e77275372c857494e2fc008a0ca2446a7dfc3c97f5febba",
+      "permissions": {
+        "pull-requests": "write"
+      }
+    }
+  }
+}
