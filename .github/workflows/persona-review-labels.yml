@@ -18,8 +18,9 @@ name: persona-review-labels
 #
 # pull_request_target runs this file from the base branch, so a pull request
 # cannot edit the caller. The engine reads the head as git objects and never
-# executes it. A fork pull request gets a skipped check and no secret. The
-# .compliance-tree-exemptions.json manifest on main pins this file's bytes.
+# executes it. same_repository_only fails each job on a fork head before any
+# job receives the provider key. The .compliance-tree-exemptions.json manifest
+# on main pins this file's bytes.
 
 "on":
   pull_request_target:
@@ -45,6 +46,7 @@ jobs:
     uses: abuzucom/agents-personas/.github/workflows/foucault-security-review.yml@1649e5c9710fd85d6cca12006e344af27a5404a6
     with:
       personas_ref: "1649e5c9710fd85d6cca12006e344af27a5404a6"
+      same_repository_only: true
     secrets:
       MODEL_API_KEY: ${{ secrets.OLLAMA_API_KEY }}
 
@@ -60,6 +62,7 @@ jobs:
     uses: abuzucom/agents-personas/.github/workflows/euler-quality-review.yml@1649e5c9710fd85d6cca12006e344af27a5404a6
     with:
       personas_ref: "1649e5c9710fd85d6cca12006e344af27a5404a6"
+      same_repository_only: true
     secrets:
       MODEL_API_KEY: ${{ secrets.OLLAMA_API_KEY }}
 
@@ -75,6 +78,7 @@ jobs:
     uses: abuzucom/agents-personas/.github/workflows/adorno-ui-review.yml@1649e5c9710fd85d6cca12006e344af27a5404a6
     with:
       personas_ref: "1649e5c9710fd85d6cca12006e344af27a5404a6"
+      same_repository_only: true
       # The label passes this filter. A stop-requested resume without the
       # label reviews only a pull request that touches UI code.
       paths: |
@@ -85,7 +89,9 @@ jobs:
   generay:
     if: >-
       contains(github.event.pull_request.labels.*.name, 'generay-scan-requested') &&
-      (github.event.action != 'unlabeled' || github.event.label.name == 'stop-requested')
+      (github.event.action == 'synchronize' ||
+      (github.event.action == 'labeled' && github.event.label.name == 'generay-scan-requested') ||
+      (github.event.action == 'unlabeled' && github.event.label.name == 'stop-requested'))
     permissions:
       checks: write
       contents: read
@@ -94,13 +100,16 @@ jobs:
     uses: abuzucom/agents-personas/.github/workflows/generay-time-review.yml@1649e5c9710fd85d6cca12006e344af27a5404a6
     with:
       personas_ref: "1649e5c9710fd85d6cca12006e344af27a5404a6"
+      same_repository_only: true
     secrets:
       MODEL_API_KEY: ${{ secrets.OLLAMA_API_KEY }}
 
   havel:
     if: >-
       contains(github.event.pull_request.labels.*.name, 'havel-scan-requested') &&
-      (github.event.action != 'unlabeled' || github.event.label.name == 'stop-requested')
+      (github.event.action == 'synchronize' ||
+      (github.event.action == 'labeled' && github.event.label.name == 'havel-scan-requested') ||
+      (github.event.action == 'unlabeled' && github.event.label.name == 'stop-requested'))
     permissions:
       checks: write
       contents: read
@@ -109,6 +118,7 @@ jobs:
     uses: abuzucom/agents-personas/.github/workflows/havel-privacy-review.yml@1649e5c9710fd85d6cca12006e344af27a5404a6
     with:
       personas_ref: "1649e5c9710fd85d6cca12006e344af27a5404a6"
+      same_repository_only: true
       # The eu profile covers GDPR, ePrivacy, and eIDAS. The second profile
       # covers the United States state privacy laws. havel lists both in
       # docs/regimes/scope-profiles.md.

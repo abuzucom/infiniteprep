@@ -50,14 +50,16 @@ wrapper. A pull request without a matching file gets a skipped
 `persona-review-labels.yml` runs on `pull_request_target` label and push
 events. GitHub runs that file from the base branch. A pull request cannot
 edit it. The engine reads the head as Git objects and never executes it.
+Each job sets `same_repository_only: true`. A label job on a fork pull
+request fails before any job receives the provider key.
 
 | Label | Effect |
 |---|---|
 | `foucault-scan-requested` | Starts a foucault review at once. |
 | `euler-scan-requested` | Starts a euler review at once. |
 | `adorno-scan-requested` | Starts an adorno review at once and passes the UI path filter. |
-| `havel-scan-requested` | Starts a havel review. Each later push reviews again. |
-| `generay-scan-requested` | Starts a generay review. Each later push reviews again. |
+| `havel-scan-requested` | Starts a havel review. Each later push reviews again. Another label add starts nothing. |
+| `generay-scan-requested` | Starts a generay review. Each later push reviews again. Another label add starts nothing. |
 | `stop-requested` | Pauses every persona. Each paused review posts a skipped check titled "Scans stopped". |
 
 Removing `stop-requested` reviews the current head with foucault, euler,

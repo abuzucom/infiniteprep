@@ -14,6 +14,9 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   - `foucault-scan-requested`, `euler-scan-requested`, and `adorno-scan-requested` start that review at once.
   - `havel-scan-requested` and `generay-scan-requested` start that review and review each later push. havel declares the `eu, us` regime scope.
   - Removing `stop-requested` reviews the current head again.
+  - Another label add starts no havel or generay review.
+  - Each job sets `same_repository_only: true`. A label job on a fork pull request fails before any job receives the provider key.
+- `tests/test_persona_label_hardening.py` checks the fork guard and the havel and generay event scope.
 - `stop-requested-notice.yml` posts a comment when a person adds `stop-requested`. It copies the agents-personas 1.0.0 notice and adds a five minute job timeout.
 - `tests/test_persona_review_wiring.py` checks the adorno caller, the label caller, the stop notice, and the manifest digests.
 - `.compliance-tree-exemptions.json` reviews two `pull_request_target` workflows for the `abuzucom/agents-personas` label reviews. `persona-review-labels.yml` may use the `OLLAMA_API_KEY` secret, `checks: write`, and `pull-requests: write`. It may call the five persona wrappers at agents-personas commit `1649e5c9710fd85d6cca12006e344af27a5404a6` (1.0.0). `stop-requested-notice.yml` may use `pull-requests: write` and no secret.
