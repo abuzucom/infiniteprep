@@ -20,7 +20,9 @@ MATRIX_JOB = "test-matrix"
 CHECKS_JOB = "checks"
 PARALLEL_RUNNER = "scripts/run_tests.py"
 SERIAL_DISCOVERY = "unittest discover"
-# These owned root tests must stay in the matrix on every operating system.
+# The matrix collects the application suites only. The root unittest modules run elsewhere.
+MATRIX_TEST_PATHS = ("tests/unit", "tests/integration", "tests/e2e")
+# The upstream list omits these owned root tests.
 OWNED_ROOT_SAMPLES = (
     "test_ci_coverage_job.py",
     "test_release_workflow.py",
@@ -160,6 +162,20 @@ class MatrixWiringTest(unittest.TestCase):
         for command in pytest_steps:
             with self.subTest(command=command):
                 self.assertIn(EXCLUDE_FLAG, command)
+
+    def test_matrix_skips_root_modules(self) -> None:
+        """Both pytest steps name the application suite folders and no bare tests path."""
+        pytest_steps = [
+            command for command in find_run_commands(self.jobs[MATRIX_JOB]) if "pytest" in command
+        ]
+        self.assertEqual(len(pytest_steps), 2)
+        for command in pytest_steps:
+            arguments = command.split()
+            with self.subTest(command=command):
+                self.assertEqual(
+                    tuple(argument for argument in arguments if argument.startswith("tests")),
+                    MATRIX_TEST_PATHS,
+                )
 
     def test_checks_job_uses_parallel_runner(self) -> None:
         """The checks job shards the suite instead of running it serially."""

@@ -6,10 +6,12 @@ name: Cross-platform gate tests
 # cancelled a running platform job. This workflow omits the edited event, so
 # only a code event starts or replaces a platform run. A push starts no run.
 # The merged commit already passed both platform jobs on its pull request.
+# Every stable base runs these jobs. The ci test matrix collects no root
+# tests/test_*.py module, so this workflow is their only Windows and macOS run.
 
 "on":
   pull_request:
-    branches: [main]
+    branches: [main, develop, test]
     types: [opened, synchronize, reopened, ready_for_review]
 
 # A newer pull request commit replaces the run for the older commit.

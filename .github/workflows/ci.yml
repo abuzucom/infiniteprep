@@ -194,17 +194,21 @@ jobs:
       # Bash runs on every matrix OS. The checks job explains the unset.
       # The coverage measurement runs on Ubuntu only, so the report costs no
       # second suite run. The other legs run the plain suite.
-      # The flag skips the upstream test copies listed in pyproject.toml. The
-      # checks job, os-tests.yml, and sync-check.yml run those on every OS.
+      # The matrix collects the application suites only. Every tests/test_*.py
+      # root module is a unittest module. The checks job runs those on Linux,
+      # and os-tests.yml runs them on Windows and macOS for every stable base.
+      # The flag also skips the upstream test copies listed in pyproject.toml.
       - name: Run full test suite
         if: matrix.os != 'ubuntu-latest'
         shell: bash
-        run: env -u GITHUB_EVENT_PATH pytest --exclude-upstream
+        run: env -u GITHUB_EVENT_PATH pytest --exclude-upstream tests/unit tests/integration tests/e2e
 
       - name: Run full test suite under coverage
         if: matrix.os == 'ubuntu-latest'
         shell: bash
-        run: env -u GITHUB_EVENT_PATH coverage run -m pytest --exclude-upstream
+        run: >-
+          env -u GITHUB_EVENT_PATH coverage run -m pytest --exclude-upstream
+          tests/unit tests/integration tests/e2e
 
       - name: Write the coverage report
         if: matrix.os == 'ubuntu-latest'
