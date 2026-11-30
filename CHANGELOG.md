@@ -20,8 +20,8 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A tree export writes a folder, or the whole tree, as folders of .m3u8 files that mirror the tree (LIST-1, #139).
   - The sanitizer changes the names for Windows, macOS, and Linux. Illegal characters become dashes. Trailing dots and spaces go. The reserved Windows device names change. The cut follows the byte limit of the file system.
   - Every output path resolves inside the chosen destination. A playlist name never escapes its folder.
-  - Two names that would collide get a numbered suffix. The folders stay apart, and the report names every folder and every playlist that changed name.
-  - A crate holds no order, so the tree export leaves it out. The report names every crate that stayed out.
+  - Two names that would collide get a numbered suffix. The folders stay apart. The report names every folder and every playlist that changed name.
+  - A crate holds no order. The tree export leaves it out. The report names every crate that stayed out.
   - `ui/collection_pane.py` holds the pane and its actions. `ui/collection_dialogs.py` holds the folder move picker.
   - `services/playlist_tree_exporter.py` writes the tree. `domain/playlist_export_names.py` holds the name sanitizer.
   - `db/collections.py` gained the folder and collection deletes, the rename, the move, and the delete counts.
