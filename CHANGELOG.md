@@ -5,10 +5,13 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.99.1] (2026-11-30)
+## [0.99.3] (2026-11-30)
 
 ### Fixed
 
+- Bundles include the upstream license texts for shipped Python distributions.
+  The packaging check compares NOTICE entries and installed versions with the lockfile.
+  The notice checker runs in the policy test environment (REL-10, #267).
 - View issues opens and scrolls to the warning list. Warning sentences wrap in both themes. Technical details shows the original diagnostic values (UI-7, #362).
 - The tree export writes the playlists only. A crate holds no order. The export leaves it out and names it in the report.
 - The folder move picker takes the folders to leave out. A playlist or a crate no longer reaches the folder lookup.
