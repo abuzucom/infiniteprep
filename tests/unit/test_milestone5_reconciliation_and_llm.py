@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+import re
+from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta, tzinfo
 from pathlib import Path
-from typing import Any
+from typing import Any, Final, Self
 
 import pytest
-from PySide6.QtGui import QColor, QImage
+from PySide6.QtGui import QColor, QImage, QImageReader
 
 from infiniteprep.adapters.catalog.acrcloud_optin import ACRCloudOptInAdapter
 from infiniteprep.adapters.catalog.beatport_stub import BeatportStubAdapter
@@ -27,7 +29,7 @@ from infiniteprep.domain.enums import (
 )
 from infiniteprep.domain.models import AnalysisResult, CandidateMatch, ReleaseDetails
 from infiniteprep.domain.ports import MetadataSearchQuery
-from infiniteprep.services.artwork_service import ArtworkService
+from infiniteprep.services.artwork_service import QT_ALLOCATION_LIMIT_MB, ArtworkService
 from infiniteprep.services.import_service import ImportService
 from infiniteprep.services.matching_engine import MatchingEngine, parse_dj_title_and_mix
 from infiniteprep.services.reconciliation import (
@@ -38,6 +40,45 @@ from tests.fixtures.audio_factory import create_wav_fixture
 from tests.fixtures.call_recorder import CallRecorder
 
 DISCOGS_STUB_KEY = "synthetic-discogs-key"
+# A fixed instant for the cache write. The expiry and every later reading derive from it.
+CACHE_WRITE_INSTANT: Final[datetime] = datetime(2026, 1, 1, tzinfo=UTC)
+
+# A rip of 225.8 s against a catalog length of 240.0 s gives a speed ratio of
+# 240.0 / 225.8 = 1.06289. The ratio exceeds 1 by 6.289 percent, printed as +6.3.
+# The zero pitch BPM is 127.2 / 1.06289 = 127.2 * 225.8 / 240.0 = 119.674, rounded to 119.7.
+DRIFT_FILE_DURATION_SEC: Final[float] = 225.8
+DRIFT_CATALOG_DURATION_SEC: Final[float] = 240.0
+DRIFT_ANALYZED_BPM: Final[float] = 127.2
+EXPECTED_DRIFT_PITCH_PERCENT: Final[float] = 6.3
+EXPECTED_ZERO_PITCH_BPM: Final[float] = 119.7
+# The warning prints one decimal place. A tolerance below half of that step accepts only the
+# expected printed value.
+PRINTED_DECIMAL_TOLERANCE: Final[float] = 0.01
+DRIFT_PITCH_PATTERN: Final[re.Pattern[str]] = re.compile(r"pitch shift of ([+-])(\d+\.\d)%")
+DRIFT_BPM_PATTERN: Final[re.Pattern[str]] = re.compile(r"0% pitch BPM ~ (\d+\.\d)")
+# A limit distinct from the service limit. The artwork test sets it before the call. A
+# reading of the service limit afterward then proves the service set that limit.
+SENTINEL_ALLOCATION_LIMIT_MB: Final[int] = QT_ALLOCATION_LIMIT_MB * 2
+
+
+class FixedClockDatetime(datetime):
+    """A datetime class whose now() returns CACHE_WRITE_INSTANT."""
+
+    @classmethod
+    def now(cls, tz: tzinfo | None = None) -> Self:
+        """Return CACHE_WRITE_INSTANT in the requested zone."""
+        return cls.fromtimestamp(CACHE_WRITE_INSTANT.timestamp(), tz=tz)
+
+
+@pytest.fixture
+def restore_allocation_limit() -> Iterator[None]:
+    """Restore the process-wide Qt image allocation limit after the test."""
+    original_limit = QImageReader.allocationLimit()
+    try:
+        yield
+    finally:
+        QImageReader.setAllocationLimit(original_limit)
+    assert QImageReader.allocationLimit() == original_limit
 
 
 def test_discogs_adapter_cache_and_stubs() -> None:
@@ -106,6 +147,14 @@ def test_discogs_cache_serves_until_ttl(
         calls += 1
         return {"results": [{"id": 5001, "title": "Deep Dish - The Dream", "year": "1994"}]}
 
+    # The cache write reads datetime.now() and the cache read reads utc_now_iso(). Both
+    # clocks return the fixed write instant during the first search.
+    monkeypatch.setattr(repositories_module, "datetime", FixedClockDatetime)
+    monkeypatch.setattr(
+        repositories_module,
+        "utc_now_iso",
+        CallRecorder(reply=CACHE_WRITE_INSTANT.isoformat(timespec="microseconds")),
+    )
     with DatabaseManager(":memory:") as db:
         discogs = DiscogsAdapter(
             repository=Repository(db),
@@ -117,7 +166,7 @@ def test_discogs_cache_serves_until_ttl(
         discogs.search(query, file_id="file-1")
         # The cache compares stored expiry text with this clock. A later reading
         # stands in for elapsed time without a real wait.
-        later = datetime.now(UTC) + timedelta(seconds=read_offset_sec)
+        later = CACHE_WRITE_INSTANT + timedelta(seconds=read_offset_sec)
         monkeypatch.setattr(
             repositories_module,
             "utc_now_iso",
@@ -184,6 +233,7 @@ def test_closed_world_validator_ollama_consent() -> None:
         bootstrap.pull_model("qwen2.5:3b", user_consented=False)
 
 
+@pytest.mark.usefixtures("restore_allocation_limit")
 def test_artwork_resized_xdj_safe_jpeg(tmp_path: Path) -> None:
     """Verify ArtworkService scales 1400x1400 cover art down to <= 800x800 JPEG for XDJ-RX3."""
     big_img = QImage(1400, 1400, QImage.Format.Format_RGB32)
@@ -191,9 +241,12 @@ def test_artwork_resized_xdj_safe_jpeg(tmp_path: Path) -> None:
     src_png = tmp_path / "giant_cover.png"
     big_img.save(str(src_png), "PNG")
 
+    QImageReader.setAllocationLimit(SENTINEL_ALLOCATION_LIMIT_MB)
+    assert QImageReader.allocationLimit() == SENTINEL_ALLOCATION_LIMIT_MB
     art_svc = ArtworkService()
     jpeg_bytes = art_svc.normalize_image_bytes(src_png.read_bytes(), max_dimension=800)
     assert len(jpeg_bytes) > 100
+    assert QImageReader.allocationLimit() == QT_ALLOCATION_LIMIT_MB
 
     loaded = QImage.fromData(jpeg_bytes, "JPG")
     assert not loaded.isNull()
@@ -217,14 +270,24 @@ def test_reconciliation_rules_and_pitch_drift(tmp_path: Path) -> None:
     assert parsed_mix == "Sharam's Deep Dish Dreamscape Mix"
     assert parsed_remixer == "Sharam"
 
-    # Vinyl pitch drift detection: catalog 240.0s vs rip 225.8s (~+6.3% faster at +6% pitch)
     drift_warn = detect_vinyl_pitch_drift(
-        file_duration_sec=225.8,
-        catalog_duration_sec=240.0,
-        analyzed_bpm=127.2,
+        file_duration_sec=DRIFT_FILE_DURATION_SEC,
+        catalog_duration_sec=DRIFT_CATALOG_DURATION_SEC,
+        analyzed_bpm=DRIFT_ANALYZED_BPM,
     )
     assert drift_warn is not None
     assert "pitch" in drift_warn.lower()
+    pitch_match = DRIFT_PITCH_PATTERN.search(drift_warn)
+    assert pitch_match is not None
+    assert pitch_match.group(1) == "+"
+    assert float(pitch_match.group(2)) == pytest.approx(
+        EXPECTED_DRIFT_PITCH_PERCENT, abs=PRINTED_DECIMAL_TOLERANCE
+    )
+    bpm_match = DRIFT_BPM_PATTERN.search(drift_warn)
+    assert bpm_match is not None
+    assert float(bpm_match.group(1)) == pytest.approx(
+        EXPECTED_ZERO_PITCH_BPM, abs=PRINTED_DECIMAL_TOLERANCE
+    )
 
     # A full reconcile over a recording, a release, and a local analysis. The rule tests below
     # check Rules 1, 2, and 5 one at a time.

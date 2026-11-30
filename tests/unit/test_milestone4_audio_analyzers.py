@@ -3,12 +3,22 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Final
 
+import pytest
 import soundfile as sf
 
 from infiniteprep.adapters.analyzers.local_dsp import LocalDspAnalyzer
 from infiniteprep.domain.enums import KeyMode, PitchClass
 from tests.fixtures.audio_factory import synthesize_rhythmic_chord_pcm
+
+KEY_TEST_SAMPLE_RATE_HZ: Final[int] = 44100
+KEY_TEST_DURATION_SEC: Final[float] = 8.0
+KEY_TEST_BPM: Final[float] = 125.0
+# Equal temperament pitches in Hz. Each chord repeats its root an octave up. The repeat gives
+# the tonic twice the chroma weight of the third or the fifth.
+G_MAJOR_CHORD_HZ: Final[tuple[float, ...]] = (196.00, 246.94, 293.66, 392.00)  # G3 B3 D4 G4
+E_MINOR_CHORD_HZ: Final[tuple[float, ...]] = (164.81, 196.00, 246.94, 329.63)  # E3 G3 B3 E4
 
 
 def test_dsp_analyzer_estimates_bpm_key(tmp_path: Path) -> None:
@@ -35,6 +45,38 @@ def test_dsp_analyzer_estimates_bpm_key(tmp_path: Path) -> None:
     assert result.analysis_strength > 0.2
     assert "waveform_envelope" in result.configuration
     assert len(result.configuration["waveform_envelope"]) == 64
+
+
+@pytest.mark.parametrize(
+    ("chord_hz", "expected_tonic", "expected_mode"),
+    [
+        (G_MAJOR_CHORD_HZ, PitchClass.G, KeyMode.MAJOR),
+        (E_MINOR_CHORD_HZ, PitchClass.E, KeyMode.MINOR),
+    ],
+)
+def test_dsp_key_estimate_tracks_chord(
+    tmp_path: Path,
+    chord_hz: tuple[float, ...],
+    expected_tonic: PitchClass,
+    expected_mode: KeyMode,
+) -> None:
+    """A key other than the A minor starting guess of the profile match comes from the audio.
+
+    G major and E minor form a relative pair. A mode swap between the two keys fails a case.
+    """
+    pcm = synthesize_rhythmic_chord_pcm(
+        duration_sec=KEY_TEST_DURATION_SEC,
+        sample_rate=KEY_TEST_SAMPLE_RATE_HZ,
+        bpm=KEY_TEST_BPM,
+        frequencies_hz=chord_hz,
+    )
+    wav_path = tmp_path / "chord.wav"
+    sf.write(str(wav_path), pcm, KEY_TEST_SAMPLE_RATE_HZ, subtype="PCM_16", format="WAV")
+
+    result = LocalDspAnalyzer().analyze(wav_path, file_id="file-dsp-key")
+
+    assert result.key_tonic == expected_tonic
+    assert result.key_mode == expected_mode
 
 
 def test_dsp_detects_clipping_dc_silence(tmp_path: Path) -> None:

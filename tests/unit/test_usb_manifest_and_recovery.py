@@ -800,7 +800,7 @@ class UsbRecoveryExpiryTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 confined.load_entries()
 
-    def test_journal_store_loads_offset_as_utc(self) -> None:
+    def test_journal_offset_loads_as_utc(self) -> None:
         """The store converts an offset start time to UTC on load."""
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)

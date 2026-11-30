@@ -251,4 +251,13 @@ def test_job_orchestrator_persists_results(tmp_path: Path) -> None:
     assert refreshed.task_status == TaskStatus.COMPLETED
     assert len(repo.list_candidate_matches(asset.id, EntityType.RELEASE)) >= 1
     assert len(repo.list_analysis_results(asset.id)) == 1
+    first_candidate_ids = sorted(match.id for match in repo.list_candidate_matches(asset.id))
+    first_analysis_count = len(repo.list_analysis_results(asset.id))
+
+    repeat_summary = orchestrator.process_files([asset.id])
+    assert repeat_summary.completed_files == 1
+    assert repeat_summary.failed_files == 0
+    repeat_candidate_ids = sorted(match.id for match in repo.list_candidate_matches(asset.id))
+    assert repeat_candidate_ids == first_candidate_ids
+    assert len(repo.list_analysis_results(asset.id)) == first_analysis_count
     db.close()
