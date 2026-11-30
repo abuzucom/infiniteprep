@@ -271,6 +271,7 @@ AnalyzeRunner = Callable[[list[str], CancelCheck, ProgressReport], object]
 # The first column carries the file ID of the row.
 FILE_ID_COLUMN: Final[int] = 0
 PLAY_MENU_ITEM_LABEL: Final[str] = "Play"
+VIEW_ISSUES_MENU_ITEM_LABEL: Final[str] = "View issues"
 
 
 class LibraryTableWidget(QTableWidget):
@@ -805,7 +806,7 @@ class MainWindow(QMainWindow, LibraryRows):
         self.detail_splitter.setStretchFactor(0, 1)
         self.detail_splitter.setStretchFactor(1, 0)
 
-    def _reset_splitter_sizes(self) -> None:
+    def _reset_splitter_sizes(self, *, restore_detail: bool = False) -> None:
         """Size the panes to the current layout until the splitter handles move."""
         body_width = self.body_splitter.width() - self.body_splitter.handleWidth()
         sidebar_width, detail_width = SIDEBAR_WIDTH, DETAIL_PANEL_WIDTH
@@ -813,7 +814,7 @@ class MainWindow(QMainWindow, LibraryRows):
             sidebar_width, detail_width = get_large_pane_widths(body_width)
         if self.layout_mode is LayoutMode.WIDE and not self._sidebar_moved:
             self.body_splitter.setSizes([sidebar_width, max(0, body_width - sidebar_width)])
-        if self._detail_moved:
+        if self._detail_moved and not restore_detail:
             return
         if self.detail_splitter.orientation() == Qt.Orientation.Vertical:
             height = max(0, self.detail_splitter.height() - self.detail_splitter.handleWidth())
@@ -1373,7 +1374,20 @@ class MainWindow(QMainWindow, LibraryRows):
         menu = QMenu(self.file_table)
         play_action = menu.addAction(PLAY_MENU_ITEM_LABEL)
         play_action.triggered.connect(lambda: self.detail_panel.load_and_play_file_asset(file_id))
+        warning_item = self.file_table.item(index.row(), WARNINGS_COLUMN)
+        if warning_item is not None and warning_item.toolTip():
+            issues_action = menu.addAction(VIEW_ISSUES_MENU_ITEM_LABEL)
+            issues_action.triggered.connect(self._view_selected_issues)
         self._exec_context_menu(menu, position)
+
+    def _view_selected_issues(self) -> None:
+        """Bring the selected track's Issues heading into the detail viewport."""
+        if self.detail_splitter.sizes()[1] == 0:
+            self._reset_splitter_sizes(restore_detail=True)
+        heading = self.detail_panel.show_issues()
+        heading.setFocus(Qt.FocusReason.OtherFocusReason)
+        # Expanding the sections posts a layout update before the scroll target moves.
+        QTimer.singleShot(0, self, lambda: self.detail_scroll.ensureWidgetVisible(heading, 0))
 
     def _exec_context_menu(self, menu: QMenu, position: QPoint) -> None:
         """Show the context menu at the pointer position."""

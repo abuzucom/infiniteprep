@@ -5,6 +5,12 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.98.3] (2026-11-30)
+
+### Fixed
+
+- View issues opens and scrolls to the warning list. Warning sentences wrap in both themes. Technical details shows the original diagnostic values (UI-7, #362).
+
 ## [0.98.2] (2026-11-29)
 
 ### Added
