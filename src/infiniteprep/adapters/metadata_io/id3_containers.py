@@ -105,6 +105,16 @@ def read_aiff_tag(data: bytes) -> Id3Tag | None:
     return _read_chunk_tag(data, AIFF)
 
 
+def count_wav_tag_chunks(data: bytes) -> int:
+    """Return how many id3 or ID3 chunks the WAV data holds."""
+    return _count_tag_chunks(data, WAV)
+
+
+def count_aiff_tag_chunks(data: bytes) -> int:
+    """Return how many ID3 chunks the AIFF data holds."""
+    return _count_tag_chunks(data, AIFF)
+
+
 def write_aiff_tag(data: bytes, tag: Id3Tag) -> bytes:
     """Return AIFF or AIFC data with its ID3 chunk replaced by tag, or with a new one appended."""
     return _write_chunk_tag(data, tag, AIFF)
@@ -124,6 +134,12 @@ def _read_chunk_tag(data: bytes, container: _Container) -> Id3Tag | None:
         if chunk.chunk_id in ID3_CHUNK_IDS:
             return parse_id3v2(chunk.body)
     return None
+
+
+def _count_tag_chunks(data: bytes, container: _Container) -> int:
+    """Count the tag chunks of a RIFF or FORM file without copying any chunk body."""
+    walk, _end = _walk_checked(data, container)
+    return sum(1 for span in walk.spans if span.chunk_id in ID3_CHUNK_IDS)
 
 
 def _write_chunk_tag(data: bytes, tag: Id3Tag, container: _Container) -> bytes:
@@ -152,12 +168,22 @@ def _write_chunk_tag(data: bytes, tag: Id3Tag, container: _Container) -> bytes:
 
 def _parse_form(data: bytes, container: _Container) -> _FormLayout:
     """Walk the chunks of a RIFF or FORM file, raising AudioContainerError on damage."""
+    walk, end = _walk_checked(data, container)
+    chunks = tuple(_to_chunk(data, span) for span in walk.spans)
+    return _FormLayout(chunks, data[walk.stop : end], data[end:])
+
+
+def _walk_checked(data: bytes, container: _Container) -> tuple[_riff_walk.ChunkWalk, int]:
+    """Walk the chunks inside the declared form size and return the declared end.
+
+    The walk raises on the first overrunning chunk, so callers never read a body the file
+    does not hold.
+    """
     end = _form_end(data, container)
     walk = _riff_walk.walk_form_chunks(data, FORM_HEADER_SIZE, end, container.size_format)
     if walk.damage is not None:
         raise _damaged_chunk(walk.damage.chunk_id, container)
-    chunks = tuple(_to_chunk(data, span) for span in walk.spans)
-    return _FormLayout(chunks, data[walk.stop : end], data[end:])
+    return walk, end
 
 
 def _damaged_chunk(chunk_id: bytes, container: _Container) -> AudioContainerError:
