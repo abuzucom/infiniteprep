@@ -777,7 +777,7 @@ class UsbRecoveryExpiryTests(unittest.TestCase):
                 store.load_entries()
 
     def test_journal_store_rejects_symlink_parent(self) -> None:
-        """The store refuses a symlinked parent folder and loads offset times as UTC."""
+        """The store refuses a symlinked parent folder outside the allowed root."""
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)
             outside = root / "outside"
@@ -785,21 +785,25 @@ class UsbRecoveryExpiryTests(unittest.TestCase):
             linked_dir = root / "linked_parent"
             try:
                 linked_dir.symlink_to(outside, target_is_directory=True)
-            except OSError:
-                linked_dir = None
-            if linked_dir is not None:
-                confined = UsbRecoveryJournalStore(
-                    linked_dir / "nested" / "usb_recovery_journal.json",
-                    allowed_root=root,
-                )
-                entry = build_journal_entry("/media/dj/STICK1")
-                with self.assertRaises(ValueError):
-                    confined.save_entries([entry])
-                outside_file = outside / "usb_recovery_journal.json"
-                outside_file.write_text('{"version": 1, "entries": []}\n', encoding="utf-8")
-                with self.assertRaises(ValueError):
-                    confined.load_entries()
+            except OSError as error:
+                self.skipTest(f"this platform cannot create directory symlinks: {error}")
+            confined = UsbRecoveryJournalStore(
+                linked_dir / "nested" / "usb_recovery_journal.json",
+                allowed_root=root,
+            )
+            entry = build_journal_entry("/media/dj/STICK1")
+            with self.assertRaises(ValueError):
+                confined.save_entries([entry])
+            self.assertFalse((outside / "nested" / "usb_recovery_journal.json").exists())
+            outside_file = outside / "usb_recovery_journal.json"
+            outside_file.write_text('{"version": 1, "entries": []}\n', encoding="utf-8")
+            with self.assertRaises(ValueError):
+                confined.load_entries()
 
+    def test_journal_offset_loads_as_utc(self) -> None:
+        """The store converts an offset start time to UTC on load."""
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
             journal_path = root / "usb_recovery_journal.json"
             direct_store = UsbRecoveryJournalStore(journal_path, allowed_root=root)
             direct_store.save_entries([build_journal_entry("/media/dj/STICK2")])

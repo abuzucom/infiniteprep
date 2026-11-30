@@ -13,7 +13,8 @@ WORKFLOWS = REPOSITORY_ROOT / ".github" / "workflows"
 OS_TESTS_WORKFLOW = WORKFLOWS / "os-tests.yml"
 SYNC_WORKFLOW = WORKFLOWS / "sync-check.yml"
 OS_TEST_JOBS = {"tests-windows": "windows-latest", "tests-macos": "macos-latest"}
-PRIMARY_BRANCH = "main"
+# The ci test matrix skips the root unittest modules, so every stable base runs this workflow.
+STABLE_BASE_BRANCHES = ["main", "develop", "test"]
 # A title or description edit changes no file, so it starts no cross-platform run.
 CODE_EVENT_TYPES = ["opened", "synchronize", "reopened", "ready_for_review"]
 EDITED_EVENT_TYPE = "edited"
@@ -71,7 +72,7 @@ class OsTestsTriggerTest(unittest.TestCase):
     def test_pr_edits_start_no_run(self) -> None:
         """The pull request trigger lists the code events and omits edited."""
         pull_request = self.triggers["pull_request"]
-        self.assertEqual(pull_request["branches"], [PRIMARY_BRANCH])
+        self.assertEqual(pull_request["branches"], STABLE_BASE_BRANCHES)
         self.assertEqual(pull_request["types"], CODE_EVENT_TYPES)
 
     def test_newer_run_replaces_older_run(self) -> None:

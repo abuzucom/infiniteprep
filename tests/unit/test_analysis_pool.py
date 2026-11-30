@@ -142,13 +142,28 @@ def test_timed_out_file_fails(crate: Path, monkeypatch: Any) -> None:
     assert outcome.error == analysis_pool.ANALYSIS_TIMEOUT_MESSAGE
 
 
-def test_worker_count_follows_cpu_limit() -> None:
+@pytest.mark.parametrize(
+    ("reported_cpus", "expected_counts"),
+    [
+        # Two processors cap every request above two.
+        (2, {0: 1, 1: 1, 3: 2, 99: 2, None: 2}),
+        # Eight processors leave the settings cap of four in effect.
+        (8, {0: 1, 1: 1, 3: 3, 99: 4, None: 4}),
+        # An unknown processor count falls back to a single worker.
+        (None, {0: 1, 1: 1, 3: 1, 99: 1, None: 1}),
+    ],
+)
+def test_worker_count_follows_cpu_limit(
+    monkeypatch: pytest.MonkeyPatch,
+    reported_cpus: int | None,
+    expected_counts: dict[int | None, int],
+) -> None:
     """The worker count never passes the processor count or the settings cap."""
-    cpu_count = os.cpu_count() or 1
+    monkeypatch.setattr(analysis_pool.os, "cpu_count", lambda: reported_cpus)
 
-    assert resolve_worker_count(1) == 1
-    assert resolve_worker_count(99) == min(4, cpu_count)
-    assert resolve_worker_count(None) == min(4, cpu_count)
+    resolved = {requested: resolve_worker_count(requested) for requested in expected_counts}
+
+    assert resolved == expected_counts
 
 
 def test_settings_store_worker_count(tmp_path: Path) -> None:

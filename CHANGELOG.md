@@ -5,10 +5,31 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.99.3] (2026-11-30)
+## [0.99.4] (2026-11-30)
+
+### Added
+
+- New tests cover these areas:
+  - Interrupted in-place transcode recovery and journal restore.
+  - Disk-full writes for staged copies, backups, and encodes.
+  - Artwork normalization bounds and corrupt artwork decode input.
+  - fpcalc download failures and a real fpcalc stub executable.
+  - LLM requests against a loopback HTTP server.
+  - The request limiter interval.
+  - Key estimates for all 24 reference keys.
+  - Turntable speed mismatch and stored pitch drift warnings.
+  - The iTunes fetch contract.
+  - The desktop launch flow from import to restore.
+  - Crate refresh and analysis pool time and memory budgets.
+
+### Changed
+
+- Existing tests now assert computed values, persisted fields, and rendered copy instead of existence or truthiness. The tests stub the clock and CPU count, release worker threads through an event, restore the Qt image allocation limit, and drive the theme tests through public functions.
+- The ci test matrix collects `tests/unit`, `tests/integration`, and `tests/e2e` only. Every root `tests/test_*.py` unittest module runs in the checks job and in `os-tests.yml`. `os-tests.yml` now runs for pull requests into `main`, `develop`, and `test`.
 
 ### Fixed
 
+- A restore of an in-place format-changing transcode now stores the format and file size of the restored original file on the library row.
 - Bundles include the upstream license texts for shipped Python distributions.
   The packaging check compares NOTICE entries and installed versions with the lockfile.
   The notice checker runs in the policy test environment (REL-10, #267).

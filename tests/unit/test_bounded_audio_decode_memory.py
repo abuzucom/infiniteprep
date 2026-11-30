@@ -36,6 +36,9 @@ CLICK_PERIOD_SAMPLES = CLICK_TRACK_RATE // 2
 CLICK_TRACK_BPM = 120.0
 TEMPO_TIME_LIMIT_SECONDS = 3.0
 SMALL_SAMPLE_BUDGET = 1_000
+STEREO_CHANNELS = 2
+# One second of stereo audio decodes to one frame per channel per sample period.
+STEREO_DECODED_SAMPLES = ONE_SECOND * STEREO_CHANNELS
 
 
 def _write_wav(path: Path, channels: int, frames: int = ONE_SECOND) -> Path:
@@ -137,11 +140,23 @@ def test_transcoder_rejects_oversized_decode(
         _transcoder(tmp_path)._verify_audio_bounds(path)
 
 
-def test_transcoder_accepts_stereo_file(tmp_path: Path) -> None:
-    """A short stereo file passes the bounds check."""
-    path = _write_wav(tmp_path / "stereo.wav", channels=2)
+def test_transcoder_accepts_stereo_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A stereo file at the exact sample budget passes, and one sample less refuses it.
 
-    _transcoder(tmp_path)._verify_audio_bounds(path)
+    The refusal at one sample below the budget proves the accepted call ran the check.
+    """
+    path = _write_wav(tmp_path / "stereo.wav", channels=STEREO_CHANNELS)
+    transcoder = _transcoder(tmp_path)
+    monkeypatch.setattr(safe_transcoder, "MAX_TRANSCODE_DECODED_SAMPLES", STEREO_DECODED_SAMPLES)
+
+    accepted = transcoder._verify_audio_bounds(path)
+
+    assert accepted is None
+    monkeypatch.setattr(
+        safe_transcoder, "MAX_TRANSCODE_DECODED_SAMPLES", STEREO_DECODED_SAMPLES - 1
+    )
+    with pytest.raises(ValueError, match=f"decodes to {STEREO_DECODED_SAMPLES} samples"):
+        transcoder._verify_audio_bounds(path)
 
 
 class _MemoryStarvedTranscoder:
