@@ -10,8 +10,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
 
-from PySide6.QtCore import QEvent, Qt
-from PySide6.QtGui import QCloseEvent, QPalette
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -44,12 +44,13 @@ from infiniteprep.ui.action_handlers import show_plain_message
 from infiniteprep.ui.audio_player import AudioPreviewWidget
 from infiniteprep.ui.collapsible_section import CollapsibleSection
 from infiniteprep.ui.column_sizing import WeightedColumnSizer
-from infiniteprep.ui.contrast import warning_text_color
 from infiniteprep.ui.detail_badges import (
     build_track_badges,
     is_field_changed,
     order_changed_first,
 )
+from infiniteprep.ui.issue_warnings import IssueWarnings
+from infiniteprep.ui.stylesheet import ISSUE_TEXT_ROLE, TEXT_ROLE_PROPERTY
 from infiniteprep.ui.technical_details import technical_detail_rows
 from infiniteprep.ui.tokens import Palette
 from infiniteprep.ui.track_badges_row import TrackBadgesRow
@@ -72,6 +73,7 @@ SECTION_STRETCH: Final[dict[str, int]] = {
 # Each warning sentence sits on its own line.
 WARNING_LINE_SEPARATOR: Final[str] = "\n"
 TECHNICAL_ROW_SEPARATOR: Final[str] = ": "
+WARNING_DIAGNOSTIC_LABEL: Final[str] = "Warning diagnostic"
 # The Field cell of a changed row carries True under this role.
 CHANGED_ROW_ROLE: Final[int] = Qt.ItemDataRole.UserRole + 1
 OTHER_TAGS_COLUMN_COUNT: Final[int] = 2
@@ -225,10 +227,6 @@ ROW_NAME_SEPARATOR: Final[str] = ":"
 LOCK_TITLE: Final[str] = "Lock field"
 LOCK_NEEDS_VALUE_TEXT: Final[str] = (
     "The {field} field has no approved value to lock. Save or accept a value first."
-)
-# Events after which the label background can differ, so the warning amber can too.
-THEME_CHANGE_EVENTS: Final[frozenset[QEvent.Type]] = frozenset(
-    {QEvent.Type.StyleChange, QEvent.Type.PaletteChange}
 )
 
 
@@ -384,7 +382,6 @@ class DetailPanel(QWidget):
         # AutoText format renders markup in them as HTML.
         self.header_label.setTextFormat(Qt.TextFormat.PlainText)
         self.warnings_label.setTextFormat(Qt.TextFormat.PlainText)
-        self._apply_warning_color()
         self.play_selected_btn = QPushButton(PLAY_SELECTED_LABEL, self)
         self.play_selected_btn.setEnabled(False)
         self.play_selected_btn.setAccessibleName(PLAY_SELECTED_LABEL)
@@ -436,13 +433,15 @@ class DetailPanel(QWidget):
         self._setup_other_tags_table()
         self.candidates_list.setAccessibleName(CANDIDATES_LIST_NAME)
         self.warnings_label.setWordWrap(True)
+        self._issue_warnings = IssueWarnings(self.warnings_label, self)
         self.technical_label = QLabel("", self)
+        self.technical_label.setProperty(TEXT_ROLE_PROPERTY, ISSUE_TEXT_ROLE)
         self.technical_label.setTextFormat(Qt.TextFormat.PlainText)
         self.technical_label.setWordWrap(True)
         self.technical_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         sections = (
             (CHANGES_SECTION_TITLE, self.fields_table, True),
-            (WARNINGS_SECTION_TITLE, self.warnings_label, True),
+            (WARNINGS_SECTION_TITLE, self._issue_warnings, True),
             (OTHER_TAGS_SECTION_TITLE, self.other_tags_table, True),
             (CANDIDATES_SECTION_TITLE, self.candidates_list, True),
             (TECHNICAL_SECTION_TITLE, self.technical_label, False),
@@ -508,7 +507,7 @@ class DetailPanel(QWidget):
         self.current_file_id = None
         self.header_label.setText(NO_SELECTION_TEXT)
         self.badges_row.clear()
-        self.warnings_label.clear()
+        self._issue_warnings.set_warnings([])
         self.fields_table.setRowCount(0)
         self.other_tags_table.setRowCount(0)
         self.candidates_list.clear()
@@ -544,14 +543,21 @@ class DetailPanel(QWidget):
         self._populate_fields_table(asset)
         self._populate_other_tags(asset)
         self._populate_candidates_list(file_id)
-        self._populate_technical_details(asset)
         self.play_selected_btn.setEnabled(True)
         return asset
 
-    def _populate_technical_details(self, asset: FileAsset) -> None:
-        """List tag frame names, the content hash, the backup, and the decoder message."""
+    def show_issues(self) -> QWidget:
+        """Expand Issues and return its heading as the scroll target."""
+        self.sections[CHANGES_SECTION_TITLE].set_expanded(False)
+        issues = self.sections[WARNINGS_SECTION_TITLE]
+        issues.set_expanded(True)
+        return issues.toggle_button
+
+    def _populate_technical_details(self, asset: FileAsset, warnings: list[str]) -> None:
+        """Show file details and keep the original warning diagnostics available."""
         records = self.repo.list_change_records(asset.id)
         rows = technical_detail_rows(asset, records, field_display_name)
+        rows.extend((WARNING_DIAGNOSTIC_LABEL, warning) for warning in warnings)
         self.technical_label.setText(
             WARNING_LINE_SEPARATOR.join(
                 f"{label}{TECHNICAL_ROW_SEPARATOR}{value}" for label, value in rows
@@ -798,33 +804,14 @@ class DetailPanel(QWidget):
             self.other_tags_table.setItem(row_index, COLUMN_OTHER_KEY, key_item)
             self.other_tags_table.setItem(row_index, COLUMN_OTHER_VALUE, value_item)
 
-    def _apply_warning_color(self) -> None:
-        """Color the warnings with the amber that reaches 4.5:1 on the label background.
-
-        A fixed amber read at about 3:1 on a light theme. The label background
-        follows the theme, so the amber follows it too.
-        """
-        # Polish first. Before polish, the palette lacks the theme style sheet colors.
-        self.warnings_label.ensurePolished()
-        background = self.warnings_label.palette().color(QPalette.ColorRole.Window)
-        color = warning_text_color(background).name()
-        self.warnings_label.setStyleSheet(f"color: {color}; font-weight: bold;")
-
-    def changeEvent(self, event: QEvent) -> None:
-        """Pick the warning amber again after a theme or palette change."""
-        super().changeEvent(event)
-        if event.type() in THEME_CHANGE_EVENTS:
-            self._apply_warning_color()
-
     def _populate_warnings(self, asset: FileAsset) -> None:
         """Render XDJ-RX3 hardware warnings, pitch drift alerts, and rip diagnostics."""
         technical_tags = asset.original_tags.get("technical", {})
         warnings: list[str] = list(technical_tags.get("warnings", []))
         for analysis in self.repo.list_analysis_results(asset.id):
             warnings.extend(analysis.warnings)
-        self.warnings_label.setText(
-            WARNING_LINE_SEPARATOR.join(warnings) if warnings else NO_WARNINGS_TEXT
-        )
+        self._issue_warnings.set_warnings(warnings, NO_WARNINGS_TEXT)
+        self._populate_technical_details(asset, warnings)
 
     def _populate_fields_table(self, asset: FileAsset) -> None:
         """Populate rows for each standard DJ field.
