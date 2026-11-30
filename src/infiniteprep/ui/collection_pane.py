@@ -28,7 +28,7 @@ from PySide6.QtWidgets import (
 
 from infiniteprep.db.repositories import Repository
 from infiniteprep.domain.models import CollectionKind
-from infiniteprep.services.playlist_exporter import PlaylistExporter
+from infiniteprep.services.playlist_exporter import PlaylistExporter, PlaylistExportResult
 from infiniteprep.services.playlist_tree_exporter import PlaylistTreeExporter, TreeExportResult
 from infiniteprep.ui.collection_dialogs import FolderPickerDialog
 
@@ -400,7 +400,7 @@ class CollectionPane(QDockWidget):
         kind = self.selected_kind()
         if item_id is None or kind is None:
             return
-        dialog = FolderPickerDialog(self._repository, item_id, self)
+        dialog = FolderPickerDialog(self._repository, self._excluded_folders(kind, item_id), self)
         if not dialog.exec():
             return
         target = dialog.selected_folder_id()
@@ -414,6 +414,16 @@ class CollectionPane(QDockWidget):
             self._show_warning(str(error))
             return
         self.refresh()
+
+    def _excluded_folders(self, kind: str, item_id: str) -> frozenset[str]:
+        """Return the folders the picker leaves out.
+
+        A folder cannot move into itself, so the folder and its descendants stay out of the
+        list. A playlist or a crate holds no folder, so every folder stays in the list.
+        """
+        if kind != FOLDER_NODE:
+            return frozenset()
+        return self._repository.collections.folder_subtree_ids(item_id)
 
     def delete_selected(self) -> None:
         """Delete the selected folder, playlist, or crate after a confirmation."""
@@ -474,7 +484,15 @@ class CollectionPane(QDockWidget):
         file_ids = self._repository.collections.playlist_tracks(item_id)
         exporter = PlaylistExporter(self._repository)
         result = exporter.export_m3u8_report(file_ids, destination, relative_paths=True)
+        self._report_playlist_export(result)
         return result.path
+
+    def _report_playlist_export(self, result: PlaylistExportResult) -> None:
+        """Show what the playlist export wrote and what it left out."""
+        lines = [f"Exported {result.written_count} track(s) to {result.path}."]
+        if result.skipped_file_ids:
+            lines.append(f"Left out {len(result.skipped_file_ids)} track(s) with an unsafe path.")
+        QMessageBox.information(self, EXPORT_PLAYLIST_LABEL, "\n".join(lines))
 
     def export_tree(
         self, destination: Path, *, root_folder_id: str | None = None
@@ -552,7 +570,20 @@ class CollectionPane(QDockWidget):
         destination = self._ask_destination("")
         if destination is None:
             return
-        self.export_tree(destination, root_folder_id=self.selected_id())
+        result = self.export_tree(destination, root_folder_id=self.selected_id())
+        self._report_tree_export(result)
+
+    def _report_tree_export(self, result: TreeExportResult) -> None:
+        """Show what the tree export wrote, renamed, and left out."""
+        lines = [f"Exported {len(result.items)} playlist(s)."]
+        for source, written in result.renamed_folders:
+            lines.append(f"Folder {source} became {written}.")
+        renamed = [item.written_name for item in result.items if item.renamed]
+        if renamed:
+            lines.append(f"Renamed playlist file(s): {', '.join(renamed)}.")
+        for name, reason in result.skipped:
+            lines.append(f"Left out {name}: {reason}.")
+        QMessageBox.information(self, EXPORT_TREE_LABEL, "\n".join(lines))
 
     def _ask_destination(self, file_name: str) -> Path | None:
         """Ask for a destination path for an export."""

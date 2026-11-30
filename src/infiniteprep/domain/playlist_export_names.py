@@ -42,4 +42,16 @@ def sanitize_export_name(name: str) -> str:
     stem = cleaned.split(RESERVED_NAME_STEM_SEPARATOR, 1)[0].upper()
     if stem in WINDOWS_RESERVED_NAMES:
         cleaned = f"_{cleaned}"
-    return cleaned[:MAX_NAME_LENGTH]
+    return truncate_to_byte_limit(cleaned, MAX_NAME_LENGTH)
+
+
+def truncate_to_byte_limit(name: str, limit: int) -> str:
+    """Cut a name to the byte limit without splitting a code point.
+
+    A file system counts bytes, not characters. A name of 255 multibyte characters reaches
+    1020 bytes, and the write fails on a file system that caps one name at 255 bytes.
+    """
+    encoded = name.encode("utf-8")
+    if len(encoded) <= limit:
+        return name
+    return encoded[:limit].decode("utf-8", errors="ignore")

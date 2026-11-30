@@ -110,28 +110,27 @@ def test_rename_keeps_the_playlist(
 def test_move_playlist_into_a_folder(
     repo: Repository, pane: CollectionPane, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Moving a playlist puts it in the chosen folder."""
+    """Moving a playlist puts it in the chosen folder.
+
+    The real folder picker opens here. Only its accepted answer is stubbed, so the picker
+    receives the collection identifier exactly as the pane sends it.
+    """
     collections = repo.collections
     folder = collections.create_folder("Sets")
     playlist = collections.create_playlist("Warmup")
     pane.refresh()
     pane.select_item(playlist.id)
 
-    class FakePicker:
-        """Stand in for the folder picker and answer with one folder."""
+    def accept(_dialog: Any) -> int:
+        """Report that the picker was accepted."""
+        return 1
 
-        def __init__(self, *_args: Any, **_kwargs: Any) -> None:
-            """Accept the pane arguments."""
-
-        def exec(self) -> int:
-            """Report that the dialog was accepted."""
-            return 1
-
-        def selected_folder_id(self) -> str:
-            """Return the chosen folder."""
-            return folder.id
-
-    monkeypatch.setattr(collection_pane, "FolderPickerDialog", FakePicker)
+    monkeypatch.setattr(collection_pane.FolderPickerDialog, "exec", accept)
+    monkeypatch.setattr(
+        collection_pane.FolderPickerDialog,
+        "selected_folder_id",
+        lambda _dialog: folder.id,
+    )
     pane.move_selected()
 
     assert [c.name for c in repo.collections.list_collections(folder.id)] == ["Warmup"]
@@ -239,20 +238,26 @@ def test_repeat_setting_saves(repo: Repository, pane: CollectionPane) -> None:
 
 
 def test_export_playlist_writes_file(
-    repo: Repository, pane: CollectionPane, tmp_path: Path
+    repo: Repository,
+    pane: CollectionPane,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The export writes the selected playlist as one .m3u8 file."""
+    """The export writes the selected playlist as one .m3u8 file and reports it."""
     add_track(repo, "one")
     collections = repo.collections
     playlist = collections.create_playlist("Warmup")
     collections.set_playlist_tracks(playlist.id, ["one"])
     pane.refresh()
     pane.select_item(playlist.id)
+    dialogs = DialogRecorder(QMessageBox.StandardButton.Yes)
+    dialogs.install(monkeypatch)
 
     written = pane.export_selected_playlist(tmp_path / "Warmup.m3u8")
 
     assert written == tmp_path / "Warmup.m3u8"
     assert "#EXTM3U" in (tmp_path / "Warmup.m3u8").read_text(encoding="utf-8")
+    assert "Exported 1 track(s)" in dialogs.texts("information")[0]
 
 
 def test_export_tree_writes_the_folders(
@@ -270,3 +275,23 @@ def test_export_tree_writes_the_folders(
 
     assert (tmp_path / "tree" / "Sets" / "Warmup.m3u8").is_file()
     assert [item.playlist_name for item in result.items] == ["Warmup"]
+
+
+def test_export_report_names_the_crate(
+    repo: Repository, pane: CollectionPane, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The report names the crate that the tree export left out."""
+    add_track(repo, "one")
+    collections = repo.collections
+    collections.create_playlist("Warmup")
+    collections.create_crate("Favourites")
+    pane.refresh()
+    dialogs = DialogRecorder(QMessageBox.StandardButton.Yes)
+    dialogs.install(monkeypatch)
+
+    result = pane.export_tree(tmp_path / "tree")
+    pane._report_tree_export(result)
+
+    report = dialogs.texts("information")[0]
+    assert "Exported 1 playlist(s)." in report
+    assert "Favourites" in report

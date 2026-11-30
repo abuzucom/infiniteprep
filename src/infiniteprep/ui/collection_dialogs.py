@@ -27,9 +27,12 @@ class FolderPickerDialog(QDialog):
     """Let the user pick a destination folder from the collection tree."""
 
     def __init__(
-        self, repository: Repository, exclude_folder_id: str, parent: QWidget | None = None
+        self,
+        repository: Repository,
+        excluded_folder_ids: frozenset[str] = frozenset(),
+        parent: QWidget | None = None,
     ) -> None:
-        """Build the picker with every folder except the moved one and its descendants."""
+        """Build the picker with every folder except the excluded ones."""
         super().__init__(parent)
         self.setWindowTitle(PICKER_TITLE)
         self._repository = repository
@@ -45,20 +48,14 @@ class FolderPickerDialog(QDialog):
         layout.addWidget(buttons)
         root_item = QTreeWidgetItem(self.tree, [ROOT_ITEM_LABEL])
         root_item.setData(0, ITEM_ROLE_IS_ROOT, True)
-        excluded = self._excluded_folder_ids(exclude_folder_id)
         for folder in self._repository.collections.list_folders(None):
-            if folder.id not in excluded:
-                self._add_folder(root_item, folder, excluded)
+            if folder.id not in excluded_folder_ids:
+                self._add_folder(root_item, folder, excluded_folder_ids)
         self.tree.expandAll()
 
-    def _excluded_folder_ids(self, exclude_folder_id: str) -> set[str]:
-        """Return the moved folder and every folder under it."""
-        excluded = {exclude_folder_id}
-        for level in self._repository.collections.descendant_folder_levels(exclude_folder_id):
-            excluded.update(folder.id for folder in level)
-        return excluded
-
-    def _add_folder(self, parent_item: QTreeWidgetItem, folder: object, excluded: set[str]) -> None:
+    def _add_folder(
+        self, parent_item: QTreeWidgetItem, folder: object, excluded: frozenset[str]
+    ) -> None:
         """Add one folder and its child folders under the given item."""
         item = QTreeWidgetItem(parent_item, [sanitize_export_name(str(folder.name))])
         item.setData(0, ITEM_ROLE_ID, folder.id)

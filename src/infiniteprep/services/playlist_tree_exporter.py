@@ -7,13 +7,21 @@ from pathlib import Path
 from typing import Final
 
 from infiniteprep.db.repositories import Repository
-from infiniteprep.domain.models import CollectionFolder, TrackCollection
-from infiniteprep.domain.playlist_export_names import sanitize_export_name
+from infiniteprep.domain.models import CollectionFolder, CollectionKind, TrackCollection
+from infiniteprep.domain.playlist_export_names import (
+    MAX_NAME_LENGTH,
+    sanitize_export_name,
+    truncate_to_byte_limit,
+)
 from infiniteprep.services.playlist_exporter import PlaylistExporter
 
 PLAYLIST_SUFFIX: Final[str] = ".m3u8"
-# The reason a playlist stays out of the export.
-SAME_NAME_REASON: Final[str] = "another playlist already uses that name on disk"
+# A crate holds no order, so the tree export leaves it out and names it in the report.
+CRATE_REASON: Final[str] = "a crate has no order to export"
+# The suffix that separates two names that would otherwise collide.
+COLLISION_SUFFIX: Final[str] = " ({index})"
+# The bytes a suffix takes from the name it follows.
+SUFFIX_BYTES: Final[int] = len(COLLISION_SUFFIX.format(index="00").encode("utf-8"))
 
 
 @dataclass(frozen=True)
@@ -35,6 +43,42 @@ class TreeExportResult:
 
     items: list[TreeExportItem] = field(default_factory=list)
     skipped: list[tuple[str, str]] = field(default_factory=list)
+    renamed_folders: list[tuple[str, str]] = field(default_factory=list)
+
+
+@dataclass
+class _FolderNode:
+    """Hold one folder of the export tree with its playlists and its child folders."""
+
+    path: Path
+    playlists: list[TrackCollection] = field(default_factory=list)
+    children: list[_FolderNode] = field(default_factory=list)
+
+
+class _NameTaker:
+    """Give every name in one folder a name that no sibling took."""
+
+    def __init__(self, reserved_bytes: int = 0) -> None:
+        """Start with no name taken and room for the given number of extra bytes."""
+        self._taken: set[str] = set()
+        self._reserved_bytes = reserved_bytes
+
+    def take(self, name: str) -> tuple[str, bool]:
+        """Return the name to write and whether it differs from the first choice."""
+        if name not in self._taken:
+            self._taken.add(name)
+            return name, False
+        index = 2
+        while True:
+            suffix = COLLISION_SUFFIX.format(index=index)
+            base = truncate_to_byte_limit(
+                name, MAX_NAME_LENGTH - SUFFIX_BYTES - self._reserved_bytes
+            )
+            candidate = f"{base}{suffix}"
+            if candidate not in self._taken:
+                self._taken.add(candidate)
+                return candidate, True
+            index += 1
 
 
 class PlaylistTreeExporter:
@@ -44,6 +88,8 @@ class PlaylistTreeExporter:
         """Initialize the exporter with a Repository."""
         self._repository = repository
         self._playlist_exporter = PlaylistExporter(repository)
+        self._skipped: list[tuple[str, str]] = []
+        self._renamed_folders: list[tuple[str, str]] = []
 
     def export_tree(
         self, destination: Path, *, root_folder_id: str | None = None
@@ -51,75 +97,68 @@ class PlaylistTreeExporter:
         """Write every playlist of the tree under the destination folder."""
         destination.mkdir(parents=True, exist_ok=True)
         root = destination.resolve()
+        self._skipped = []
+        self._renamed_folders = []
+        node = self._build_tree(root_folder_id, Path())
+        items = self._export_node(node, root)
+        return TreeExportResult(
+            items=items, skipped=self._skipped, renamed_folders=self._renamed_folders
+        )
+
+    def _build_tree(self, parent_id: str | None, parent_path: Path) -> _FolderNode:
+        """Return the folder node of one folder with its playlists and its child folders."""
+        collections = self._repository.collections
+        node = _FolderNode(parent_path)
+        taker = _NameTaker()
+        for collection in collections.list_collections(parent_id):
+            if collection.kind == CollectionKind.PLAYLIST:
+                node.playlists.append(collection)
+            else:
+                self._skipped.append((collection.name, CRATE_REASON))
+        for folder in collections.list_folders(parent_id):
+            child = self._build_child(folder, parent_path, taker)
+            if child is not None:
+                node.children.append(child)
+        return node
+
+    def _build_child(
+        self, folder: CollectionFolder, parent_path: Path, taker: _NameTaker
+    ) -> _FolderNode | None:
+        """Return the node of one child folder and the name it takes on disk."""
+        written_name, renamed = taker.take(sanitize_export_name(folder.name))
+        if renamed:
+            self._renamed_folders.append((folder.name, written_name))
+        return self._build_tree(folder.id, parent_path / written_name)
+
+    def _export_node(self, node: _FolderNode, root: Path) -> list[TreeExportItem]:
+        """Write the playlists of one folder node and of every folder under it."""
         items: list[TreeExportItem] = []
-        skipped: list[tuple[str, str]] = []
-        written_paths: set[Path] = set()
-        for folder_path, collection in self._tree_entries(root_folder_id):
-            item = self._write_collection(root, folder_path, collection, written_paths)
-            if item is None:
-                skipped.append((collection.name, SAME_NAME_REASON))
-                continue
-            items.append(item)
-        return TreeExportResult(items=items, skipped=skipped)
+        taker = _NameTaker(len(PLAYLIST_SUFFIX))
+        for playlist in node.playlists:
+            item = self._write_playlist(root, node.path, playlist, taker)
+            if item is not None:
+                items.append(item)
+        for child in node.children:
+            items.extend(self._export_node(child, root))
+        return items
 
-    def _tree_entries(self, root_folder_id: str | None) -> list[tuple[Path, TrackCollection]]:
-        """Return the relative folder path and the playlist of every playlist in the tree."""
-        collections = self._repository.collections
-        entries: list[tuple[Path, TrackCollection]] = []
-        if root_folder_id is None:
-            for collection in collections.list_collections(None):
-                entries.append((Path(), collection))
-            for folder in collections.list_folders(None):
-                entries.extend(self._folder_entries(self._folder_path(Path(), folder), folder))
-            return entries
-        folder = self._require_folder(root_folder_id)
-        for collection in collections.list_collections(folder.id):
-            entries.append((Path(), collection))
-        for child in collections.list_folders(folder.id):
-            entries.extend(self._folder_entries(self._folder_path(Path(), child), child))
-        return entries
-
-    def _folder_path(self, parent_path: Path, folder: CollectionFolder) -> Path:
-        """Return the path of one folder under its parent."""
-        return parent_path / sanitize_export_name(folder.name)
-
-    def _folder_entries(
-        self, folder_path: Path, folder: CollectionFolder
-    ) -> list[tuple[Path, TrackCollection]]:
-        """Return the entries of one folder and of every folder under it."""
-        collections = self._repository.collections
-        entries = [
-            (folder_path, collection) for collection in collections.list_collections(folder.id)
-        ]
-        for child in collections.list_folders(folder.id):
-            entries.extend(self._folder_entries(self._folder_path(folder_path, child), child))
-        return entries
-
-    def _require_folder(self, folder_id: str) -> CollectionFolder:
-        """Return the folder with that identifier."""
-        return self._repository.collections.get_folder(folder_id)
-
-    def _write_collection(
-        self,
-        root: Path,
-        folder_path: Path,
-        collection: TrackCollection,
-        written_paths: set[Path],
+    def _write_playlist(
+        self, root: Path, folder_path: Path, playlist: TrackCollection, taker: _NameTaker
     ) -> TreeExportItem | None:
         """Write one playlist into the mirrored folder and report what it wrote."""
-        written_name = f"{sanitize_export_name(collection.name)}{PLAYLIST_SUFFIX}"
+        base, renamed = taker.take(sanitize_export_name(playlist.name))
+        written_name = f"{base}{PLAYLIST_SUFFIX}"
         target = (root / folder_path / written_name).resolve()
-        if not target.is_relative_to(root) or target in written_paths:
+        if not target.is_relative_to(root):
             return None
-        file_ids = self._repository.collections.playlist_tracks(collection.id)
+        file_ids = self._repository.collections.playlist_tracks(playlist.id)
         written = self._playlist_exporter.export_m3u8_report(file_ids, target, relative_paths=True)
-        written_paths.add(target)
         return TreeExportItem(
-            playlist_id=collection.id,
-            playlist_name=collection.name,
+            playlist_id=playlist.id,
+            playlist_name=playlist.name,
             written_name=written_name,
             path=target,
-            renamed=written_name != f"{collection.name}{PLAYLIST_SUFFIX}",
+            renamed=renamed or base != playlist.name,
             written_count=written.written_count,
             skipped_file_ids=list(written.skipped_file_ids),
         )

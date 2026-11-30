@@ -10,7 +10,7 @@ from infiniteprep.db.connection import DatabaseManager
 from infiniteprep.db.repositories import Repository
 from infiniteprep.domain.enums import AudioFormat
 from infiniteprep.domain.models import FileAsset
-from infiniteprep.services.playlist_tree_exporter import PlaylistTreeExporter
+from infiniteprep.services.playlist_tree_exporter import CRATE_REASON, PlaylistTreeExporter
 
 
 def add_track(repo: Repository, file_id: str, path: str | None = None) -> None:
@@ -125,7 +125,7 @@ def test_export_reports_skipped_tracks(repo: Repository, tmp_path: Path) -> None
 
 
 def test_export_skips_duplicate_names(repo: Repository, tmp_path: Path) -> None:
-    """Two playlists that sanitize to one file name leave the second one out."""
+    """Two playlists that sanitize to one file name both arrive under different names."""
     add_track(repo, "one")
     collections = repo.collections
     collections.create_playlist("A:B")
@@ -134,6 +134,40 @@ def test_export_skips_duplicate_names(repo: Repository, tmp_path: Path) -> None:
 
     result = PlaylistTreeExporter(repo).export_tree(destination)
 
-    assert len(result.items) == 1
-    assert result.skipped[0][0] == "A:B"
-    assert "already uses" in result.skipped[0][1].lower()
+    assert len(result.items) == 2
+    assert (destination / "A-B.m3u8").is_file()
+    assert (destination / "A-B (2).m3u8").is_file()
+    assert [item.written_name for item in result.items] == ["A-B.m3u8", "A-B (2).m3u8"]
+    assert all(item.renamed for item in result.items)
+
+
+def test_export_skips_a_crate(repo: Repository, tmp_path: Path) -> None:
+    """A crate has no order, so the export leaves it out and names it in the report."""
+    add_track(repo, "one")
+    collections = repo.collections
+    collections.create_playlist("Warmup")
+    collections.create_crate("Favourites")
+    destination = tmp_path / "tree"
+
+    result = PlaylistTreeExporter(repo).export_tree(destination)
+
+    assert [item.playlist_name for item in result.items] == ["Warmup"]
+    assert (destination / "Warmup.m3u8").is_file()
+    assert result.skipped == [("Favourites", CRATE_REASON)]
+
+
+def test_export_keeps_colliding_folders_apart(repo: Repository, tmp_path: Path) -> None:
+    """Two folders that sanitize to one name become two folders on disk."""
+    add_track(repo, "one")
+    collections = repo.collections
+    first = collections.create_folder("A:B")
+    second = collections.create_folder("A*B")
+    collections.create_playlist("First", first.id)
+    collections.create_playlist("Second", second.id)
+    destination = tmp_path / "tree"
+
+    result = PlaylistTreeExporter(repo).export_tree(destination)
+
+    assert (destination / "A-B" / "Second.m3u8").is_file()
+    assert (destination / "A-B (2)" / "First.m3u8").is_file()
+    assert result.renamed_folders == [("A:B", "A-B (2)")]

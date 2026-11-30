@@ -333,6 +333,13 @@ class CollectionRepository:
             levels.setdefault(int(row["depth"]), []).append(folder)
         return [levels[depth] for depth in sorted(levels, reverse=True)]
 
+    def folder_subtree_ids(self, folder_id: str) -> frozenset[str]:
+        """Return one folder and every folder under it."""
+        ids = {folder_id}
+        for level in self.descendant_folder_levels(folder_id):
+            ids.update(folder.id for folder in level)
+        return frozenset(ids)
+
     def folder_delete_counts(self, folder_id: str) -> FolderDeleteCounts:
         """Count the folders, playlists, crates, and tracks a folder delete removes."""
         self._get_folder(folder_id)
