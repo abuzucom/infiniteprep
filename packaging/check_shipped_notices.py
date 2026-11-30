@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 import sys
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from typing import NamedTuple
 
 NAME_SEPARATORS = re.compile(r"[-_.]+")
@@ -13,15 +13,16 @@ PLATFORM_MARKER = re.compile(r"""sys_platform\s*==\s*(?P<quote>["'])([a-z0-9_]+)
 
 
 class NoticeReport(NamedTuple):
-    """List missing distributions and stale entries in name order."""
+    """List missing entries, stale entries, and installed mismatches in name order."""
 
     missing: tuple[str, ...]
     stale: tuple[tuple[str, str, str], ...]
+    installed_mismatches: tuple[tuple[str, str, str], ...] = ()
 
     @property
     def passed(self) -> bool:
-        """Return whether each shipped pin has a matching entry."""
-        return not (self.missing or self.stale)
+        """Return whether the notices and any installed versions match the lock pins."""
+        return not (self.missing or self.stale or self.installed_mismatches)
 
 
 def _normalize_name(name: str) -> str:
@@ -76,10 +77,24 @@ def _read_notice_versions(notice_text: str) -> dict[str, set[str]]:
     return versions
 
 
+def _find_installed_mismatches(
+    pins: Mapping[str, str], inventory: Collection[str]
+) -> tuple[tuple[str, str, str], ...]:
+    """Compare the versions supplied by a bundle inventory with active pins."""
+    if not isinstance(inventory, Mapping):
+        return ()
+    installed = {_normalize_name(name): version for name, version in inventory.items()}
+    return tuple(
+        (name, installed[name], pins[name])
+        for name in sorted(pins.keys() & installed.keys())
+        if installed[name] != pins[name]
+    )
+
+
 def check_notice(
     lock_text: str, notice_text: str, shipped_packages: Collection[str]
 ) -> NoticeReport:
-    """Check only distributions from the current platform's lock and bundle inventory."""
+    """Check shipped pins and NOTICE entries. A mapping also checks installed versions."""
     pins = _read_active_pins(lock_text)
     versions = _read_notice_versions(notice_text)
     shipped = {_normalize_name(name) for name in shipped_packages}
@@ -92,4 +107,5 @@ def check_notice(
             continue
         pinned = pins[name]
         stale.extend((name, version, pinned) for version in sorted(recorded) if version != pinned)
-    return NoticeReport(tuple(missing), tuple(stale))
+    installed_mismatches = _find_installed_mismatches(pins, shipped_packages)
+    return NoticeReport(tuple(missing), tuple(stale), installed_mismatches)

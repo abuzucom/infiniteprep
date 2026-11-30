@@ -42,6 +42,9 @@ def _print_report(report: NoticeReport) -> None:
     for name, recorded, pinned in report.stale:
         message = f"Stale NOTICE entry for {name}. Found {recorded}. Expected {pinned}."
         print(message, file=sys.stderr)
+    for name, installed, pinned in report.installed_mismatches:
+        message = f"Installed version mismatch for {name}. Found {installed}. Expected {pinned}."
+        print(message, file=sys.stderr)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -70,7 +73,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if not notice.is_relative_to(bundle) or not notice.is_file():
         parser.error("No NOTICE file in the bundle. Copy NOTICE into it before running the audit.")
     report = check_notice(
-        LOCK_FILE.read_text(encoding="utf-8"), notice.read_text(encoding="utf-8"), shipped.keys()
+        LOCK_FILE.read_text(encoding="utf-8"), notice.read_text(encoding="utf-8"), shipped
     )
     _print_report(report)
     return int(not report.passed)
