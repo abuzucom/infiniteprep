@@ -258,6 +258,15 @@ def test_milestone6_ui_dialogs_smoke(qtbot, tmp_path: Path) -> None:
 
     s_dlg = SettingsDialog(settings_manager=settings_mgr, credential_store=creds)
     qtbot.addWidget(s_dlg)
+    edited_url = "http://127.0.0.1:11999"
+    edited_stop_rule = not s_dlg.stop_on_failure_checkbox.isChecked()
+    edited_relative_paths = not s_dlg.playlist_relative_checkbox.isChecked()
+    s_dlg.ollama_url_input.setText(edited_url)
+    s_dlg.stop_on_failure_checkbox.setChecked(edited_stop_rule)
+    s_dlg.playlist_relative_checkbox.setChecked(edited_relative_paths)
     s_dlg.save_settings()
-    assert (tmp_path / "settings.json").exists()
+    reloaded = SettingsManager(tmp_path / "settings.json").load()
+    assert reloaded.ollama_base_url == edited_url
+    assert reloaded.stop_batch_on_first_failure is edited_stop_rule
+    assert reloaded.playlist_relative_paths is edited_relative_paths
     db.close()
