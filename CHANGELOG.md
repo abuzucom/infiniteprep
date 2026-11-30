@@ -5,16 +5,61 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.98.3] (2026-11-30)
+## [0.99.1] (2026-11-30)
 
 ### Fixed
 
 - View issues opens and scrolls to the warning list. Warning sentences wrap in both themes. Technical details shows the original diagnostic values (UI-7, #362).
+- The tree export writes the playlists only. A crate holds no order. The export leaves it out and names it in the report.
+- The folder move picker takes the folders to leave out. A playlist or a crate no longer reaches the folder lookup.
+- Two names that would collide get a numbered suffix. The folders stay apart. The report names every folder and playlist that changed name.
+- The name sanitizer cuts a name to the byte limit of the file system and never splits a code point.
+- The single playlist export sanitizes the playlist name and keeps the file inside the chosen folder. A playlist name with a parent reference or a separator never writes outside.
+- The tree export reserves the bytes of the file name suffix. The written name stays inside the byte limit of the file system.
+- The tree export names every folder with a changed name. A folder that only needed the sanitizer appears in the report.
+- The collection pane gained create buttons, a library root item, move up and move down buttons, and a status line.
+- The delete confirmations name the target and the consequence. The folder confirmation names the folder and the counts.
+- The tests reach the new controls with the keyboard and the pointer alone.
 
-## [0.98.2] (2026-11-29)
+## [0.99.0] (2026-11-29)
 
 ### Added
 
+- A collection pane shows the folder tree of playlists and crates (LIST-1, #139).
+  - The pane is a left dock named "Playlists and crates". The workflow bar button opens it.
+  - The tree shows folders, playlists, and crates. Create, rename, move, and delete act on the selected item.
+  - A folder delete takes the whole subtree in one transaction. The confirmation names the counts of folders, playlists, crates, and tracks that go.
+  - The track list shows the tracks of the selected collection. The add button takes the selected library tracks, and the remove button takes the listed tracks out.
+  - A drag in the track list saves the new order of a playlist. The repeat checkbox keeps the repeat setting. The setting is off by default.
+- The playlist context menu orders a playlist by key then BPM or by BPM then key. One undo restores the order before the last order action. A crate keeps its membership.
+- A playlist export writes one .m3u8 file from the new model.
+- A tree export writes a folder, or the whole tree, as folders of .m3u8 files that mirror the tree (LIST-1, #139).
+  - The sanitizer changes the names for Windows, macOS, and Linux. Illegal characters become dashes. Trailing dots and spaces go. The reserved Windows device names change. The cut follows the byte limit of the file system.
+  - Every output path resolves inside the chosen destination. A playlist name never escapes its folder.
+  - Two names that would collide get a numbered suffix. The folders stay apart. The report names every folder and every playlist that changed name.
+  - A crate holds no order. The tree export leaves it out. The report names every crate that stayed out.
+  - `ui/collection_pane.py` holds the pane and its actions. `ui/collection_dialogs.py` holds the folder move picker.
+  - `services/playlist_tree_exporter.py` writes the tree. `domain/playlist_export_names.py` holds the name sanitizer.
+  - `db/collections.py` gained the folder and collection deletes, the rename, the move, and the delete counts.
+- Fixtures and tests prove that a BEXT, CART, iXML, SMPL, CUE, DISP, or unknown chunk stays byte for byte unchanged through a tag write on a WAV or AIFF file. The audio payload digest stays equal on every fixture (TAG-7, #337).
+- Settings Apply saves edits without closing the current section. Cancel discards edits made since the last save (UI-7, #362).
+- `ui-review-pr.yml` runs the `abuzucom/agents-personas` adorno UI review after `ci` on pull requests that touch `src/infiniteprep/ui/`. Any other pull request gets a skipped `adorno / ui` check.
+- `persona-review-labels.yml` runs the five persona reviews on request through labels:
+  - `foucault-scan-requested`, `euler-scan-requested`, and `adorno-scan-requested` start that review at once.
+  - `havel-scan-requested` and `generay-scan-requested` start that review and review each later push. havel declares the `eu, us` regime scope.
+  - Removing `stop-requested` reviews the current head again.
+  - Another label add starts no havel or generay review.
+  - Each job sets `same_repository_only: true`. A label job on a fork pull request fails before any job receives the provider key.
+- `tests/test_persona_label_hardening.py` checks the fork guard and the havel and generay event scope.
+- `stop-requested-notice.yml` posts a comment when a person adds `stop-requested`. It copies the agents-personas 1.0.0 notice and adds a five minute job timeout.
+- `tests/test_persona_review_wiring.py` checks the adorno caller, the label caller, the stop notice, and the manifest digests.
+- `.compliance-tree-exemptions.json` reviews two `pull_request_target` workflows for the `abuzucom/agents-personas` label reviews. `persona-review-labels.yml` may use the `OLLAMA_API_KEY` secret, `checks: write`, and `pull-requests: write`. It may call the five persona wrappers at agents-personas commit `1649e5c9710fd85d6cca12006e344af27a5404a6` (1.0.0). `stop-requested-notice.yml` may use `pull-requests: write` and no secret.
+  - Each entry pins the SHA-256 of the reviewed workflow bytes. The trusted `Immutable Compliance` scan reads this manifest from the base branch only. The manifest reaches `main` before the two workflows.
+- Ogg Vorbis and Ogg Opus files accept tag writes (FMT-5, #106).
+  - The new `adapters/metadata_io/ogg_writer.py` rebuilds the header pages with the new comment, keeps the audio packets, renumbers every page, and recomputes every page checksum.
+  - The writer refuses a chained or multiplexed stream, a page with a wrong checksum, and a header packet that shares a page with an audio packet.
+  - The Ogg locator joins the audio payload check. It covers the page bodies that hold audio packets and skips the page headers and the header packets. A write that renumbers the pages then keeps the audio digest equal.
+  - Ogg joins the write-enabled formats. The reader maps every stored comment field back to its field.
 - Fixtures and tests prove that a BEXT, CART, iXML, SMPL, CUE, DISP, or unknown chunk stays byte for byte unchanged through a tag write on a WAV or AIFF file. The audio payload digest stays equal on every fixture (TAG-7, #337).
 - Settings Apply saves edits without closing the current section. Cancel discards edits made since the last save (UI-7, #362).
 - `ui-review-pr.yml` runs the `abuzucom/agents-personas` adorno UI review after `ci` on pull requests that touch `src/infiniteprep/ui/`. Any other pull request gets a skipped `adorno / ui` check.
@@ -37,8 +82,12 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- `security-review-pr.yml` and `quality-review-pr.yml` pin `uses:` and `personas_ref` to agents-personas commit `1649e5c9710fd85d6cca12006e344af27a5404a6` (1.0.0). The previous pin was `c43f4592191b42b9f66072622b082fc2f4dc3217` (0.22.0).
-- `docs/pr-review.md` and the README list the five reviewers, the labels, and the two-step change for a reviewed `pull_request_target` workflow.
+- The USB metadata confinement steps move into the shared helper module. The manifest module passes its own refusal text and keeps its public functions.
+- The RIFF and IFF chunk walkers move into one module that records damage. Each reader keeps its error type, message, and clamp or raise policy.
+- The manifest path fallback without dir_fd support uses the shared component and escape checks. A linked metadata folder reports the shared component message. An escape reports the shared storage root message.
+- The USB metadata confinement steps move into the shared helper module. The manifest module passes its own refusal text and keeps its public functions.
+- The RIFF and IFF chunk walkers move into one module that records damage. Each reader keeps its error type, message, and clamp or raise policy.
+- The manifest path fallback without dir_fd support uses the shared component and escape checks. A linked metadata folder reports the shared component message. An escape reports the shared storage root message.
 
 ### Fixed
 
@@ -58,12 +107,22 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A test that blocks for 60 seconds prints the stack of every thread. A hung CI run now names the blocking call before the 25 minute job limit cancels it. The check reads the timeout from the `test-matrix` job alone.
 - The detail panel path change test waits for the fake-lossless check to finish before it renames the track. Windows refused the rename while that check still held the file open.
 - The `requirements-lock.txt` header names the current project version. The pins and hashes stay unchanged.
-
-### Changed
-
-- The USB metadata confinement steps move into the shared helper module. The manifest module passes its own refusal text and keeps its public functions.
-- The RIFF and IFF chunk walkers move into one module that records damage. Each reader keeps its error type, message, and clamp or raise policy.
-- The manifest path fallback without dir_fd support uses the shared component and escape checks. A linked metadata folder reports the shared component message. An escape reports the shared storage root message.
+- A WAV tag write keeps its LIST-INFO chunk at the original position. A file without one still gains it at the end (TAG-7, #337).
+- A second `id3 ` or `ID3 ` chunk in a WAV or AIFF file shows in the write preview warning. The write still leaves one tag chunk (TAG-7, #337).
+- Dropdown text stays readable in both themes. Transcode and analysis use readable labels for the existing stored values (UI-7, #362).
+- The Ogg writer refuses a header page that starts an audio packet. The writer keeps the audio packets. The bytes that follow the header packets now stay in place.
+- The Ogg write check reads and validates the pages without rebuilding the file. The preview no longer rewrites the whole stream.
+- The Ogg writer refuses a comment packet larger than the writer allows.
+- The read-only check also reads the file mode. A run with elevated privileges no longer treats a read-only file as writable. Any write bit counts. A file that the group or the others may write stays writable.
+- The Ogg writer sets the continued page flag from the packet flow. A page that starts a new packet no longer claims a continuation.
+- The Ogg page walk counts every page while it reads the file. A file with more pages than the reader allows now fails at once.
+- The tag write preview refuses a read-only file. The DJ then sees the block before a write starts. The end-to-end fixture now marks its read-only file as read-only.
+- Waveform seeks during playback fade through silence. Zoom scrubbing combines rapid updates and lands at the release position (#246).
+- Stop during a seek fade no longer freezes the player. Stop restores the gain before the audio output stops. The fade reacts to a stop or a pause after the transport call returns.
+- The quiet seek step drops a check for an empty pending position. The fade-out phase that runs the step always holds one.
+- A test that blocks for 60 seconds prints the stack of every thread. A hung CI run now names the blocking call before the 25 minute job limit cancels it. The check reads the timeout from the `test-matrix` job alone.
+- The detail panel path change test waits for the fake-lossless check to finish before it renames the track. Windows refused the rename while that check still held the file open.
+- The `requirements-lock.txt` header names the current project version. The pins and hashes stay unchanged.
 
 ## [0.96.3] (2026-11-28)
 

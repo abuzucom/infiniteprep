@@ -22,6 +22,33 @@ if TYPE_CHECKING:
 
 MAX_FOLDER_DEPTH: Final[int] = 8
 MISSING_SAVED_SEARCH_TEXT: Final[str] = "That saved search no longer exists. Choose another one."
+# The subtree query reaches every folder under one folder and every collection inside them.
+FOLDER_SUBTREE_COUNTS_SQL: Final[str] = (
+    "WITH RECURSIVE subtree(id) AS ("
+    " SELECT id FROM collection_folders WHERE id = ?"
+    " UNION ALL"
+    " SELECT folder.id FROM collection_folders AS folder"
+    " JOIN subtree ON folder.parent_id = subtree.id)"
+    " SELECT"
+    " (SELECT COUNT(*) FROM collections WHERE kind = 'playlist'"
+    "  AND folder_id IN (SELECT id FROM subtree)) AS playlists,"
+    " (SELECT COUNT(*) FROM collections WHERE kind = 'crate'"
+    "  AND folder_id IN (SELECT id FROM subtree)) AS crates,"
+    " (SELECT COUNT(*) FROM playlist_tracks WHERE collection_id IN"
+    "  (SELECT id FROM collections WHERE folder_id IN (SELECT id FROM subtree)))"
+    " + (SELECT COUNT(*) FROM crate_tracks WHERE collection_id IN"
+    "  (SELECT id FROM collections WHERE folder_id IN (SELECT id FROM subtree))) AS tracks"
+)
+
+
+@dataclass(frozen=True)
+class FolderDeleteCounts:
+    """Count the folders, playlists, crates, and tracks a folder delete removes."""
+
+    folders: int = 0
+    playlists: int = 0
+    crates: int = 0
+    tracks: int = 0
 
 
 @dataclass(frozen=True)
@@ -104,6 +131,10 @@ class CollectionRepository:
             "SELECT * FROM collection_folders WHERE parent_id IS ? ORDER BY name_key", (parent_id,)
         )
         return [_folder_from_row(row) for row in rows]
+
+    def get_folder(self, folder_id: str) -> CollectionFolder:
+        """Return one folder by its identifier."""
+        return self._get_folder(folder_id)
 
     def rename_folder(self, folder_id: str, name: str) -> CollectionFolder:
         """Rename a folder without changing its identity or children."""
@@ -280,6 +311,128 @@ class CollectionRepository:
         )
         return [_collection_from_row(row) for row in rows]
 
+    def descendant_folder_levels(self, folder_id: str) -> list[list[CollectionFolder]]:
+        """Return the folders under one folder, the deepest level first."""
+        rows = (
+            self._repository.db.connect()
+            .execute(
+                "WITH RECURSIVE subtree(id, depth) AS ("
+                " SELECT id, 1 FROM collection_folders WHERE parent_id = ?"
+                " UNION ALL"
+                " SELECT folder.id, subtree.depth + 1 FROM subtree"
+                " JOIN collection_folders AS folder ON folder.parent_id = subtree.id"
+                ") SELECT folder.*, subtree.depth FROM subtree"
+                " JOIN collection_folders AS folder ON folder.id = subtree.id",
+                (folder_id,),
+            )
+            .fetchall()
+        )
+        levels: dict[int, list[CollectionFolder]] = {}
+        for row in rows:
+            folder = CollectionFolder(row["id"], row["name"], row["parent_id"])
+            levels.setdefault(int(row["depth"]), []).append(folder)
+        return [levels[depth] for depth in sorted(levels, reverse=True)]
+
+    def folder_subtree_ids(self, folder_id: str) -> frozenset[str]:
+        """Return one folder and every folder under it."""
+        ids = {folder_id}
+        for level in self.descendant_folder_levels(folder_id):
+            ids.update(folder.id for folder in level)
+        return frozenset(ids)
+
+    def folder_delete_counts(self, folder_id: str) -> FolderDeleteCounts:
+        """Count the folders, playlists, crates, and tracks a folder delete removes."""
+        self._get_folder(folder_id)
+        row = (
+            self._repository.db.connect()
+            .execute(FOLDER_SUBTREE_COUNTS_SQL, (folder_id,))
+            .fetchone()
+        )
+        folders = len(self.descendant_folder_levels(folder_id)) + 1
+        return FolderDeleteCounts(
+            folders=folders,
+            playlists=int(row["playlists"]),
+            crates=int(row["crates"]),
+            tracks=int(row["tracks"]),
+        )
+
+    def delete_folder(self, folder_id: str) -> FolderDeleteCounts:
+        """Delete a folder and everything under it in one transaction."""
+        conn = self._repository.db.connect()
+        with self._repository.batch(immediate=True):
+            counts = self.folder_delete_counts(folder_id)
+            for level in self.descendant_folder_levels(folder_id):
+                self._delete_folder_level(level)
+            conn.execute("DELETE FROM collections WHERE folder_id = ?", (folder_id,))
+            conn.execute("DELETE FROM collection_folders WHERE id = ?", (folder_id,))
+        return counts
+
+    def _delete_folder_level(self, level: list[CollectionFolder]) -> None:
+        """Delete the collections and the folders of one depth level."""
+        conn = self._repository.db.connect()
+        for folder in level:
+            conn.execute("DELETE FROM collections WHERE folder_id = ?", (folder.id,))
+        for folder in level:
+            conn.execute("DELETE FROM collection_folders WHERE id = ?", (folder.id,))
+
+    def delete_collection(self, collection_id: str) -> None:
+        """Delete one playlist or crate with the membership rows that belong to it."""
+        conn = self._repository.db.connect()
+        with self._repository.batch(immediate=True):
+            self._require_collection(collection_id)
+            conn.execute("DELETE FROM collections WHERE id = ?", (collection_id,))
+
+    def rename_collection(self, collection_id: str, name: str) -> TrackCollection:
+        """Rename a playlist or crate and keep its identity and membership."""
+        name = _normalize_name(name)
+        conn = self._repository.db.connect()
+        with self._repository.batch(immediate=True):
+            row = self._require_collection(collection_id)
+            _write_named_record(
+                conn,
+                "UPDATE collections SET name = ?, name_key = ? WHERE id = ?",
+                (name, name.casefold(), collection_id),
+            )
+            return TrackCollection(
+                collection_id,
+                name,
+                CollectionKind(row["kind"]),
+                row["folder_id"],
+                bool(row["allow_repeats"]),
+            )
+
+    def move_collection(self, collection_id: str, folder_id: str | None) -> TrackCollection:
+        """Move a playlist or crate to another folder."""
+        conn = self._repository.db.connect()
+        with self._repository.batch(immediate=True):
+            row = self._require_collection(collection_id)
+            if row["search_query"] is not None:
+                raise ValueError("This playlist follows a saved search. Choose a manual playlist.")
+            if folder_id is not None:
+                self._get_folder(folder_id)
+            _write_named_record(
+                conn,
+                "UPDATE collections SET folder_id = ? WHERE id = ?",
+                (folder_id, collection_id),
+            )
+            return TrackCollection(
+                collection_id,
+                row["name"],
+                CollectionKind(row["kind"]),
+                folder_id,
+                bool(row["allow_repeats"]),
+            )
+
+    def _require_collection(self, collection_id: str) -> sqlite3.Row:
+        row = (
+            self._repository.db.connect()
+            .execute("SELECT * FROM collections WHERE id = ?", (collection_id,))
+            .fetchone()
+        )
+        if row is None:
+            raise ValueError("Choose an existing playlist or crate.")
+        return row
+
     def _require_kind(self, collection_id: str, kind: CollectionKind) -> sqlite3.Row:
         row = (
             self._repository.db.connect()
@@ -373,6 +526,11 @@ class CollectionRepository:
             if ordered != previous:
                 self._write_playlist_tracks(playlist_id, ordered)
                 self._write_sort_undo(playlist_id, json.dumps(previous))
+
+    def has_sort_undo(self, playlist_id: str) -> bool:
+        """Return whether a stored undo snapshot waits for this playlist."""
+        row = self._require_kind(playlist_id, CollectionKind.PLAYLIST)
+        return row["sort_undo"] is not None
 
     def undo_playlist_sort(self, playlist_id: str) -> bool:
         """Restore the prior order once if it still describes current membership."""
