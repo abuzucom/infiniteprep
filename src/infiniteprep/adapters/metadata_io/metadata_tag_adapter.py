@@ -38,6 +38,8 @@ from infiniteprep.adapters.metadata_io.flac_vorbis import (
     write_flac_comment,
 )
 from infiniteprep.adapters.metadata_io.id3_containers import (
+    count_aiff_tag_chunks,
+    count_wav_tag_chunks,
     read_aiff_tag,
     read_mp3_tag,
     read_wav_tag,
@@ -385,15 +387,27 @@ def _is_list_info(data: bytes, chunk_id: bytes, payload_start: int) -> bool:
     return chunk_id == b"LIST" and data[payload_start : payload_start + RIFF_FOURCC_SIZE] == b"INFO"
 
 
-def _strip_existing_riff_list_info_chunks(raw_bytes: bytes) -> list[bytes]:
-    """Return all RIFF WAVE subchunks except existing LIST-INFO chunks."""
-    return [
-        raw_bytes[payload_start - RIFF_CHUNK_HEADER_SIZE : chunk_end]
-        for chunk_id, payload_start, _payload_end, chunk_end in _riff_chunk_spans(
-            raw_bytes, RIFF_FORM_HEADER_SIZE
-        )
-        if not _is_list_info(raw_bytes, chunk_id, payload_start)
-    ]
+def _replace_first_riff_list_info_chunk(raw_bytes: bytes, tags_to_write: dict[str, str]) -> bytes:
+    """Return the WAV bytes with one merged LIST-INFO chunk at the first one's position.
+
+    A file without a LIST-INFO chunk gets the merged chunk at the end. A later LIST-INFO chunk
+    merges into the first and leaves, so every other chunk keeps its order.
+    """
+    merged = build_riff_list_info_chunk(tags_to_write, _existing_riff_info_subchunks(raw_bytes))
+    kept_chunks: list[bytes] = []
+    replaced = False
+    for chunk_id, payload_start, _payload_end, chunk_end in _riff_chunk_spans(
+        raw_bytes, RIFF_FORM_HEADER_SIZE
+    ):
+        if not _is_list_info(raw_bytes, chunk_id, payload_start):
+            kept_chunks.append(raw_bytes[payload_start - RIFF_CHUNK_HEADER_SIZE : chunk_end])
+        elif not replaced:
+            kept_chunks.append(merged)
+            replaced = True
+    if not replaced:
+        kept_chunks.append(merged)
+    wave_payload = b"WAVE" + b"".join(kept_chunks)
+    return b"RIFF" + struct.pack("<I", len(wave_payload)) + wave_payload
 
 
 def _existing_riff_info_subchunks(raw_bytes: bytes) -> dict[bytes, bytes]:
@@ -417,7 +431,7 @@ MAX_WAV_REWRITE_BYTES: Final[int] = 1_073_741_824  # 1 GiB
 
 
 def synchronize_wav_list_info_chunk(file_path: Path, tags_to_write: dict[str, str]) -> None:
-    """Synchronize the RIFF LIST-INFO chunk in a WAV file without modifying the PCM data chunk."""
+    """Rewrite the RIFF LIST-INFO chunk in place without modifying the PCM data chunk."""
     if not build_riff_list_info_chunk(tags_to_write):
         return
     if file_path.stat().st_size > MAX_WAV_REWRITE_BYTES:
@@ -430,13 +444,7 @@ def synchronize_wav_list_info_chunk(file_path: Path, tags_to_write: dict[str, st
     riff_size = struct.unpack("<I", raw_bytes[4:8])[0]
     if riff_size + 8 > len(raw_bytes):
         raise ValueError("Malformed WAV file: RIFF header size exceeds file bounds.")
-
-    kept_chunks = _strip_existing_riff_list_info_chunks(raw_bytes)
-    kept_chunks.append(
-        build_riff_list_info_chunk(tags_to_write, _existing_riff_info_subchunks(raw_bytes))
-    )
-    wave_payload = b"WAVE" + b"".join(kept_chunks)
-    file_path.write_bytes(b"RIFF" + struct.pack("<I", len(wave_payload)) + wave_payload)
+    file_path.write_bytes(_replace_first_riff_list_info_chunk(raw_bytes, tags_to_write))
 
 
 # Each codec raises a ValueError subclass on damage. Slicing a short buffer can raise
@@ -647,6 +655,7 @@ UNREADABLE_FILE_ERROR: Final[str] = (
     "The file cannot be read for the tag check ({reason}). "
     "Check the file permissions and refresh the preview."
 )
+DUPLICATE_TAG_CHUNK_NOTE: Final[str] = "a second ID3 chunk"
 
 
 def _id3_dropped(tag: Id3Tag | None) -> tuple[str, ...]:
@@ -660,11 +669,34 @@ def _flac_dropped(data: bytes) -> tuple[str, ...]:
     return comment.dropped_entries if comment is not None else ()
 
 
+def _chunk_tag_dropped(
+    data: bytes,
+    read_tag: Callable[[bytes], Id3Tag | None],
+    count_chunks: Callable[[bytes], int],
+) -> tuple[str, ...]:
+    """Return the frames a rewrite drops and a note when a second tag chunk disappears."""
+    dropped = list(_id3_dropped(read_tag(data)))
+    if count_chunks(data) > 1:
+        dropped.append(DUPLICATE_TAG_CHUNK_NOTE)
+    return tuple(dropped)
+
+
+def _wav_dropped(data: bytes) -> tuple[str, ...]:
+    """Return the tag data a WAV rewrite cannot carry over."""
+    return _chunk_tag_dropped(data, read_wav_tag, count_wav_tag_chunks)
+
+
+def _aiff_dropped(data: bytes) -> tuple[str, ...]:
+    """Return the tag data an AIFF rewrite cannot carry over."""
+    return _chunk_tag_dropped(data, read_aiff_tag, count_aiff_tag_chunks)
+
+
 # Each writer rebuilds the tag from the parsed frames, so a frame the parser drops is lost.
+# A second WAV or AIFF tag chunk is dropped whole, so its report names the chunk.
 DROPPED_TAG_READERS: Final[dict[AudioFormat, Callable[[bytes], tuple[str, ...]]]] = {
     AudioFormat.MP3: lambda data: _id3_dropped(read_mp3_tag(data)),
-    AudioFormat.WAV: lambda data: _id3_dropped(read_wav_tag(data)),
-    AudioFormat.AIFF: lambda data: _id3_dropped(read_aiff_tag(data)),
+    AudioFormat.WAV: _wav_dropped,
+    AudioFormat.AIFF: _aiff_dropped,
     AudioFormat.FLAC: _flac_dropped,
 }
 

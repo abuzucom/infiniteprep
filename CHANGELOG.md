@@ -24,6 +24,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   - `ui/collection_pane.py` holds the pane and its actions. `ui/collection_dialogs.py` holds the folder move picker.
   - `services/playlist_tree_exporter.py` writes the tree. `domain/playlist_export_names.py` holds the name sanitizer.
   - `db/collections.py` gained the folder and collection deletes, the rename, the move, and the delete counts.
+- Fixtures and tests prove that a BEXT, CART, iXML, SMPL, CUE, DISP, or unknown chunk stays byte for byte unchanged through a tag write on a WAV or AIFF file. The audio payload digest stays equal on every fixture (TAG-7, #337).
 - Settings Apply saves edits without closing the current section. Cancel discards edits made since the last save (UI-7, #362).
 - `ui-review-pr.yml` runs the `abuzucom/agents-personas` adorno UI review after `ci` on pull requests that touch `src/infiniteprep/ui/`. Any other pull request gets a skipped `adorno / ui` check.
 - `persona-review-labels.yml` runs the five persona reviews on request through labels:
@@ -50,6 +51,8 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A WAV tag write keeps its LIST-INFO chunk at the original position. A file without one still gains it at the end (TAG-7, #337).
+- A second `id3 ` or `ID3 ` chunk in a WAV or AIFF file shows in the write preview warning. The write still leaves one tag chunk (TAG-7, #337).
 - Dropdown text stays readable in both themes. Transcode and analysis use readable labels for the existing stored values (UI-7, #362).
 - The Ogg writer refuses a header page that starts an audio packet. The writer keeps the audio packets. The bytes that follow the header packets now stay in place.
 - The Ogg write check reads and validates the pages without rebuilding the file. The preview no longer rewrites the whole stream.
