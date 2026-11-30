@@ -17,15 +17,42 @@ from infiniteprep.adapters.transcoder.safe_transcoder import (
 from infiniteprep.db.connection import DatabaseManager
 from infiniteprep.db.repositories import Repository
 from infiniteprep.domain.enums import OperationStatus
+from infiniteprep.domain.models import ChangeRecord, utc_now_iso
 from infiniteprep.hashing import compute_sha256
 from infiniteprep.services.import_service import ImportService
 from tests.fixtures.audio_factory import create_wav_fixture
 
 
-def test_operation_status_has_in_progress() -> None:
-    """The journal status used before an in-place replacement exists and round-trips."""
-    assert OperationStatus.IN_PROGRESS.value == "in_progress"
-    assert OperationStatus("in_progress") is OperationStatus.IN_PROGRESS
+IN_PROGRESS_OPERATION_ID = "in-place-pending"
+
+
+def test_in_progress_status_round_trips(tmp_path: Path) -> None:
+    """The journal status written before an in-place replacement persists and reads back."""
+    repo = Repository(DatabaseManager(":memory:"))
+    source = create_wav_fixture(tmp_path / "crate" / "pending.wav", duration_sec=1.0)
+    asset = ImportService(repo, MetadataTagAdapter()).import_paths([source]).imported_files[0]
+    repo.upsert_change_record(
+        ChangeRecord(
+            operation_id=IN_PROGRESS_OPERATION_ID,
+            file_id=asset.id,
+            previous_path=str(source),
+            new_path=str(source),
+            previous_tags={},
+            written_tags={},
+            backup_reference=str(tmp_path / "backups" / "pending.wav"),
+            operation_status=OperationStatus.IN_PROGRESS,
+            timestamp=utc_now_iso(),
+        )
+    )
+
+    stored = repo.get_change_record(IN_PROGRESS_OPERATION_ID)
+    pending = repo.list_change_records_with_status(OperationStatus.IN_PROGRESS)
+    completed = repo.list_change_records_with_status(OperationStatus.COMPLETED)
+
+    assert stored is not None
+    assert stored.operation_status is OperationStatus.IN_PROGRESS
+    assert [record.operation_id for record in pending] == [IN_PROGRESS_OPERATION_ID]
+    assert completed == []
 
 
 def test_in_place_transcode_completes_journal(
