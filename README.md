@@ -552,6 +552,15 @@ Before it packages anything, `build-packages` runs `packaging/check_bundle.py` o
 python packaging/check_bundle.py dist/InfinitePrep linux
 ```
 
+Each package build checks the bundled NOTICE against the lockfile.
+Run the audit in the Python environment that built the bundle.
+The inventory option prints the shipped distributions and versions.
+
+```bash
+python packaging/audit_bundle_notices.py dist/InfinitePrep --inventory-only
+python packaging/audit_bundle_notices.py dist/InfinitePrep
+```
+
 After the packages exist, `build-packages` reports the unpacked size of each bundle, the size of every package, and the largest folders in the bundle. A bundle past the limit for its operating system fails the job. The limit is the measured size on `main` plus 50 percent. `packaging/bundle_size_limits.json` holds the measured size of each operating system. Raising a limit takes a reviewed change to that file. To run the report locally, pass the operating system and the bundle folder:
 
 ```bash
