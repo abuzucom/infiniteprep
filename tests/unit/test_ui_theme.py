@@ -11,14 +11,8 @@ from unittest.mock import MagicMock, patch
 import pytest
 from PySide6.QtWidgets import QApplication
 
-from infiniteprep.adapters.metadata_io.metadata_tag_adapter import MetadataTagAdapter
 from infiniteprep.config.credentials import CredentialStore
 from infiniteprep.config.settings import AppSettings, SettingsManager
-from infiniteprep.db.connection import DatabaseManager
-from infiniteprep.db.repositories import Repository
-from infiniteprep.services.import_service import ImportService
-from infiniteprep.services.review_service import ReviewService
-from infiniteprep.ui.main_window import MainWindow
 from infiniteprep.ui.settings_dialog import SettingsDialog
 from infiniteprep.ui.theme import (
     DEFAULT_DARK_THEME,
@@ -83,30 +77,17 @@ def test_settings_theme_persistence_roundtrip(tmp_path: Path) -> None:
     assert reloaded.theme == DEFAULT_LIGHT_THEME
 
 
-@pytest.mark.parametrize("window_kind", ["settings"])
-def test_theme_selectors_share_legacy_default(
-    window_kind: str, qtbot: Any, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Legacy settings select the shared default in both application windows."""
+def test_theme_selectors_share_legacy_default(qtbot: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Legacy settings without a theme select the shared default in the settings dialog."""
     settings_values = asdict(AppSettings())
     settings_values.pop("theme")
     manager = MagicMock(spec=SettingsManager)
     manager.load.return_value = SimpleNamespace(**settings_values)
-    module_name = (
-        "infiniteprep.ui.settings_dialog"
-        if window_kind == "settings"
-        else f"infiniteprep.ui.{window_kind}_window"
+    monkeypatch.setattr(
+        "infiniteprep.ui.settings_dialog.DEFAULT_DARK_THEME", DEFAULT_LIGHT_THEME, raising=False
     )
-    monkeypatch.setattr(f"{module_name}.DEFAULT_DARK_THEME", DEFAULT_LIGHT_THEME, raising=False)
-    if window_kind == "main":
-        monkeypatch.setattr(f"{module_name}.SettingsManager", lambda: manager)
-        repository = Repository(DatabaseManager(":memory:"))
-        window = MainWindow(
-            repository, ImportService(repository, MetadataTagAdapter()), ReviewService(repository)
-        )
-    else:
-        credentials = MagicMock(spec=CredentialStore)
-        credentials.get_secret.return_value = None
-        window = SettingsDialog(manager, credentials)
+    credentials = MagicMock(spec=CredentialStore)
+    credentials.get_secret.return_value = None
+    window = SettingsDialog(manager, credentials)
     qtbot.addWidget(window)
     assert window.theme_combo.currentData() == DEFAULT_LIGHT_THEME

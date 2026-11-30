@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -31,6 +32,9 @@ from infiniteprep.ui.main_window import MainWindow
 from infiniteprep.ui.workflow_bar import WorkflowBar
 from tests.fixtures.audio_factory import create_wav_fixture
 from tests.fixtures.memory_settings import MemorySettingsManager
+
+# The worker wait ends after this many seconds. A failed test then leaves no blocked thread.
+WORKER_RELEASE_TIMEOUT_SEC = 10.0
 
 
 class _FakeImporter:
@@ -103,18 +107,19 @@ def test_busy_queue_locks_library_button(
     qtbot.addWidget(window)
     assert window.import_library_btn.isEnabled()
 
-    gate = False
+    release = threading.Event()
 
     def wait_until_released(is_cancelled: Any, report: Any) -> str:
-        """Hold the worker briefly until cancelled or released."""
-        while not gate and not is_cancelled():
-            qtbot.wait(10)
+        """Hold the worker thread until the test thread sets the release event."""
+        if not release.wait(timeout=WORKER_RELEASE_TIMEOUT_SEC):
+            raise TimeoutError("The test thread did not release the worker in time.")
         return "done"
 
     window.queue_batch(BatchKind.ANALYZE, "Hold", wait_until_released)
-    qtbot.waitUntil(lambda: not window.import_library_btn.isEnabled())
-
-    gate = True
+    try:
+        qtbot.waitUntil(lambda: not window.import_library_btn.isEnabled())
+    finally:
+        release.set()
     qtbot.waitUntil(window.import_library_btn.isEnabled)
 
 

@@ -7,9 +7,10 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 import pytest
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QMessageBox
 
 from infiniteprep.adapters.metadata_io.metadata_tag_adapter import MetadataTagAdapter
@@ -21,7 +22,13 @@ from infiniteprep.adapters.transcoder.safe_transcoder import (
 from infiniteprep.config.settings import AppSettings, SettingsManager
 from infiniteprep.db.connection import DatabaseManager
 from infiniteprep.db.repositories import Repository
-from infiniteprep.domain.enums import FieldName, OperationStatus
+from infiniteprep.domain.enums import (
+    FieldName,
+    KeyDisplayNotation,
+    OperationStatus,
+    format_canonical_key,
+    parse_key_string,
+)
 from infiniteprep.domain.models import AnalysisResult, ChangeRecord, FieldProposal, utc_now_iso
 from infiniteprep.domain.playlist_order import order_tracks
 from infiniteprep.services.import_service import ImportService
@@ -31,6 +38,7 @@ from infiniteprep.services.transcode_batch import TranscodeBatchSummary, transco
 from infiniteprep.ui import main_window as main_window_module
 from infiniteprep.ui.action_handlers import run_transcode_with_confirmation
 from infiniteprep.ui.batch_queue import format_batch_result
+from infiniteprep.ui.library_columns import LibraryColumn
 from infiniteprep.ui.main_window import MainWindow
 from tests.fixtures.audio_factory import create_wav_fixture
 from tests.fixtures.call_recorder import CallRecorder
@@ -44,6 +52,23 @@ LARGE_LIBRARY = 6
 RESIZE_STEPS = 5
 COLUMN_WIDTH_START = 150
 TWO_SECOND_WAIT_MS = 2000
+SUMMARY_ARROW = "->"
+
+
+class ApprovedValues(NamedTuple):
+    """The approved Artist, BPM, and Key values of one library track."""
+
+    artist: str
+    bpm: str
+    key: str
+
+
+# Neighboring tracks get different values. A row with another track's values then fails.
+APPROVED_VALUE_CYCLE = (
+    ApprovedValues("Sasha", "128", "Am"),
+    ApprovedValues("Lumen Drift", "124", "Em"),
+)
+SEARCHED_ARTIST = APPROVED_VALUE_CYCLE[0].artist
 
 
 class CountingSettingsManager:
@@ -112,12 +137,40 @@ def build_library(tmp_path: Path, count: int) -> tuple[Repository, ImportService
     ]
     file_ids = [asset.id for asset in importer.import_paths(paths).imported_files]
     review = ReviewService(repo)
-    for file_id in file_ids:
-        review.set_manual_field_value(file_id, FieldName.ARTIST.value, "Sasha")
-        review.set_manual_field_value(file_id, FieldName.BPM.value, "128")
-        review.set_manual_field_value(file_id, FieldName.KEY.value, "Am")
+    for index, file_id in enumerate(file_ids):
+        values = approved_values_for(index)
+        review.set_manual_field_value(file_id, FieldName.ARTIST.value, values.artist)
+        review.set_manual_field_value(file_id, FieldName.BPM.value, values.bpm)
+        review.set_manual_field_value(file_id, FieldName.KEY.value, values.key)
         seed_proposal_and_analysis(repo, file_id)
     return repo, importer, file_ids
+
+
+def approved_values_for(index: int) -> ApprovedValues:
+    """Return the approved values that build_library gives the file at index."""
+    return APPROVED_VALUE_CYCLE[index % len(APPROVED_VALUE_CYCLE)]
+
+
+def expected_key_cell(key: str, notation: KeyDisplayNotation) -> str:
+    """Return the Key cell text of an approved key in the given notation."""
+    parsed = parse_key_string(key)
+    assert parsed is not None
+    return format_canonical_key(parsed[0], parsed[1], notation)
+
+
+def table_cells_by_file(window: MainWindow) -> dict[str, tuple[str, str, str]]:
+    """Return the Artist target, BPM, and Key cell texts of each table row by file ID."""
+    table = window.file_table
+    cells: dict[str, tuple[str, str, str]] = {}
+    for row in range(table.rowCount()):
+        file_id = table.item(row, int(LibraryColumn.FILENAME)).data(Qt.ItemDataRole.UserRole)
+        artist_cell = table.item(row, int(LibraryColumn.ARTIST)).text()
+        # The Artist cell reads "current -> approved" when the two differ.
+        artist_target = artist_cell.rpartition(SUMMARY_ARROW)[2].strip()
+        bpm_cell = table.item(row, int(LibraryColumn.BPM)).text()
+        key_cell = table.item(row, int(LibraryColumn.KEY)).text()
+        cells[file_id] = (artist_target, bpm_cell, key_cell)
+    return cells
 
 
 def refresh_statement_count(qtbot: Any, tmp_path: Path, count: int) -> int:
@@ -153,16 +206,27 @@ def test_table_refresh_queries_stay_flat(
 def test_table_refresh_shows_approved_values(
     qtbot: Any, tmp_path: Path, settings: CountingSettingsManager
 ) -> None:
-    """The bulk reads give each row its own approved values."""
-    repo, importer, _ids = build_library(tmp_path, SMALL_LIBRARY)
+    """Each row shows its own approved values. A search for one artist shows only its rows."""
+    repo, importer, file_ids = build_library(tmp_path, SMALL_LIBRARY)
     window = MainWindow(
         repository=repo, import_service=importer, review_service=ReviewService(repo)
     )
     qtbot.addWidget(window)
+    notation = window.current_key_notation
+    expected: dict[str, tuple[str, str, str]] = {}
+    for index, file_id in enumerate(file_ids):
+        values = approved_values_for(index)
+        expected[file_id] = (values.artist, values.bpm, expected_key_cell(values.key, notation))
+    searched_ids = {
+        file_id for file_id, (artist, _bpm, _key) in expected.items() if artist == SEARCHED_ARTIST
+    }
 
-    window.search_input.setText("sasha")
+    assert table_cells_by_file(window) == expected
 
-    assert window.file_table.rowCount() == SMALL_LIBRARY
+    window.search_input.setText(SEARCHED_ARTIST.lower())
+
+    assert set(table_cells_by_file(window)) == searched_ids
+    assert 0 < len(searched_ids) < SMALL_LIBRARY
 
 
 def test_bulk_readers_match_per_file(tmp_path: Path) -> None:
