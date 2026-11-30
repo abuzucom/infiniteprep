@@ -125,8 +125,8 @@ class PlaylistTreeExporter:
         self, folder: CollectionFolder, parent_path: Path, taker: _NameTaker
     ) -> _FolderNode | None:
         """Return the node of one child folder and the name it takes on disk."""
-        written_name, renamed = taker.take(sanitize_export_name(folder.name))
-        if renamed:
+        written_name = taker.take(sanitize_export_name(folder.name))[0]
+        if written_name != folder.name:
             self._renamed_folders.append((folder.name, written_name))
         return self._build_tree(folder.id, parent_path / written_name)
 
@@ -146,7 +146,11 @@ class PlaylistTreeExporter:
         self, root: Path, folder_path: Path, playlist: TrackCollection, taker: _NameTaker
     ) -> TreeExportItem | None:
         """Write one playlist into the mirrored folder and report what it wrote."""
-        base, renamed = taker.take(sanitize_export_name(playlist.name))
+        # The suffix belongs inside the byte budget of the file name.
+        base = truncate_to_byte_limit(
+            sanitize_export_name(playlist.name), MAX_NAME_LENGTH - len(PLAYLIST_SUFFIX)
+        )
+        base, renamed = taker.take(base)
         written_name = f"{base}{PLAYLIST_SUFFIX}"
         target = (root / folder_path / written_name).resolve()
         if not target.is_relative_to(root):

@@ -170,4 +170,33 @@ def test_export_keeps_colliding_folders_apart(repo: Repository, tmp_path: Path) 
 
     assert (destination / "A-B" / "Second.m3u8").is_file()
     assert (destination / "A-B (2)" / "First.m3u8").is_file()
-    assert result.renamed_folders == [("A:B", "A-B (2)")]
+    assert result.renamed_folders == [("A*B", "A-B"), ("A:B", "A-B (2)")]
+
+
+def test_export_names_a_renamed_folder(repo: Repository, tmp_path: Path) -> None:
+    """A folder whose name changes in the sanitizer appears in the report."""
+    add_track(repo, "one")
+    collections = repo.collections
+    folder = collections.create_folder("Bad:Name")
+    collections.create_playlist("Warmup", folder.id)
+    destination = tmp_path / "tree"
+
+    result = PlaylistTreeExporter(repo).export_tree(destination)
+
+    assert (destination / "Bad-Name" / "Warmup.m3u8").is_file()
+    assert result.renamed_folders == [("Bad:Name", "Bad-Name")]
+
+
+def test_export_name_fits_the_bytes(repo: Repository, tmp_path: Path) -> None:
+    """A long playlist name produces a file name inside the byte limit of the file system."""
+    add_track(repo, "one")
+    collections = repo.collections
+    playlist = collections.create_playlist("ä" * 300)
+    collections.set_playlist_tracks(playlist.id, ["one"])
+    destination = tmp_path / "tree"
+
+    PlaylistTreeExporter(repo).export_tree(destination)
+
+    written = next(path for path in destination.iterdir() if path.is_file())
+    assert len(written.name.encode("utf-8")) <= 255
+    assert written.name.endswith(".m3u8")

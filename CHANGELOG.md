@@ -14,6 +14,12 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The folder move picker takes the folders to leave out. A playlist or a crate no longer reaches the folder lookup.
 - Two names that would collide get a numbered suffix. The folders stay apart. The report names every folder and playlist that changed name.
 - The name sanitizer cuts a name to the byte limit of the file system and never splits a code point.
+- The single playlist export sanitizes the playlist name and keeps the file inside the chosen folder. A playlist name with a parent reference or a separator never writes outside.
+- The tree export reserves the bytes of the file name suffix. The written name stays inside the byte limit of the file system.
+- The tree export names every folder with a changed name. A folder that only needed the sanitizer appears in the report.
+- The collection pane gained create buttons, a library root item, move up and move down buttons, and a status line.
+- The delete confirmations name the target and the consequence. The folder confirmation names the folder and the counts.
+- The tests reach the new controls with the keyboard and the pointer alone.
 
 ## [0.99.0] (2026-11-29)
 

@@ -8,13 +8,14 @@ from pathlib import Path
 from typing import Final
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QDropEvent
+from PySide6.QtGui import QDropEvent, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QCheckBox,
     QDockWidget,
     QFileDialog,
     QHBoxLayout,
     QInputDialog,
+    QLabel,
     QListWidget,
     QListWidgetItem,
     QMenu,
@@ -28,6 +29,7 @@ from PySide6.QtWidgets import (
 
 from infiniteprep.db.repositories import Repository
 from infiniteprep.domain.models import CollectionKind
+from infiniteprep.domain.playlist_export_names import sanitize_export_name
 from infiniteprep.services.playlist_exporter import PlaylistExporter, PlaylistExportResult
 from infiniteprep.services.playlist_tree_exporter import PlaylistTreeExporter, TreeExportResult
 from infiniteprep.ui.collection_dialogs import FolderPickerDialog
@@ -37,6 +39,8 @@ logger = logging.getLogger(__name__)
 PANE_TITLE: Final[str] = "Playlists and crates"
 TREE_ACCESSIBLE_NAME: Final[str] = "Playlist and crate tree"
 TRACKS_ACCESSIBLE_NAME: Final[str] = "Tracks in the selected collection"
+STATUS_ACCESSIBLE_NAME: Final[str] = "Collection status"
+ROOT_ITEM_LABEL: Final[str] = "Library root"
 NEW_FOLDER_LABEL: Final[str] = "New Folder"
 NEW_PLAYLIST_LABEL: Final[str] = "New Playlist"
 NEW_CRATE_LABEL: Final[str] = "New Crate"
@@ -51,20 +55,28 @@ EXPORT_TREE_LABEL: Final[str] = "Export Tree as .m3u8 Files"
 EXPORT_FOLDER_LABEL: Final[str] = "Export Folder as .m3u8 Files"
 ADD_TRACKS_LABEL: Final[str] = "Add Selected Tracks"
 REMOVE_TRACKS_LABEL: Final[str] = "Remove Selected Tracks"
+MOVE_UP_LABEL: Final[str] = "Move Up"
+MOVE_DOWN_LABEL: Final[str] = "Move Down"
 REPEAT_LABEL: Final[str] = "Allow repeats"
 FOLDER_NODE: Final[str] = "folder"
 PLAYLIST_NODE: Final[str] = "playlist"
 CRATE_NODE: Final[str] = "crate"
+ROOT_NODE: Final[str] = "root"
 ITEM_ROLE_KIND: Final[int] = int(Qt.ItemDataRole.UserRole) + 1
 ITEM_ROLE_ID: Final[int] = int(Qt.ItemDataRole.UserRole) + 2
 ITEM_ROLE_NAME: Final[int] = int(Qt.ItemDataRole.UserRole) + 3
 ITEM_ROLE_TRACK_ID: Final[int] = int(Qt.ItemDataRole.UserRole) + 4
-# The confirmation names the counts that the delete removes.
+# The confirmation names the folder and the counts that the delete removes.
 DELETE_FOLDER_TEXT: Final[str] = (
-    "Delete this folder and everything in it?\n\n"
-    "{folders} folder(s), {playlists} playlist(s), {crates} crate(s), {tracks} track(s) go."
+    "Delete '{name}' and everything in it?\n\n"
+    "{folders} folder(s), {playlists} playlist(s), {crates} crate(s), {tracks} track(s) go.\n"
+    "This cannot be undone."
 )
-DELETE_COLLECTION_TEXT: Final[str] = "Delete {name}?"
+DELETE_COLLECTION_TEXT: Final[str] = (
+    "Delete '{name}'?\n\n{tracks} track(s) go.\nThis cannot be undone."
+)
+# The export writes one file per playlist inside the chosen directory.
+PLAYLIST_SUFFIX: Final[str] = ".m3u8"
 
 
 class TrackListWidget(QListWidget):
@@ -89,6 +101,7 @@ class CollectionPane(QDockWidget):
         self.setObjectName("collectionPane")
         body = QWidget(self)
         layout = QVBoxLayout(body)
+        layout.addLayout(self._build_create_row(body))
         self.tree = QTreeWidget(body)
         self.tree.setHeaderHidden(True)
         self.tree.setAccessibleName(TREE_ACCESSIBLE_NAME)
@@ -101,11 +114,32 @@ class CollectionPane(QDockWidget):
         self.tracks.setDragDropMode(QListWidget.DragDropMode.InternalMove)
         self.tracks.order_changed.connect(self._save_track_order)
         layout.addWidget(self.tracks)
-        layout.addLayout(self._build_buttons(body))
+        layout.addLayout(self._build_track_row(body))
+        self.status_label = QLabel("", body)
+        self.status_label.setAccessibleName(STATUS_ACCESSIBLE_NAME)
+        self.status_label.setWordWrap(True)
+        layout.addWidget(self.status_label)
+        self._build_shortcuts()
         self.setWidget(body)
         self.refresh()
 
-    def _build_buttons(self, parent: QWidget) -> QHBoxLayout:
+    def _build_create_row(self, parent: QWidget) -> QHBoxLayout:
+        """Build the row of buttons that create a folder, a playlist, or a crate."""
+        row = QHBoxLayout()
+        self.new_folder_button = QPushButton(NEW_FOLDER_LABEL, parent)
+        self.new_folder_button.clicked.connect(lambda: self.create_folder(self._target_folder()))
+        row.addWidget(self.new_folder_button)
+        self.new_playlist_button = QPushButton(NEW_PLAYLIST_LABEL, parent)
+        self.new_playlist_button.clicked.connect(
+            lambda: self.create_playlist(self._target_folder())
+        )
+        row.addWidget(self.new_playlist_button)
+        self.new_crate_button = QPushButton(NEW_CRATE_LABEL, parent)
+        self.new_crate_button.clicked.connect(lambda: self.create_crate(self._target_folder()))
+        row.addWidget(self.new_crate_button)
+        return row
+
+    def _build_track_row(self, parent: QWidget) -> QHBoxLayout:
         """Build the row of track buttons and the repeat setting."""
         row = QHBoxLayout()
         self.add_button = QPushButton(ADD_TRACKS_LABEL, parent)
@@ -114,21 +148,47 @@ class CollectionPane(QDockWidget):
         self.remove_button = QPushButton(REMOVE_TRACKS_LABEL, parent)
         self.remove_button.clicked.connect(self.remove_selected_tracks)
         row.addWidget(self.remove_button)
+        self.move_up_button = QPushButton(MOVE_UP_LABEL, parent)
+        self.move_up_button.clicked.connect(lambda: self.move_selected_track(-1))
+        row.addWidget(self.move_up_button)
+        self.move_down_button = QPushButton(MOVE_DOWN_LABEL, parent)
+        self.move_down_button.clicked.connect(lambda: self.move_selected_track(1))
+        row.addWidget(self.move_down_button)
         self.repeat_checkbox = QCheckBox(REPEAT_LABEL, parent)
         self.repeat_checkbox.toggled.connect(self._on_repeat_toggled)
         row.addWidget(self.repeat_checkbox)
         return row
 
+    def _build_shortcuts(self) -> None:
+        """Bind the keyboard shortcuts that move a track in the list."""
+        self._move_up_shortcut = QShortcut(QKeySequence("Alt+Up"), self.tracks)
+        self._move_up_shortcut.activated.connect(lambda: self.move_selected_track(-1))
+        self._move_down_shortcut = QShortcut(QKeySequence("Alt+Down"), self.tracks)
+        self._move_down_shortcut.activated.connect(lambda: self.move_selected_track(1))
+
     def set_selection_provider(self, provider: Callable[[], list[str]]) -> None:
         """Set the callback that names the library tracks the pane may add."""
         self._selection_provider = provider
+
+    def set_status(self, text: str) -> None:
+        """Show the outcome of the last action in the status line."""
+        self.status_label.setText(text)
+
+    def _target_folder(self) -> str | None:
+        """Return the folder that a new item belongs under."""
+        if self.selected_kind() == FOLDER_NODE:
+            return self.selected_id()
+        return None
 
     def refresh(self) -> None:
         """Rebuild the tree and the track list from the stored collections."""
         selected_id = self.selected_id()
         self.tree.clear()
-        self._add_collections(self.tree.invisibleRootItem(), None)
-        self._add_folders(self.tree.invisibleRootItem(), None)
+        root = QTreeWidgetItem(self.tree, [ROOT_ITEM_LABEL])
+        root.setData(0, ITEM_ROLE_KIND, ROOT_NODE)
+        self._add_collections(root, None)
+        self._add_folders(root, None)
+        self.tree.expandToDepth(0)
         self._select_item(selected_id)
         self._load_tracks()
 
@@ -199,6 +259,10 @@ class CollectionPane(QDockWidget):
         """Select the tree item with that identifier."""
         self._select_item(item_id)
 
+    def select_root(self) -> None:
+        """Select the library root item."""
+        self.tree.setCurrentItem(self.tree.topLevelItem(0))
+
     def _on_tree_selection_changed(self, *_args: object) -> None:
         """Load the tracks of the newly selected collection."""
         self._load_tracks()
@@ -208,8 +272,9 @@ class CollectionPane(QDockWidget):
         self.tracks.clear()
         item_id = self.selected_id()
         kind = self.selected_kind()
-        if item_id is None or kind == FOLDER_NODE:
+        if item_id is None or kind not in (PLAYLIST_NODE, CRATE_NODE):
             self._set_repeat_state(False, False)
+            self._set_track_buttons_enabled(False)
             return
         collections = self._repository.collections
         file_ids = (
@@ -221,8 +286,19 @@ class CollectionPane(QDockWidget):
             item = QListWidgetItem(self._track_label(file_id))
             item.setData(ITEM_ROLE_TRACK_ID, file_id)
             self.tracks.addItem(item)
-        repeats = self._allow_repeats(item_id)
-        self._set_repeat_state(repeats, kind == PLAYLIST_NODE)
+        self._set_repeat_state(self._allow_repeats(item_id), kind == PLAYLIST_NODE)
+        self._set_track_buttons_enabled(True)
+
+    def _set_track_buttons_enabled(self, enabled: bool) -> None:
+        """Enable the track buttons only when a collection holds tracks."""
+        buttons = (
+            self.add_button,
+            self.remove_button,
+            self.move_up_button,
+            self.move_down_button,
+        )
+        for button in buttons:
+            button.setEnabled(enabled)
 
     def _track_label(self, file_id: str) -> str:
         """Return the label of one track in the track list."""
@@ -260,6 +336,8 @@ class CollectionPane(QDockWidget):
         except ValueError as error:
             self._show_warning(str(error))
             self._set_repeat_state(not checked, True)
+            return
+        self.set_status(f"Repeats {'on' if checked else 'off'}.")
 
     def add_selected_tracks(self) -> None:
         """Add the library tracks the provider names to the selected collection."""
@@ -280,6 +358,7 @@ class CollectionPane(QDockWidget):
             self._show_warning(str(error))
             return
         self._load_tracks()
+        self.set_status(f"Added {len(file_ids)} track(s).")
 
     def remove_selected_tracks(self) -> None:
         """Remove the selected tracks from the selected collection."""
@@ -306,6 +385,23 @@ class CollectionPane(QDockWidget):
             self._show_warning(str(error))
             return
         self._load_tracks()
+        self.set_status(f"Removed {len(removed)} track(s).")
+
+    def move_selected_track(self, offset: int) -> None:
+        """Move the selected track up or down in the list and save the order."""
+        rows = self.tracks.selectedIndexes()
+        if not rows:
+            return
+        row = rows[0].row()
+        target = row + offset
+        if target < 0 or target >= self.tracks.count():
+            return
+        item = self.tracks.takeItem(row)
+        self.tracks.insertItem(target, item)
+        item.setSelected(True)
+        self.tracks.setCurrentItem(item)
+        self._save_track_order()
+        self.set_status(f"Moved a track to position {target + 1}.")
 
     def _selected_track_ids(self) -> set[str]:
         """Return the identifiers of the selected tracks."""
@@ -328,6 +424,8 @@ class CollectionPane(QDockWidget):
         except ValueError as error:
             self._show_warning(str(error))
             self._load_tracks()
+            return
+        self.set_status("Saved the new order.")
 
     def _listed_track_ids(self) -> list[str]:
         """Return the identifiers of the tracks in the list, in the list order."""
@@ -349,6 +447,7 @@ class CollectionPane(QDockWidget):
             self._show_warning(str(error))
             return
         self.refresh()
+        self.set_status(f"Created the folder {name}.")
 
     def create_playlist(self, folder_id: str | None = None) -> None:
         """Create a playlist under the chosen folder."""
@@ -361,6 +460,7 @@ class CollectionPane(QDockWidget):
             self._show_warning(str(error))
             return
         self.refresh()
+        self.set_status(f"Created the playlist {name}.")
 
     def create_crate(self, folder_id: str | None = None) -> None:
         """Create a crate under the chosen folder."""
@@ -373,6 +473,7 @@ class CollectionPane(QDockWidget):
             self._show_warning(str(error))
             return
         self.refresh()
+        self.set_status(f"Created the crate {name}.")
 
     def rename_selected(self) -> None:
         """Rename the selected folder, playlist, or crate."""
@@ -393,6 +494,7 @@ class CollectionPane(QDockWidget):
             self._show_warning(str(error))
             return
         self.refresh()
+        self.set_status(f"Renamed to {name}.")
 
     def move_selected(self) -> None:
         """Move the selected folder, playlist, or crate to another folder."""
@@ -414,6 +516,7 @@ class CollectionPane(QDockWidget):
             self._show_warning(str(error))
             return
         self.refresh()
+        self.set_status("Moved the item.")
 
     def _excluded_folders(self, kind: str, item_id: str) -> frozenset[str]:
         """Return the folders the picker leaves out.
@@ -431,19 +534,10 @@ class CollectionPane(QDockWidget):
         kind = self.selected_kind()
         if item_id is None or kind is None:
             return
-        collections = self._repository.collections
-        if kind == FOLDER_NODE:
-            counts = collections.folder_delete_counts(item_id)
-            text = DELETE_FOLDER_TEXT.format(
-                folders=counts.folders,
-                playlists=counts.playlists,
-                crates=counts.crates,
-                tracks=counts.tracks,
-            )
-        else:
-            text = DELETE_COLLECTION_TEXT.format(name=self.selected_name())
+        text = self._delete_text(kind, item_id)
         if not self._confirm(text):
             return
+        collections = self._repository.collections
         try:
             if kind == FOLDER_NODE:
                 collections.delete_folder(item_id)
@@ -453,6 +547,30 @@ class CollectionPane(QDockWidget):
             self._show_warning(str(error))
             return
         self.refresh()
+        self.set_status("Deleted the item.")
+
+    def _delete_text(self, kind: str, item_id: str) -> str:
+        """Return the confirmation text of the selected item."""
+        collections = self._repository.collections
+        name = self.selected_name()
+        if kind == FOLDER_NODE:
+            counts = collections.folder_delete_counts(item_id)
+            return DELETE_FOLDER_TEXT.format(
+                name=name,
+                folders=counts.folders,
+                playlists=counts.playlists,
+                crates=counts.crates,
+                tracks=counts.tracks,
+            )
+        tracks = self._collection_track_count(kind, item_id)
+        return DELETE_COLLECTION_TEXT.format(name=name, tracks=tracks)
+
+    def _collection_track_count(self, kind: str, item_id: str) -> int:
+        """Return the number of tracks the selected collection holds."""
+        collections = self._repository.collections
+        if kind == PLAYLIST_NODE:
+            return len(collections.playlist_tracks(item_id))
+        return len(collections.crate_tracks(item_id))
 
     def order_selected(self, bpm_first: bool) -> None:
         """Order the selected playlist by key then BPM, or by BPM then key."""
@@ -465,6 +583,7 @@ class CollectionPane(QDockWidget):
             self._show_warning(str(error))
             return
         self._load_tracks()
+        self.set_status("Ordered the playlist.")
 
     def undo_selected_order(self) -> None:
         """Restore the order the selected playlist had before the last order action."""
@@ -475,24 +594,36 @@ class CollectionPane(QDockWidget):
             self._show_warning("The playlist has no order to restore.")
             return
         self._load_tracks()
+        self.set_status("Restored the earlier order.")
 
-    def export_selected_playlist(self, destination: Path) -> Path | None:
-        """Write the selected playlist as one .m3u8 file."""
+    def export_selected_playlist(self, directory: Path) -> Path | None:
+        """Write the selected playlist as one .m3u8 file inside the chosen directory."""
         item_id = self.selected_id()
         if item_id is None or self.selected_kind() != PLAYLIST_NODE:
             return None
+        target = self._playlist_target(directory)
+        if target is None:
+            return None
         file_ids = self._repository.collections.playlist_tracks(item_id)
         exporter = PlaylistExporter(self._repository)
-        result = exporter.export_m3u8_report(file_ids, destination, relative_paths=True)
+        result = exporter.export_m3u8_report(file_ids, target, relative_paths=True)
         self._report_playlist_export(result)
         return result.path
 
-    def _report_playlist_export(self, result: PlaylistExportResult) -> None:
-        """Show what the playlist export wrote and what it left out."""
-        lines = [f"Exported {result.written_count} track(s) to {result.path}."]
-        if result.skipped_file_ids:
-            lines.append(f"Left out {len(result.skipped_file_ids)} track(s) with an unsafe path.")
-        QMessageBox.information(self, EXPORT_PLAYLIST_LABEL, "\n".join(lines))
+    def _playlist_target(self, directory: Path) -> Path | None:
+        """Return the file the playlist export writes, or None when it escapes the folder.
+
+        The playlist name comes from the library, so it can hold a path separator or a
+        parent reference. The name is sanitized and the final path must stay inside the
+        chosen directory.
+        """
+        root = directory.resolve()
+        file_name = f"{sanitize_export_name(self.selected_name())}{PLAYLIST_SUFFIX}"
+        target = (root / file_name).resolve()
+        if not target.is_relative_to(root):
+            self._show_warning("The playlist name points outside the chosen folder.")
+            return None
+        return target
 
     def export_tree(
         self, destination: Path, *, root_folder_id: str | None = None
@@ -516,8 +647,12 @@ class CollectionPane(QDockWidget):
 
     def _add_tree_menu_entries(self, menu: QMenu, kind: str) -> None:
         """Add the menu entries that fit the selected item."""
+        if kind == ROOT_NODE:
+            self._add_new_entries(menu, None)
+            menu.addAction(EXPORT_TREE_LABEL).triggered.connect(self._export_whole_tree)
+            return
         if kind == FOLDER_NODE:
-            self._add_new_entries(menu)
+            self._add_new_entries(menu, self.selected_id())
             self._add_edit_entries(menu)
             menu.addAction(EXPORT_FOLDER_LABEL).triggered.connect(self._export_selected_folder)
             return
@@ -536,9 +671,8 @@ class CollectionPane(QDockWidget):
             return
         self._add_edit_entries(menu)
 
-    def _add_new_entries(self, menu: QMenu) -> None:
+    def _add_new_entries(self, menu: QMenu, folder_id: str | None) -> None:
         """Add the entries that create a folder, a playlist, or a crate."""
-        folder_id = self.selected_id() if self.selected_kind() == FOLDER_NODE else None
         menu.addAction(NEW_FOLDER_LABEL).triggered.connect(lambda: self.create_folder(folder_id))
         menu.addAction(NEW_PLAYLIST_LABEL).triggered.connect(
             lambda: self.create_playlist(folder_id)
@@ -559,18 +693,26 @@ class CollectionPane(QDockWidget):
         return self._repository.collections.has_sort_undo(item_id)
 
     def _export_selected_playlist(self) -> None:
-        """Ask for a destination and write the selected playlist."""
-        destination = self._ask_destination(f"{self.selected_name()}.m3u8")
-        if destination is None:
+        """Ask for a destination folder and write the selected playlist."""
+        directory = self._ask_destination()
+        if directory is None:
             return
-        self.export_selected_playlist(destination)
+        self.export_selected_playlist(directory)
 
     def _export_selected_folder(self) -> None:
-        """Ask for a destination and write the tree of the selected folder."""
-        destination = self._ask_destination("")
-        if destination is None:
+        """Ask for a destination folder and write the tree of the selected folder."""
+        directory = self._ask_destination()
+        if directory is None:
             return
-        result = self.export_tree(destination, root_folder_id=self.selected_id())
+        result = self.export_tree(directory, root_folder_id=self.selected_id())
+        self._report_tree_export(result)
+
+    def _export_whole_tree(self) -> None:
+        """Ask for a destination folder and write the whole tree."""
+        directory = self._ask_destination()
+        if directory is None:
+            return
+        result = self.export_tree(directory)
         self._report_tree_export(result)
 
     def _report_tree_export(self, result: TreeExportResult) -> None:
@@ -584,16 +726,22 @@ class CollectionPane(QDockWidget):
         for name, reason in result.skipped:
             lines.append(f"Left out {name}: {reason}.")
         QMessageBox.information(self, EXPORT_TREE_LABEL, "\n".join(lines))
+        self.set_status(f"Exported {len(result.items)} playlist(s).")
 
-    def _ask_destination(self, file_name: str) -> Path | None:
-        """Ask for a destination path for an export."""
+    def _report_playlist_export(self, result: PlaylistExportResult) -> None:
+        """Show what the playlist export wrote and what it left out."""
+        lines = [f"Exported {result.written_count} track(s) to {result.path}."]
+        if result.skipped_file_ids:
+            lines.append(f"Left out {len(result.skipped_file_ids)} track(s) with an unsafe path.")
+        QMessageBox.information(self, EXPORT_PLAYLIST_LABEL, "\n".join(lines))
+        self.set_status(f"Exported {result.written_count} track(s).")
+
+    def _ask_destination(self) -> Path | None:
+        """Ask for the folder that an export writes into."""
         chosen = QFileDialog.getExistingDirectory(self, EXPORT_TREE_LABEL)
         if not chosen:
             return None
-        destination = Path(chosen)
-        if file_name:
-            destination = destination / file_name
-        return destination
+        return Path(chosen)
 
     def _ask_name(self, title: str, current: str = "") -> str:
         """Ask for a name and return it, or an empty string when the dialog closes."""
@@ -611,3 +759,4 @@ class CollectionPane(QDockWidget):
         """Show a warning to the person who asked for the change."""
         logger.warning("Collection pane action failed: %s", text)
         QMessageBox.warning(self, PANE_TITLE, text)
+        self.set_status(text)
