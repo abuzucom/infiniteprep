@@ -470,9 +470,7 @@ def test_export_playlist_keeps_nested_inside(
     assert written.resolve().is_relative_to(tmp_path.resolve())
 
 
-def test_export_tree_writes_files(
-    repo: Repository, pane: CollectionPane, tmp_path: Path
-) -> None:
+def test_export_tree_writes_files(repo: Repository, pane: CollectionPane, tmp_path: Path) -> None:
     """The tree export writes one file per playlist inside the mirrored folders."""
     add_track(repo, "one")
     collections = repo.collections
