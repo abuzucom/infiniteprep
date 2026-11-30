@@ -88,6 +88,7 @@ from infiniteprep.ui.batch_queue import (
 )
 from infiniteprep.ui.batch_queue_dock import BatchQueueDock
 from infiniteprep.ui.batch_queue_strip import BatchQueueStrip
+from infiniteprep.ui.collection_pane import CollectionPane
 from infiniteprep.ui.column_sizing import WeightedColumnSizer
 from infiniteprep.ui.detail_panel import DetailPanel
 from infiniteprep.ui.folder_import import FolderImportController, ImportReportDialog
@@ -390,6 +391,7 @@ class MainWindow(QMainWindow, LibraryRows):
         self._create_widgets(enable_audio_backend)
         self._setup_workflow_bar()
         self._setup_central_widget()
+        self._setup_collection_pane()
         self._setup_batch_queue()
         self._restore_table_layouts()
         # A restored header state carries the sort arrow of its save time. The stored sort wins.
@@ -454,6 +456,25 @@ class MainWindow(QMainWindow, LibraryRows):
         self.batch_queue.changed.connect(self._update_action_locks)
         self.batch_queue.idle.connect(self._on_queue_idle)
         self.batch_dock.result_requested.connect(self.show_batch_result)
+
+    def _setup_collection_pane(self) -> None:
+        """Create the collection pane and dock it on the left edge."""
+        self.collection_pane = CollectionPane(self.repo, self)
+        self.collection_pane.set_selection_provider(self._selected_file_ids)
+        self.addDockWidget(Qt.DockWidgetArea.LeftDockWidgetArea, self.collection_pane)
+        # The dock stays closed until the workflow bar button opens it, so the library
+        # table keeps its full width.
+        self.collection_pane.hide()
+        self.workflow_bar.collections_toggled.connect(self.collection_pane.setVisible)
+
+    def _selected_file_ids(self) -> list[str]:
+        """Return the identifiers of the library rows that are selected."""
+        file_ids: list[str] = []
+        for row_index in self.file_table.selectionModel().selectedRows():
+            file_id = self._file_id_for_row(row_index.row())
+            if file_id is not None:
+                file_ids.append(file_id)
+        return file_ids
 
     def _on_queue_visibility_changed(self, shown: bool) -> None:
         """Show progress in one place and reset the narrow split after the dock moves."""

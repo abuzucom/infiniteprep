@@ -28,7 +28,6 @@ from infiniteprep.ui.write_preview_model import format_count
 WORKFLOW_HEADING: Final[str] = "Workflow"
 LIBRARY_HEADING: Final[str] = "Library"
 FOLDERS_HEADING: Final[str] = "Folders"
-LISTS_HEADING: Final[str] = "Playlists and crates"
 FILTER_LABELS: Final[dict[LibraryFilter, str]] = {
     LibraryFilter.ALL: "All tracks",
     LibraryFilter.NEEDS_REVIEW: "Needs review",
@@ -36,7 +35,6 @@ FILTER_LABELS: Final[dict[LibraryFilter, str]] = {
     LibraryFilter.READY_TO_WRITE: "Ready to save",
 }
 NO_FOLDERS_TEXT: Final[str] = "No folders yet"
-PLANNED_LISTS: Final[tuple[str, ...]] = ("Playlists (coming later)", "Crates (coming later)")
 SIDEBAR_ICON_SIZE: Final[int] = 16
 SIDEBAR_MIN_WIDTH: Final[int] = 160
 SIDEBAR_NAME: Final[str] = "Sidebar"
@@ -84,7 +82,6 @@ class LibrarySidebar(QScrollArea):
         # One checkable button per folder, or one label when the library has no folder.
         self.folder_labels: list[QLabel | QToolButton] = []
         self._folder_buttons: dict[str, QToolButton] = {}
-        self._add_planned_section()
         self._layout.addStretch()
         self.setWidget(content)
         self.set_folders([])
@@ -144,14 +141,6 @@ class LibrarySidebar(QScrollArea):
             label.setText(str(count))
             button = self.filter_buttons[library_filter]
             button.setAccessibleDescription(format_count(count, "track", "tracks"))
-
-    def _add_planned_section(self) -> None:
-        """Add the playlists and crates entries, marked as planned and disabled."""
-        self._add_heading(LISTS_HEADING)
-        for text in PLANNED_LISTS:
-            label = QLabel(text, self)
-            label.setEnabled(False)
-            self._layout.addWidget(label)
 
     def _build_row_button(self) -> QToolButton:
         """Return a full-width flat button for one sidebar row."""
