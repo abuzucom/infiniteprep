@@ -46,10 +46,12 @@ IMPORT_LIBRARY_TOOL_LABEL: Final[str] = "Import DJ library"
 TRANSCODE_TOOL_LABEL: Final[str] = "Transcode"
 HISTORY_TOOL_LABEL: Final[str] = "History"
 SETTINGS_TOOL_LABEL: Final[str] = "Settings"
+COLLECTIONS_TOOL_LABEL: Final[str] = "Playlists and crates"
 IMPORT_LIBRARY_ICON: Final[str] = "database"
 TRANSCODE_ICON: Final[str] = "replace"
 HISTORY_ICON: Final[str] = "history"
 SETTINGS_ICON: Final[str] = "settings"
+COLLECTIONS_ICON: Final[str] = "file-music"
 STAGE_ICON_SIZE: Final[int] = 20
 TOOL_ICON_SIZE: Final[int] = 20
 STAGE_TEXT_GAP: Final[str] = "  "
@@ -94,6 +96,7 @@ class WorkflowBar(QWidget):
     transcode_requested = Signal()
     history_requested = Signal()
     settings_requested = Signal()
+    collections_toggled = Signal(bool)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         """Build the stage buttons, the primary action button, and the tool buttons."""
@@ -119,15 +122,19 @@ class WorkflowBar(QWidget):
         self.transcode_btn = self._build_tool_button(TRANSCODE_TOOL_LABEL)
         self.history_btn = self._build_tool_button(HISTORY_TOOL_LABEL)
         self.settings_btn = self._build_tool_button(SETTINGS_TOOL_LABEL)
+        self.collections_btn = self._build_tool_button(COLLECTIONS_TOOL_LABEL)
+        self.collections_btn.setCheckable(True)
         self.import_library_btn.clicked.connect(self.import_library_requested)
         self.transcode_btn.clicked.connect(self.transcode_requested)
         self.history_btn.clicked.connect(self.history_requested)
         self.settings_btn.clicked.connect(self.settings_requested)
+        self.collections_btn.toggled.connect(self.collections_toggled)
         for button in (
             self.import_library_btn,
             self.transcode_btn,
             self.history_btn,
             self.settings_btn,
+            self.collections_btn,
         ):
             layout.addWidget(button)
         self._render()
@@ -210,6 +217,7 @@ class WorkflowBar(QWidget):
             (self.transcode_btn, TRANSCODE_ICON),
             (self.history_btn, HISTORY_ICON),
             (self.settings_btn, SETTINGS_ICON),
+            (self.collections_btn, COLLECTIONS_ICON),
         )
         for button, icon_name in tool_icons:
             button.setIcon(themed_icon(icon_name, self._palette.text))

@@ -5,10 +5,25 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.98.1] (2026-11-29)
+## [0.99.0] (2026-11-29)
 
 ### Added
 
+- A collection pane shows the folder tree of playlists and crates (LIST-1, #139).
+  - The pane is a left dock named "Playlists and crates". The workflow bar button opens it.
+  - The tree shows folders, playlists, and crates. Create, rename, move, and delete act on the selected item.
+  - A folder delete takes the whole subtree in one transaction. The confirmation names the counts of folders, playlists, crates, and tracks that go.
+  - The track list shows the tracks of the selected collection. The add button takes the selected library tracks, and the remove button takes the listed tracks out.
+  - A drag in the track list saves the new order of a playlist. The repeat checkbox keeps the repeat setting. The setting is off by default.
+- The playlist context menu orders a playlist by key then BPM or by BPM then key. One undo restores the order before the last order action. A crate keeps its membership.
+- A playlist export writes one .m3u8 file from the new model.
+- A tree export writes a folder, or the whole tree, as folders of .m3u8 files that mirror the tree (LIST-1, #139).
+  - The sanitizer changes the names for Windows, macOS, and Linux. Illegal characters become dashes. Trailing dots and spaces go. The reserved Windows device names change.
+  - Every output path resolves inside the chosen destination. A playlist name never escapes its folder.
+  - The report names every playlist that changed name and every playlist that stayed out.
+  - `ui/collection_pane.py` holds the pane and its actions. `ui/collection_dialogs.py` holds the folder move picker.
+  - `services/playlist_tree_exporter.py` writes the tree. `domain/playlist_export_names.py` holds the name sanitizer.
+  - `db/collections.py` gained the folder and collection deletes, the rename, the move, and the delete counts.
 - Settings Apply saves edits without closing the current section. Cancel discards edits made since the last save (UI-7, #362).
 - `ui-review-pr.yml` runs the `abuzucom/agents-personas` adorno UI review after `ci` on pull requests that touch `src/infiniteprep/ui/`. Any other pull request gets a skipped `adorno / ui` check.
 - `persona-review-labels.yml` runs the five persona reviews on request through labels:

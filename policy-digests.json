@@ -4233,7 +4233,7 @@
         "tests/test_worktree_zone_paths.py": "d91839fea1c77be72b290eca66b6741c320e5407eb6ada96315b42e0300c463b"
       }
     },
-    "0.98.1": {
+    "0.99.0": {
       "policy": {
         "AGENTS.md": "e426d1ce9696ee23b47d19557350205055e008ec9e4436b71124a6093d5ef95c",
         "docs/agent-policy/adoption.md": "7568f918561a9ba06136864981ce0fde6eb0c465d65a756e9336e11e847d29e2",
