@@ -443,6 +443,10 @@ class WriteService:
         if asset is not None:
             asset.current_path = str(previous_path)
             asset.content_hash = restored_hash
+            # A format-changing transcode stored the output's format and size on the row.
+            # The restored file is the original, so the row must describe it again.
+            asset.file_size = previous_path.stat().st_size
+            asset.format = self.tag_adapter.detect_format(previous_path)
             asset.review_status = ReviewStatus.APPROVED
             asset.original_tags["standard_tags"] = dict(record.previous_tags)
             self.repo.upsert_file_asset(asset)
