@@ -22,7 +22,6 @@ from infiniteprep.hashing import compute_sha256
 from infiniteprep.services.import_service import ImportService
 from tests.fixtures.audio_factory import create_wav_fixture
 
-
 IN_PROGRESS_OPERATION_ID = "in-place-pending"
 
 
