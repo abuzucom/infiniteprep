@@ -159,9 +159,7 @@ def test_file_dialogs_use_plain_titles(
     assert export_calls == []
 
 
-def test_batch_boxes_use_plain_titles(
-    qtbot: Any, tmp_path: Path, memory_settings: None
-) -> None:
+def test_batch_boxes_use_plain_titles(qtbot: Any, tmp_path: Path, memory_settings: None) -> None:
     """The batch result box and the failed import box show plain titles."""
     window = build_window(qtbot, tmp_path, EMPTY_LIBRARY)
 
