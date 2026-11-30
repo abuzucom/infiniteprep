@@ -5,19 +5,36 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.97.9] (2026-11-29)
+## [0.98.2] (2026-11-29)
 
 ### Added
 
-- Package builds list shipped Python distributions. The builds check each locked distribution against NOTICE (REL-10, #267).
+- Package builds list shipped Python distributions. The builds check each
+  locked distribution against NOTICE. NOTICE includes the upstream license
+  texts (REL-10, #267).
 - Settings Apply saves edits without closing the current section. Cancel discards edits made since the last save (UI-7, #362).
+- `ui-review-pr.yml` runs the `abuzucom/agents-personas` adorno UI review after `ci` on pull requests that touch `src/infiniteprep/ui/`. Any other pull request gets a skipped `adorno / ui` check.
+- `persona-review-labels.yml` runs the five persona reviews on request through labels:
+  - `foucault-scan-requested`, `euler-scan-requested`, and `adorno-scan-requested` start that review at once.
+  - `havel-scan-requested` and `generay-scan-requested` start that review and review each later push. havel declares the `eu, us` regime scope.
+  - Removing `stop-requested` reviews the current head again.
+  - Another label add starts no havel or generay review.
+  - Each job sets `same_repository_only: true`. A label job on a fork pull request fails before any job receives the provider key.
+- `tests/test_persona_label_hardening.py` checks the fork guard and the havel and generay event scope.
+- `stop-requested-notice.yml` posts a comment when a person adds `stop-requested`. It copies the agents-personas 1.0.0 notice and adds a five minute job timeout.
+- `tests/test_persona_review_wiring.py` checks the adorno caller, the label caller, the stop notice, and the manifest digests.
 - `.compliance-tree-exemptions.json` reviews two `pull_request_target` workflows for the `abuzucom/agents-personas` label reviews. `persona-review-labels.yml` may use the `OLLAMA_API_KEY` secret, `checks: write`, and `pull-requests: write`. It may call the five persona wrappers at agents-personas commit `1649e5c9710fd85d6cca12006e344af27a5404a6` (1.0.0). `stop-requested-notice.yml` may use `pull-requests: write` and no secret.
-  - Each entry pins the SHA-256 of the reviewed workflow bytes. The trusted `Immutable Compliance` scan reads this manifest from the base branch only. The two workflows follow in a later pull request.
+  - Each entry pins the SHA-256 of the reviewed workflow bytes. The trusted `Immutable Compliance` scan reads this manifest from the base branch only. The manifest reaches `main` before the two workflows.
 - Ogg Vorbis and Ogg Opus files accept tag writes (FMT-5, #106).
   - The new `adapters/metadata_io/ogg_writer.py` rebuilds the header pages with the new comment, keeps the audio packets, renumbers every page, and recomputes every page checksum.
   - The writer refuses a chained or multiplexed stream, a page with a wrong checksum, and a header packet that shares a page with an audio packet.
   - The Ogg locator joins the audio payload check. It covers the page bodies that hold audio packets and skips the page headers and the header packets. A write that renumbers the pages then keeps the audio digest equal.
   - Ogg joins the write-enabled formats. The reader maps every stored comment field back to its field.
+
+### Changed
+
+- `security-review-pr.yml` and `quality-review-pr.yml` pin `uses:` and `personas_ref` to agents-personas commit `1649e5c9710fd85d6cca12006e344af27a5404a6` (1.0.0). The previous pin was `c43f4592191b42b9f66072622b082fc2f4dc3217` (0.22.0).
+- `docs/pr-review.md` and the README list the five reviewers, the labels, and the two-step change for a reviewed `pull_request_target` workflow.
 
 ### Fixed
 
@@ -35,6 +52,12 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A test that blocks for 60 seconds prints the stack of every thread. A hung CI run now names the blocking call before the 25 minute job limit cancels it. The check reads the timeout from the `test-matrix` job alone.
 - The detail panel path change test waits for the fake-lossless check to finish before it renames the track. Windows refused the rename while that check still held the file open.
 - The `requirements-lock.txt` header names the current project version. The pins and hashes stay unchanged.
+
+### Changed
+
+- The USB metadata confinement steps move into the shared helper module. The manifest module passes its own refusal text and keeps its public functions.
+- The RIFF and IFF chunk walkers move into one module that records damage. Each reader keeps its error type, message, and clamp or raise policy.
+- The manifest path fallback without dir_fd support uses the shared component and escape checks. A linked metadata folder reports the shared component message. An escape reports the shared storage root message.
 
 ## [0.96.3] (2026-11-28)
 

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from infiniteprep.services.usb import manifest
+from infiniteprep.services.usb import _shared, manifest
 
 
 def set_posix_constants(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -31,20 +31,25 @@ def test_mount_root_rejects_a_linked(monkeypatch: pytest.MonkeyPatch) -> None:
         manifest._resolve_mount_root(Path("usb"))
 
 
-def test_open_meta_child_creates_and(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_metadata_child_step_creates_and(monkeypatch: pytest.MonkeyPatch) -> None:
     """Creating the metadata child uses the supplied base descriptor."""
     set_posix_constants(monkeypatch)
     created: list[str] = []
     monkeypatch.setattr(manifest.os, "mkdir", lambda name, mode, dir_fd: created.append(name))
     monkeypatch.setattr(manifest.os, "open", lambda name, flags, dir_fd=None: 21)
 
-    descriptor = manifest._open_meta_child_fd(7, create=True)
+    descriptor = _shared._open_posix_dir_step(
+        7,
+        manifest.USB_METADATA_DIR_NAME,
+        create=True,
+        messages=manifest.USB_CONFINEMENT_MESSAGES,
+    )
 
     assert descriptor == 21
     assert created == [manifest.USB_METADATA_DIR_NAME]
 
 
-def test_open_meta_child_reports_a(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_metadata_child_step_reports_a(monkeypatch: pytest.MonkeyPatch) -> None:
     """A missing metadata child returns None."""
     set_posix_constants(monkeypatch)
     monkeypatch.setattr(
@@ -52,36 +57,52 @@ def test_open_meta_child_reports_a(monkeypatch: pytest.MonkeyPatch) -> None:
         "open",
         lambda name, flags, dir_fd=None: (_ for _ in ()).throw(FileNotFoundError()),
     )
-    assert manifest._open_meta_child_fd(7, create=False) is None
+    step = _shared._open_posix_dir_step(
+        7,
+        manifest.USB_METADATA_DIR_NAME,
+        create=False,
+        messages=manifest.USB_CONFINEMENT_MESSAGES,
+    )
+    assert step is None
 
 
-def test_open_meta_child_translates_link(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A linked metadata child becomes a confined-path ValueError."""
+def test_metadata_child_step_translates_link(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A linked metadata child becomes the reviewed metadata folder ValueError."""
     set_posix_constants(monkeypatch)
     monkeypatch.setattr(
         manifest.os,
         "open",
         lambda name, flags, dir_fd=None: (_ for _ in ()).throw(OSError(errno.ELOOP, "loop")),
     )
-    with pytest.raises(ValueError, match="symbolic link"):
-        manifest._open_meta_child_fd(7, create=False)
+    with pytest.raises(ValueError, match="metadata folder cannot be a symbolic link"):
+        _shared._open_posix_dir_step(
+            7,
+            manifest.USB_METADATA_DIR_NAME,
+            create=False,
+            messages=manifest.USB_CONFINEMENT_MESSAGES,
+        )
 
 
-def test_prepare_path_meta_dir_reports(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The path fallback reports a missing child and rejects a linked child."""
+def test_validate_ancestors_reports_missing_child(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The ancestor walk reports a missing child and rejects a linked child."""
     base = tmp_path / "usb"
     base.mkdir()
     meta_dir = base / manifest.USB_METADATA_DIR_NAME
-    assert manifest._prepare_path_meta_dir(base, meta_dir, create=False) is None
+    with pytest.raises(FileNotFoundError):
+        _shared.validate_confined_ancestors(meta_dir, base, create=False)
 
     meta_dir.mkdir()
-    monkeypatch.setattr(manifest, "is_symlink_or_reparse_point", lambda path: True)
+    monkeypatch.setattr(_shared, "is_symlink_or_reparse_point", lambda path: True)
     with pytest.raises(ValueError, match="symbolic link"):
-        manifest._prepare_path_meta_dir(base, meta_dir, create=False)
+        _shared.validate_confined_ancestors(meta_dir, base, create=False)
 
 
-def test_prepare_path_meta_dir_rejects(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A metadata directory that resolves outside the mount root fails."""
+def test_validate_ancestors_rejects_outside(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A directory that resolves outside the allowed root fails."""
     base = tmp_path / "usb"
     base.mkdir()
     meta_dir = base / manifest.USB_METADATA_DIR_NAME
@@ -96,8 +117,8 @@ def test_prepare_path_meta_dir_rejects(tmp_path: Path, monkeypatch: pytest.Monke
         return original_resolve(path, strict=strict)
 
     monkeypatch.setattr(manifest.Path, "resolve", resolve_metadata)
-    with pytest.raises(ValueError, match="outside the mount root"):
-        manifest._prepare_path_meta_dir(base, meta_dir, create=False)
+    with pytest.raises(ValueError, match="outside the allowed storage root"):
+        _shared.validate_confined_ancestors(meta_dir, base, create=False)
 
 
 def test_metadata_path_rejects_links_and(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -168,15 +189,22 @@ def test_confined_meta_context_handles_missing(
     mount_root = tmp_path / "usb"
     mount_root.mkdir()
     closed: list[int] = []
-    monkeypatch.setattr(manifest, "supports_dir_fd_nofollow", lambda: True)
-    monkeypatch.setattr(manifest.os, "open", lambda path, flags: 30)
-    monkeypatch.setattr(manifest.os, "close", closed.append)
-    monkeypatch.setattr(manifest, "_open_meta_child_fd", lambda base_fd, create: None)
+    monkeypatch.setattr(_shared, "supports_dir_fd_nofollow", lambda: True)
+    monkeypatch.setattr(_shared.os, "open", lambda path, flags: 30)
+    monkeypatch.setattr(_shared.os, "close", closed.append)
+
+    def missing_step(*_args: object, **_kwargs: object) -> None:
+        return None
+
+    monkeypatch.setattr(_shared, "_open_posix_dir_step", missing_step)
     with manifest._open_confined_meta_dir(mount_root, create=False) as opened:
         assert opened is None
     assert closed == [30]
 
-    monkeypatch.setattr(manifest, "_open_meta_child_fd", lambda base_fd, create: 31)
+    def present_step(*_args: object, **_kwargs: object) -> int:
+        return 31
+
+    monkeypatch.setattr(_shared, "_open_posix_dir_step", present_step)
     with manifest._open_confined_meta_dir(mount_root, create=False) as opened:
         assert opened is not None
         _meta_dir, meta_fd = opened
@@ -191,14 +219,14 @@ def test_confined_meta_context_handles_win32(
     mount_root = tmp_path / "usb"
     mount_root.mkdir()
     closed: list[int] = []
-    monkeypatch.setattr(manifest, "supports_dir_fd_nofollow", lambda: False)
-    monkeypatch.setattr(manifest.sys, "platform", "win32")
-    monkeypatch.setattr(manifest, "open_win32_locked_dir", lambda path, expected: None)
+    monkeypatch.setattr(_shared, "supports_dir_fd_nofollow", lambda: False)
+    monkeypatch.setattr(_shared.sys, "platform", "win32")
+    monkeypatch.setattr(_shared, "open_win32_locked_dir", lambda path, expected: None)
     with manifest._open_confined_meta_dir(mount_root, create=False) as opened:
         assert opened is None
 
-    monkeypatch.setattr(manifest, "open_win32_locked_dir", lambda path, expected: 77)
-    monkeypatch.setattr(manifest, "close_win32_handle", closed.append)
+    monkeypatch.setattr(_shared, "open_win32_locked_dir", lambda path, expected: 77)
+    monkeypatch.setattr(_shared, "close_win32_handle", closed.append)
     with manifest._open_confined_meta_dir(mount_root, create=True) as opened:
         assert opened is not None
         _meta_dir, meta_fd = opened
@@ -211,12 +239,21 @@ def test_confined_read_fd_reports_missing(
 ) -> None:
     """Descriptor reads report a missing file and reject a linked file."""
     set_posix_constants(monkeypatch)
+    message = manifest.MANIFEST_FILE_LINK_MESSAGE
     monkeypatch.setattr(
         manifest.os,
         "open",
         lambda name, flags, dir_fd=None: (_ for _ in ()).throw(FileNotFoundError()),
     )
-    assert manifest._open_confined_read_fd(Path("meta"), "manifest.json", dir_fd=4) is None
+    assert (
+        _shared.read_confined_dir_json_text(
+            Path("meta"),
+            manifest.COMPLETED_MANIFEST_FILE_NAME,
+            dir_fd=4,
+            symlink_message=message,
+        )
+        is None
+    )
 
     monkeypatch.setattr(
         manifest.os,
@@ -224,19 +261,40 @@ def test_confined_read_fd_reports_missing(
         lambda name, flags, dir_fd=None: (_ for _ in ()).throw(OSError(errno.ELOOP, "loop")),
     )
     with pytest.raises(ValueError, match="symbolic link"):
-        manifest._open_confined_read_fd(Path("meta"), "manifest.json", dir_fd=4)
+        _shared.read_confined_dir_json_text(
+            Path("meta"),
+            manifest.COMPLETED_MANIFEST_FILE_NAME,
+            dir_fd=4,
+            symlink_message=message,
+        )
 
 
 def test_confined_read_fd_handles_win32(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Win32 reads return None for a missing file and a descriptor for a regular file."""
+    """Win32 reads return None for a missing file and the text for a regular file."""
     meta_dir = tmp_path / "meta"
     meta_dir.mkdir()
     monkeypatch.setattr(manifest.sys, "platform", "win32")
-    monkeypatch.setattr(manifest, "open_win32_confined_read_fd", lambda target, parent: None)
-    assert manifest._open_confined_read_fd(meta_dir, "missing.json", dir_fd=None) is None
+    monkeypatch.setattr(_shared, "open_win32_confined_read_fd", lambda target, parent: None)
+    assert (
+        _shared.read_confined_dir_json_text(
+            meta_dir,
+            "missing.json",
+            dir_fd=None,
+            symlink_message=manifest.MANIFEST_FILE_LINK_MESSAGE,
+        )
+        is None
+    )
 
-    monkeypatch.setattr(manifest, "open_win32_confined_read_fd", lambda target, parent: 12)
-    assert manifest._open_confined_read_fd(meta_dir, "data.json", dir_fd=None) == 12
+    monkeypatch.setattr(_shared, "open_win32_confined_read_fd", lambda target, parent: 12)
+    monkeypatch.setattr(
+        _shared, "read_bounded_fd_utf8", lambda descriptor, max_bytes=0: f"fd{descriptor}"
+    )
+    assert (
+        _shared.read_confined_dir_json_text(
+            meta_dir, "data.json", dir_fd=None, symlink_message=manifest.MANIFEST_FILE_LINK_MESSAGE
+        )
+        == "fd12"
+    )
 
 
 def test_confined_read_fd_closes_failed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -246,9 +304,9 @@ def test_confined_read_fd_closes_failed(tmp_path: Path, monkeypatch: pytest.Monk
     target = meta_dir / "data.json"
     target.write_text("{}", encoding="utf-8")
     monkeypatch.setattr(manifest.sys, "platform", "linux")
-    monkeypatch.setattr(manifest, "reject_symlink_target", lambda parent, name: None)
+    monkeypatch.setattr(_shared, "reject_symlink_target", lambda parent, name: None)
     monkeypatch.setattr(
-        manifest,
+        _shared,
         "verify_fd_identity_and_parent",
         lambda descriptor, path, parent: (_ for _ in ()).throw(ValueError("changed")),
     )
@@ -260,7 +318,12 @@ def test_confined_read_fd_closes_failed(tmp_path: Path, monkeypatch: pytest.Monk
         lambda descriptor: (closed.append(descriptor), real_close(descriptor))[1],
     )
     with pytest.raises(ValueError, match="changed"):
-        manifest._open_confined_read_fd(meta_dir, "data.json", dir_fd=None)
+        _shared.read_confined_dir_json_text(
+            meta_dir,
+            "data.json",
+            dir_fd=None,
+            symlink_message=manifest.MANIFEST_FILE_LINK_MESSAGE,
+        )
     assert len(closed) == 1
 
 
