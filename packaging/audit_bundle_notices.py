@@ -9,10 +9,13 @@ from importlib.metadata import distributions
 from pathlib import Path
 from typing import Final
 
-from bundle_inventory import find_shipped_distributions, read_pyz_modules
+from bundle_inventory import (
+    find_shipped_distributions,
+    normalize_distribution_name,
+    read_pyz_modules,
+)
 from check_bundle import inventory_bundle
 from check_shipped_notices import NoticeReport, check_notice
-from packaging.utils import canonicalize_name
 
 ROOT: Final[Path] = Path(__file__).resolve().parents[1]
 LOCK_FILE: Final[Path] = ROOT / "requirements-lock.txt"
@@ -23,7 +26,9 @@ def _read_inventory(bundle: Path, executable: Path) -> dict[str, str]:
     """Return the names and installed versions of distributions in the bundle."""
     modules = read_pyz_modules(executable)
     files = inventory_bundle(bundle).regular_files
-    installed = {canonicalize_name(dist.name): dist for dist in distributions() if dist.name}
+    installed = {
+        normalize_distribution_name(dist.name): dist for dist in distributions() if dist.name
+    }
     shipped = find_shipped_distributions(modules, files, installed.values())
     if not shipped:
         raise ValueError("No distributions matched. Run the audit in the build environment.")

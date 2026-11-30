@@ -2,17 +2,22 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Collection, Iterable, Iterator
 from importlib import import_module
 from importlib.metadata import Distribution
 from pathlib import Path, PurePosixPath
 from typing import Final
 
-from packaging.utils import canonicalize_name
-
 PYZ_TYPE: Final[str] = "z"
 COLLECTED_PREFIX: Final[str] = "_internal/"
 METADATA_SUFFIXES: Final[tuple[str, ...]] = (".dist-info", ".egg-info")
+NAME_SEPARATORS = re.compile(r"[-_.]+")
+
+
+def normalize_distribution_name(name: str) -> str:
+    """Fold spelling variants of the same Python distribution name."""
+    return NAME_SEPARATORS.sub("-", name).lower()
 
 
 def read_pyz_modules(executable: Path) -> frozenset[str]:
@@ -62,7 +67,7 @@ def find_shipped_distributions(
     modules = frozenset(archive_modules)
     owners: dict[tuple[str, str], str | None] = {}
     for distribution in installed:
-        name = canonicalize_name(distribution.name)
+        name = normalize_distribution_name(distribution.name)
         for entry in _match_bundle_entries(distribution.files or (), modules, collected):
             owner = owners.setdefault(entry, name)
             if owner != name:
