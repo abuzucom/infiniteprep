@@ -31,6 +31,7 @@ TEXT_ROLE_PROPERTY: Final[str] = "textRole"
 CAPTION_TEXT_ROLE: Final[str] = "caption"
 SECTION_HEADING_TEXT_ROLE: Final[str] = "sectionHeading"
 DIALOG_TITLE_TEXT_ROLE: Final[str] = "dialogTitle"
+ISSUE_TEXT_ROLE: Final[str] = "issue"
 # The workflow bar and sidebar set this dynamic property on the current stage.
 CURRENT_STAGE_PROPERTY: Final[str] = "currentStage"
 # Index of the 8 px step in the spacing scale. Buttons use it as side padding.
@@ -49,6 +50,8 @@ def _text_rules(palette: Palette, preset: str) -> list[str]:
         f"{{ font-size: {sizes.section_heading}pt; font-weight: 600; }}",
         f'QLabel[{TEXT_ROLE_PROPERTY}="{DIALOG_TITLE_TEXT_ROLE}"] '
         f"{{ font-size: {sizes.dialog_title}pt; font-weight: 600; }}",
+        f'QLabel[{TEXT_ROLE_PROPERTY}="{ISSUE_TEXT_ROLE}"] '
+        f"{{ color: {palette.text}; background-color: {palette.background}; }}",
     ]
 
 
