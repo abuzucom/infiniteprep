@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -43,6 +44,13 @@ CLOSE_PROMPT_COPY = (
     "You still have work running. If you quit now, it stops after the current file "
     "and anything waiting is dropped. A cancelled import saves nothing."
 )
+# Qt ignores QMessageBox window titles on macOS, as the macOS guidelines require.
+MESSAGE_BOX_DROPS_TITLE = sys.platform == "darwin"
+
+
+def expected_box_title(title: str) -> str:
+    """Return the window title a QMessageBox reports on this platform."""
+    return "" if MESSAGE_BOX_DROPS_TITLE else title
 
 
 def test_column_headers_are_plain() -> None:
@@ -184,8 +192,8 @@ def test_batch_boxes_use_plain_titles(qtbot: Any, tmp_path: Path, memory_setting
     failure_box = window.import_failure_box
     assert result_box is not None
     assert failure_box is not None
-    assert result_box.windowTitle() == "Results"
-    assert failure_box.windowTitle() == "Import failed"
+    assert result_box.windowTitle() == expected_box_title("Results")
+    assert failure_box.windowTitle() == expected_box_title("Import failed")
     result_box.close()
     failure_box.close()
 
@@ -204,7 +212,9 @@ def test_close_prompt_uses_plain_copy(qtbot: Any, tmp_path: Path, memory_setting
     QTimer.singleShot(0, read_and_dismiss)
 
     assert window.ask_close_during_import() == CLOSE_STAY
-    assert seen == [("Still working", CLOSE_PROMPT_COPY, ["Keep working", "Quit now"])]
+    assert seen == [
+        (expected_box_title("Still working"), CLOSE_PROMPT_COPY, ["Keep working", "Quit now"])
+    ]
 
 
 def test_key_format_label_names_picker(qtbot: Any, tmp_path: Path, memory_settings: None) -> None:
