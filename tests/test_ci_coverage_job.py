@@ -16,7 +16,7 @@ LOCKFILE = ROOT / "requirements-lock.txt"
 UPLOAD_ARTIFACT = "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9"
 DOWNLOAD_ARTIFACT = "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333"
 GITHUB_SCRIPT = "actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3"
-COVERAGE_VERSION = "7.17.3"
+COVERAGE_VERSION = "7.17.5"
 COMMENT_MARKER = "infiniteprep-coverage"
 SUMMARY_ARTIFACT = "coverage-summary"
 

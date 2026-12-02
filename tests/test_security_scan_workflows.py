@@ -19,7 +19,7 @@ CHECKOUT_ACTION: Final[str] = "actions/checkout@"
 # Each pin names the commit of the release tag the maintainer approved under Rule 9.
 APPROVED_PINS: Final[dict[str, str]] = {
     "actions/dependency-review-action": "bbc44d14a204704ccc493733616cd1e93a0321ec",
-    "github/codeql-action/upload-sarif": "33d7b85da1a04171e211befe2c739303b9a4c066",
+    "github/codeql-action/upload-sarif": "915412ff23e8b7659517e607487dbeae018f2934",
     "microsoft/security-devops-action": "cf28f87c67770dbaa208cce3665fafc849f77507",
 }
 # PyYAML reads the bare `on` key as the boolean True.

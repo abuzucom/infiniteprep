@@ -5,6 +5,17 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.99.5] (2026-12-02)
+
+### Changed
+
+- The SARIF upload pin in `security-devops.yml` moves to `915412f`. The pin names the `github/codeql-action` v4.39.5 release. The release updates the default CodeQL bundle to 2.27.6.
+- `coverage` moves to 7.17.5 in the development dependencies and the lock.
+- `PyYAML` moves to 6.0.4 in `requirements-checkers.txt`. The 75 hashes match every 6.0.4 file on PyPI.
+- `packaging` moves to 26.4 in the application lock and the SBOM lock.
+- `cyclonedx-python-lib` moves to 11.13.0 in the SBOM lock.
+- The version advances from 0.99.4 to 0.99.5 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+
 ## [0.99.4] (2026-11-30)
 
 ### Added
