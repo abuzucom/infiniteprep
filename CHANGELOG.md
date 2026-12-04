@@ -9,7 +9,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- The decision register records D411 to D422 from the SERATO-R research in issue 172. Three new open questions cover the `serato-connect` status, the MP4 and Ogg tag source, and the Serato 4.x and 5.0 storage study.
+- The decision register records D411 to D422 from the SERATO-R research in issue 172. Two new open questions cover the `serato-connect` status and the Serato 4.x and 5.0 storage study.
 
 ### Changed
 
