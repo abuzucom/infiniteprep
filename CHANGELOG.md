@@ -10,7 +10,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 
 - `docs/decision-register.md` records D411 to D414. The entries close the issue 263 DSP research. A tuned `scipy.signal.resample_poly` stays the resampler. NumPy and SciPy supply the spectral front-end, the filters, the loop crossfades, and the loudness meter. Analysis workers stay single-threaded. No dependency joins.
-- The decision register records D423 to D434 from the STEM-R research in issue 261. D208 points to D423. D217 points to D434. One new open question lists the sources that wait for stem export.
+- The decision register records D415 to D426 from the STEM-R research in issue 261. D208 points to D415. D217 points to D426. One new open question lists the sources that wait for stem export.
 
 ### Changed
 
