@@ -5,6 +5,16 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.99.6] (2026-12-04)
+
+### Added
+
+- The decision register records D411 to D422 from the SERATO-R research in issue 172. Three new open questions cover the `serato-connect` status, the MP4 and Ogg tag source, and the Serato 4.x and 5.0 storage study.
+
+### Changed
+
+- The version advances from 0.99.5 to 0.99.6 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+
 ## [0.99.5] (2026-12-02)
 
 ### Changed

@@ -438,10 +438,35 @@ and D148 apply to Update.
 | D409 | Library search combines ordinary track text with natural-language filters. |
 | D410 | Saved searches appear as smart playlists. Each read evaluates current library metadata. |
 
+## D411 to D422: Serato research decisions (2026-12-04)
+
+SERATO-R (issue 172) ran two rounds. Owner choices came on 2026-11-14,
+2026-11-15, and 2026-12-04. The issue comments hold the evidence. These
+entries replace the 2026-11-14 backlog choice and the 2026-11-14 CI
+reader choice.
+
+| ID | Decision |
+| --- | --- |
+| D411 | Serato returns to the MVP under the bidirectional rule of EXPORT-7 (issue 259). This replaces the 2026-11-14 backlog choice (issue 172). |
+| D412 | Serato version scope covers 3.x files and tags, the 4.x SQLite library, and 5.0 Lucid Beatgrids and Cue Loops. The first IMPORT-4 and EXPORT-4 plan covers 3.x `database V2`, crates, and ID3 and FLAC tags. The 4.x SQLite library and 5.0 Lucid Beatgrids come later (issue 172). |
+| D413 | D208 governs Serato work. It allows MPL-2.0. It excludes CC BY-SA 4.0, including the docs and data in `Holzhaus/serato-tags`. It excludes `mutagen` (GPL-2.0) (issue 172). |
+| D414 | Serato format facts come only from approved sources. `bvandrc/serato-tools` and `SpinTools/seratoparser` (MIT) cover `database V2` and crates. The `scripts/` directory of `Holzhaus/serato-tags` (MIT) covers tag payload layouts. `seratolib.py` in `SM4RTENHEIMER/rb2serato` (MIT) covers crates and `neworder.pref`. Project-owned synthetic fixtures complete the set. A port keeps each MIT notice (issue 172). |
+| D415 | `Holzhaus/triseratops` stays out of Serato work until a review after an MPL-2.0 crates.io release. `seratotags.py` in `SM4RTENHEIMER/rb2serato` stays out. `scanmydata/Dj-Library-migration-tool` stays out. Mixxx code stays out. One read-only Mixxx comparison on 2026-12-04 stays a single exception (issue 172). |
+| D416 | `BytePhoenixCoding/serato2rekordbox` has no license file. Nobody working on this repository reads, copies, or adapts its code. Its README feature list serves only as a checklist for IMPORT-4 and the rekordbox export (issue 172). |
+| D417 | Serato tag container reads and writes use in-house Python without `mutagen` and with no new dependency. ID3 (MP3, AIFF) and FLAC come first. MP4 and Ogg wait for a source choice (issue 172). |
+| D418 | The Serato exporter writes identical cues to `Serato Markers_` and `Serato Markers2` (issue 172). |
+| D419 | D126 for Serato tags uses a second test-only decoder. A separate session writes it from the D414 tag sources without access to the exporter code. CI runs every Serato export through it (issue 172). |
+| D420 | A paid Serato DJ Pro license or subscription checks Serato output by hand on a local machine. Files that Serato writes stay out of the repository. CI fixtures stay synthetic (issue 172). |
+| D421 | `CurePortal/Cueit` (MIT) serves only as a local byte comparison against the Serato encoder output. It is no format source. A run needs a Rule 9 sign-off (issue 172). |
+| D422 | SERATO-R ends with three choice comments in issue 172. No research branch exists under D227 (issue 172). |
+
 ## Open questions
 
 | Source | Question |
 | --- | --- |
+| D415 | Whether the triseratops exclusion covers `chrisle/serato-connect` and `chrisle/serato-connect-rs`. |
+| D417 | The approved source for MP4 freeform atoms and Ogg Vorbis comment rewriting. |
+| D412 | The study of Serato 4.x SQLite storage and 5.0 Lucid Beatgrid and Cue Loop storage with the D420 install. |
 | D206 | The Traktor NML CI reader route. Research first (D343). |
 | Brief D2 | The USB database writer strategy: standalone, reused permissive code, or a pinned dependency. |
 | Brief D5 | The mandatory feature coverage per format and device profile. |
