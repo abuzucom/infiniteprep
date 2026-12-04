@@ -5,6 +5,16 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.99.6] (2026-12-04)
+
+### Added
+
+- The decision register records D423 to D434 from the STEM-R research in issue 261. D208 points to D423. D217 points to D434. One new open question lists the sources that wait for stem export.
+
+### Changed
+
+- The version advances from 0.99.5 to 0.99.6 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+
 ## [0.99.5] (2026-12-02)
 
 ### Changed

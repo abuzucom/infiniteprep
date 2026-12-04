@@ -148,7 +148,7 @@ D(N+92).
 | ID | Decision |
 | --- | --- |
 | D207 | Breaking changes are allowed until 1.0.0. The CHANGELOG names each one. Rule 6 in `AGENTS.md` stays as written. |
-| D208 | No strong copyleft (GPL, AGPL) in anything shipped or downloaded. LGPL parts stay under compliance. Build-only tools stay. |
+| D208 | No strong copyleft (GPL, AGPL) in anything shipped or downloaded. LGPL parts stay under compliance. Build-only tools stay. D423 sets the reading for model weights. |
 | D209 | The copyleft cleanup (C0) came before D78b and D83a. |
 | D210 | No CI license gate. Every Rule 9 proposal states the license. The docs claim no enforcement. |
 | D211 | qt-material 2.14 approved with Jinja2 3.1.6 and MarkupSafe 3.0.2. A later Dependabot update moved qt-material to 2.17. |
@@ -157,7 +157,7 @@ D(N+92).
 | D214 | The owner closes Dependabot PRs 40 and 44. |
 | D215 | Restored from backlog: neural key detection, fake-lossless detection, intensity and arousal, and energy summaries. Each needs permissive code and weights. |
 | D216 | Kept in backlog: two-deck preview, metronome audition, and prompt cue templates. |
-| D217 | Stem separation comes last. Model, engine, runtime, and backends get decided at stage start. |
+| D217 | Stem separation comes last. Model, engine, runtime, and backends get decided at stage start. D434 replaces the last position. |
 | D218 | STEM.MP4 tag writes return to scope. The writer keeps the NI `stem` atom byte for byte and shifts offsets in every track. |
 | D219 | Restored: next-track suggestions, cue names and colors, automatic energy proposals, and the lossy-to-lossless warning. iTunes XML import and offline identification stay removed. |
 | D220 | The 2026-11-06 handoff decisions 1 to 114 become D93 to D206. |
@@ -438,10 +438,33 @@ and D148 apply to Update.
 | D409 | Library search combines ordinary track text with natural-language filters. |
 | D410 | Saved searches appear as smart playlists. Each read evaluates current library metadata. |
 
+## D423 to D434: stem research decisions (2026-12-04)
+
+STEM-R (issue 261) reported in one findings comment. The choices came on
+2026-12-04, one question at a time. Two decision records in the issue hold the
+comparison and the corrections. D411 to D422 belong to the SERATO-R entries in
+pull request 396.
+
+| ID | Decision |
+| --- | --- |
+| D423 | D208 reads the license the weights publisher states for a weights file. Training data terms alone do not fail a weights file. This refines D208 (issue 261). |
+| D424 | STEM-1 (issue 164) takes the Open-Unmix `umxhq` weights. Zenodo record 3370489 states "MIT License" for the weights (issue 261). |
+| D425 | `umxhq` gets an ONNX export and runs on the `onnxruntime` 1.32.0 that GRID-4 (issue 120) introduces. No PyTorch enters the bundle. Separation runs on CPU only, without `onnxruntime-directml` and without `onnxruntime-gpu` (issue 261). |
+| D426 | STEM-1 scope covers `.stem.mp4` import and tagging plus `umxhq` separation for in-app preview and practice. The app writes no stem files (issue 261). |
+| D427 | Each OS bundle carries the model as a pinned file. The app verifies it by SHA-256 against a digest shipped in the app. This follows the GRID-4 model file rule (issue 261). |
+| D428 | A bass fix moves content below a crossover from Other to Bass with a fourth-order Linkwitz-Riley crossover in `scipy.signal`, written fresh per DSP-R (issue 263). The stem sum stays unchanged. The default crossover is 80 Hz. Settings turn the fix on or off and set the frequency (issue 261). |
+| D429 | Separation runs on demand when stem preview opens, in the INFRA-2 (issue 110) background pool (issue 261). |
+| D430 | A size-capped cache holds the stems of recent tracks. The default cap is 2 GB, adjustable in Settings. The oldest tracks leave first. The existing storage cleanup clears the cache (issue 261). |
+| D431 | Stem preview gives Drums, Bass, Other, and Vox each a mute, a solo, and a volume fader (issue 261). |
+| D432 | The D227 checks for `umxhq` join the GRID-4 pin research step. The checks cover the license file inside Zenodo record 3370489, the weights file SHA-256 digest, the ONNX export error against the PyTorch reference, the model file size against the D354 limits, CPU time per track on each OS, and stem file sizes for the D430 default. Each downloaded tool and the model file need a Rule 9 sign-off at the act (issue 261). |
+| D433 | The container writer, the stem codec, and loudness normalization of stems leave this stage. All three return only with stem export. The sources that failed in the STEM-R session stay unread until then (issue 261). |
+| D434 | STEM-1 moves to right after GRID-4 merges. This replaces the last position in D217. The rest of D217 stays (issue 261). |
+
 ## Open questions
 
 | Source | Question |
 | --- | --- |
+| D433 | The NI specification and its terms, the AAC encoder and patent terms, and the Traktor and hardware codec support. All three wait until stem export returns to scope. |
 | D206 | The Traktor NML CI reader route. Research first (D343). |
 | Brief D2 | The USB database writer strategy: standalone, reused permissive code, or a pinned dependency. |
 | Brief D5 | The mandatory feature coverage per format and device profile. |
