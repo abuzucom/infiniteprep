@@ -5,6 +5,20 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.99.6] (2026-12-04)
+
+### Added
+
+- `domain/device_profiles.py` holds device profiles and the safe-file policy (FMT-1, #102). Tier 1 covers Traktor Pro 4, the XDJ-RX3, and the CDJ-3000. Tier 2 covers Serato DJ Pro, djay Pro, and the CDJ-3000X.
+- Each capability cites a vendor document by URL and access date (D333). The citations supply the sources for D85.
+- `resolve_safe_file_policy` returns FLAC up to 48 kHz and 24-bit with no target (D86). Several targets yield the common formats with the strictest verified limits.
+- A limit with no vendor source stays unknown. An unknown limit warns and blocks safe conversion. A Tier 2 unknown only warns when a selected Tier 1 target verifies the limits.
+- No screen or service calls the module yet.
+
+### Changed
+
+- The version advances from 0.99.5 to 0.99.6 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+
 ## [0.99.5] (2026-12-02)
 
 ### Changed
