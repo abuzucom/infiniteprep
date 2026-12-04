@@ -438,12 +438,24 @@ and D148 apply to Update.
 | D409 | Library search combines ordinary track text with natural-language filters. |
 | D410 | Saved searches appear as smart playlists. Each read evaluates current library metadata. |
 
+## D411 to D414: DSP research decisions (2026-11-29)
+
+Issue 263 surveyed the AudioKit DSP packages, `jhartquist/resonators`, and
+four resamplers. The decision record on that issue holds these selections.
+None adds a dependency.
+
+| ID | Decision |
+| --- | --- |
+| D411 | `scipy.signal.resample_poly` stays the resampler for FMT-2, FMT-7, and STEM-R. Its Kaiser window `beta` moves to a value from 10.0 to 12.0 for 100 to 120 dB of stopband rejection across rational DJ sample-rate pairs. `samplerate`, `soxr`, and `ionite34/nwave` stay out (issue 263). |
+| D412 | WAVE-7 keeps the fourth-order Butterworth SOS three-band envelope peaks. Key and beat-grid work (KEY-1, MODEL-R, GRID-1, GRID-5) uses a NumPy and SciPy hopped `rfft` STFT or a multi-rate CQT. `jhartquist/resonators` stays out (issue 263). |
+| D413 | Each INFRA-2 `ProcessPoolExecutor` worker runs single-threaded. No code splits one file into chunks across threads. FMT-2 batch transcodes run in parallel per file only (issue 263). |
+| D414 | NumPy and SciPy reimplementations from published equations supply RBJ biquad and LR4 SOS filters, 2 to 5 ms equal-power loop crossfades (LOOP-1), and ITU-R BS.1770-4 LUFS with 4x polyphase dBTP metering (LOUD-R). `python-stretch` 0.3.1 (D337) stays for PITCH-1. D208 and D274 bar the unlicensed `Yin.c` of `ashokfernandez/Yin-Pitch-Tracking` and the Csound and Faust code in `PaulBatchelor/Soundpipe` (issue 263). |
+
 ## D423 to D434: stem research decisions (2026-12-04)
 
 STEM-R (issue 261) reported in one findings comment. The choices came on
 2026-12-04, one question at a time. Two decision records in the issue hold the
-comparison and the corrections. D411 to D422 belong to the SERATO-R entries in
-pull request 396.
+comparison and the corrections. D415 to D422 stay unassigned in this file.
 
 | ID | Decision |
 | --- | --- |
