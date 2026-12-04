@@ -468,7 +468,7 @@ comparison and the corrections.
 | D421 | Separation runs on demand when stem preview opens, in the INFRA-2 (issue 110) background pool (issue 261). |
 | D422 | A size-capped cache holds the stems of recent tracks. The default cap is 2 GB, adjustable in Settings. The oldest tracks leave first. The existing storage cleanup clears the cache (issue 261). |
 | D423 | Stem preview gives Drums, Bass, Other, and Vox each a mute, a solo, and a volume fader (issue 261). |
-| D424 | The D227 checks for `umxhq` join the GRID-4 pin research step. The checks cover the license file inside Zenodo record 3370489, the weights file SHA-256 digest, the ONNX export error against the PyTorch reference, the model file size against the D354 limits, CPU time per track on each OS, and stem file sizes for the D422 default. Each downloaded tool and the model file need a Rule 9 sign-off at the act (issue 261). |
+| D424 | The D227 checks for `umxhq` join the GRID-4 pin research step. The checks cover the license file inside Zenodo record 3370489, the weights file SHA-256 digest, the ONNX export error against the PyTorch reference, the model file size against the D354 limits, CPU time per track on each OS, and stem file sizes for the D422 default. Each downloaded tool and the model file need a Rule 9 sign-off at the act. This entry authorizes no download (issue 261). |
 | D425 | The container writer, the stem codec, and loudness normalization of stems leave this stage. All three return only with stem export. The sources that failed in the STEM-R session stay unread until then (issue 261). |
 | D426 | STEM-1 moves to right after GRID-4 merges. This replaces the last position in D217. The rest of D217 stays (issue 261). |
 
