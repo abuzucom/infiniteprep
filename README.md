@@ -437,7 +437,9 @@ Analysis:
   pool exists.
 - The batch queue lives in memory. Transcode to XDJ runs outside the queue
   and blocks the window.
-- Key detection reads only the first 30 seconds of each track. A track with
+- Key detection reads only the first 30 seconds of each track by default. The
+  **Analysis** tab offers a full-track mode. That mode marks a weak key as
+  tentative and warns when sections disagree on the key. A track with
   no clear pitch content reports A minor.
 - BPM detection searches 80 to 175 BPM. Tracks outside that range report a
   half or double tempo, and nothing corrects it.

@@ -18,6 +18,7 @@ from PySide6.QtWidgets import QApplication, QDialog, QMessageBox, QWidget
 
 from infiniteprep import storage_paths
 from infiniteprep.adapters.analyzers.local_dsp import LocalDspAnalyzer
+from infiniteprep.adapters.analyzers.windowed_key import select_dsp_analyzer
 from infiniteprep.adapters.catalog.mock_catalog import MockCatalogProviderAdapter
 from infiniteprep.adapters.fingerprint.mock_fp import MockFingerprintAdapter
 from infiniteprep.adapters.metadata_io.metadata_tag_adapter import MetadataTagAdapter
@@ -31,7 +32,7 @@ from infiniteprep.config.settings import SettingsManager
 from infiniteprep.data_cleanup import CleanupChoice, run_cleanup
 from infiniteprep.db.connection import DatabaseManager
 from infiniteprep.db.repositories import Repository
-from infiniteprep.domain.enums import FieldName, SourceType
+from infiniteprep.domain.enums import FieldName, KeyDetectionMode, SourceType
 from infiniteprep.domain.ports import FileWritePlan
 from infiniteprep.hashing import compute_sha256
 from infiniteprep.qt_logging import silence_ffmpeg_logs
@@ -204,7 +205,11 @@ def build_analyze_runner(
         file_ids: list[str], should_cancel: CancelCheck, progress: ProgressReport
     ) -> object:
         settings = SettingsManager().load()
-        with AnalysisPool(worker_count=settings.analysis_workers) as pool:
+        pool_options: dict[str, Any] = {"worker_count": settings.analysis_workers}
+        if settings.key_detection_mode != KeyDetectionMode.FIRST_SEGMENT.value:
+            # The pool builds the first-segment analyzer by default.
+            pool_options["analyzer_factory"] = select_dsp_analyzer(settings.key_detection_mode)
+        with AnalysisPool(**pool_options) as pool:
             return orchestrator.process_files_continuing(
                 file_ids,
                 post_process=reconciler.reconcile_file,

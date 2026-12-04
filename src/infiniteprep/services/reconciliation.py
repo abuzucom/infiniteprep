@@ -15,6 +15,8 @@ from infiniteprep.domain.enums import (
     format_canonical_key,
 )
 from infiniteprep.domain.models import (
+    KEY_TENTATIVE_FIELD,
+    TENTATIVE_EVIDENCE_FIELD,
     AnalysisResult,
     ApprovedField,
     CandidateMatch,
@@ -368,6 +370,13 @@ class ReconciliationService:
             standard_key = format_canonical_key(
                 analysis.key_tonic, analysis.key_mode, KeyDisplayNotation.STANDARD
             )
+            key_evidence: dict[str, Any] = {
+                "tonic": str(analysis.key_tonic),
+                "mode": str(analysis.key_mode),
+            }
+            if analysis.configuration.get(KEY_TENTATIVE_FIELD) is True:
+                # Weak tonal evidence. The review path then waits for an explicit acceptance.
+                key_evidence[TENTATIVE_EVIDENCE_FIELD] = True
             proposals.append(
                 FieldProposal(
                     id=self._analysis_proposal_id(
@@ -378,10 +387,7 @@ class ReconciliationService:
                     proposed_value=standard_key,
                     provider=analysis.analyzer_name,
                     provider_entity_id=analysis.id,
-                    evidence={
-                        "tonic": str(analysis.key_tonic),
-                        "mode": str(analysis.key_mode),
-                    },
+                    evidence=key_evidence,
                     provider_confidence=strength,
                     application_match_score=strength,
                 )

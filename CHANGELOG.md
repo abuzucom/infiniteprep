@@ -5,6 +5,21 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.100.0] (2026-12-04)
+
+### Added
+
+- The **Analysis** tab offers two key detection modes (KEY-1, #125). "First 30 seconds" stays the default. "Full track" reads every 30 second window of the track.
+- The full-track mode separates the harmonic content, folds it into a log-frequency chroma, and scores all 24 Krumhansl-Kessler profiles. The result stores the three next candidates.
+- A full-track key with weak tonal evidence is tentative. The detail panel marks it. Approve all skips it, and the row Accept approves it.
+- A track whose sections disagree on the key shows one key and a key change warning under Issues.
+- NOTICE credits the MIT-licensed `izag8216/key-detect` analyzer as the reference of the full-track mode.
+- New tests cover both modes, the tentative review path, and the key change warning on generated tonal fixtures.
+
+### Changed
+
+- The version advances from 0.99.5 to 0.100.0 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+
 ## [0.99.5] (2026-12-02)
 
 ### Changed

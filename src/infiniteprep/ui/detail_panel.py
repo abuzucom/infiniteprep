@@ -36,7 +36,14 @@ from infiniteprep.domain.enums import (
     format_canonical_key,
     parse_key_string,
 )
-from infiniteprep.domain.models import AnalysisResult, ApprovedField, FieldProposal, FileAsset
+from infiniteprep.domain.models import (
+    KEY_TENTATIVE_FIELD,
+    TENTATIVE_EVIDENCE_FIELD,
+    AnalysisResult,
+    ApprovedField,
+    FieldProposal,
+    FileAsset,
+)
 from infiniteprep.services.fake_lossless import ANALYZER_VERSION as FAKE_LOSSLESS_VERSION
 from infiniteprep.services.fake_lossless import FakeLosslessResult
 from infiniteprep.services.review_service import MAX_MANUAL_FIELD_LENGTH, ReviewService
@@ -101,6 +108,8 @@ NOTHING_DETECTED_TEXT: Final[str] = "Nothing detected"
 # The row of a result that an older analyzer version wrote.
 STALE_ANALYSIS_TEXT: Final[str] = "Detected: outdated analysis. Analyze the track again."
 PERCENT_SCALE: Final[int] = 100
+# Marks a value that rests on weak evidence and waits for your Accept.
+TENTATIVE_SUFFIX: Final[str] = " (tentative)"
 
 
 def format_match_percent(score: float) -> str:
@@ -113,11 +122,12 @@ def format_header_text(file_name: str, *, write_supported: bool) -> str:
     return file_name if write_supported else f"{file_name}{NO_SAVE_SUFFIX}"
 
 
-def format_source_cell(provider: str, match_score: float | None) -> str:
-    """Return the Source cell: the provider and, when known, its match percentage."""
-    if match_score is None:
-        return provider
-    return f"{provider}, {format_match_percent(match_score)}"
+def format_source_cell(provider: str, match_score: float | None, *, tentative: bool = False) -> str:
+    """Return the Source cell: the provider, its match percentage, and a tentative note."""
+    text = provider
+    if match_score is not None:
+        text = f"{provider}, {format_match_percent(match_score)}"
+    return f"{text}{TENTATIVE_SUFFIX}" if tentative else text
 
 
 def format_candidate_row(
@@ -141,11 +151,14 @@ def format_candidate_row(
     return f"{track}. From {provider}, {format_match_percent(match_score)}"
 
 
-def format_analysis_row(bpm: str | None, key_text: str | None, stale: bool = False) -> str:
+def format_analysis_row(
+    bpm: str | None, key_text: str | None, stale: bool = False, key_tentative: bool = False
+) -> str:
     """Return one analysis row, such as "Detected: 128 BPM, key 8A".
 
     A result that an older analyzer version wrote states no BPM and no key. The row then
-    names the outdated analysis instead of the values.
+    names the outdated analysis instead of the values. A key that rests on weak tonal
+    evidence carries the tentative note.
     """
     if stale:
         return STALE_ANALYSIS_TEXT
@@ -153,7 +166,8 @@ def format_analysis_row(bpm: str | None, key_text: str | None, stale: bool = Fal
     if bpm:
         parts.append(f"{bpm} BPM")
     if key_text:
-        parts.append(f"key {key_text}")
+        tentative_note = TENTATIVE_SUFFIX if key_tentative else ""
+        parts.append(f"key {key_text}{tentative_note}")
     if not parts:
         return NOTHING_DETECTED_TEXT
     return "Detected: " + ", ".join(parts)
@@ -1049,7 +1063,11 @@ class DetailPanel(QWidget):
 
     def _format_proposal_source(self, proposal: FieldProposal) -> str:
         """Return the provider of a proposal and its match percentage."""
-        return format_source_cell(proposal.provider, proposal.application_match_score)
+        return format_source_cell(
+            proposal.provider,
+            proposal.application_match_score,
+            tentative=proposal.evidence.get(TENTATIVE_EVIDENCE_FIELD) is True,
+        )
 
     def _populate_candidates_list(self, file_id: str) -> None:
         """Populate candidate matches and analysis results in the bottom evidence list."""
@@ -1075,7 +1093,12 @@ class DetailPanel(QWidget):
                 )
             bpm_text = str(analysis.bpm) if analysis.bpm else None
             self.candidates_list.addItem(
-                format_analysis_row(bpm_text, key_text, stale=analysis.stale)
+                format_analysis_row(
+                    bpm_text,
+                    key_text,
+                    stale=analysis.stale,
+                    key_tentative=analysis.configuration.get(KEY_TENTATIVE_FIELD) is True,
+                )
             )
 
     def accept_first_proposal_for_field(self, field_name: str) -> bool:

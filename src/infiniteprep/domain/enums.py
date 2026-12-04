@@ -155,6 +155,13 @@ class KeyMode(StrEnum):
     MINOR = "minor"
 
 
+class KeyDetectionMode(StrEnum):
+    """How the local DSP analyzer reads the key of a track."""
+
+    FIRST_SEGMENT = "first_segment"  # The first 30 seconds, in one pass.
+    FULL_TRACK = "full_track"  # Every 30 second window of the track.
+
+
 class KeyDisplayNotation(StrEnum):
     STANDARD = "standard"  # e.g., F#m, A, Bbm
     CAMELOT = "camelot"  # e.g., 11A, 11B, 3A

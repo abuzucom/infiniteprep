@@ -11,6 +11,7 @@ from infiniteprep.config.settings import (
     MIN_ANALYSIS_WORKERS,
     AppSettings,
 )
+from infiniteprep.domain.enums import KeyDetectionMode
 from infiniteprep.services.fake_lossless import FakeLosslessMethod, available_methods
 from infiniteprep.ui.settings.base import FormSettingsTab
 
@@ -20,6 +21,15 @@ WORKER_COUNT_TOOLTIP: Final[str] = (
     "How many tracks the app analyzes at the same time. The count never passes the "
     "number of processor cores."
 )
+KEY_DETECTION_LABEL: Final[str] = "Key detection:"
+KEY_DETECTION_TOOLTIP: Final[str] = (
+    "First 30 seconds is fast. Full track reads the whole track, marks a weak key as "
+    "tentative, and warns you when the key changes."
+)
+KEY_DETECTION_MODE_LABELS: Final[dict[str, str]] = {
+    KeyDetectionMode.FIRST_SEGMENT.value: "First 30 seconds",
+    KeyDetectionMode.FULL_TRACK.value: "Full track",
+}
 FAKE_LOSSLESS_METHOD_LABELS: Final[dict[str, str]] = {
     FakeLosslessMethod.SIGNAL_ANALYSIS.value: "Audio signal analysis",
 }
@@ -47,6 +57,15 @@ class AnalysisTab(FormSettingsTab):
         self.worker_count_spin.setToolTip(WORKER_COUNT_TOOLTIP)
         self.form.addRow(WORKER_COUNT_LABEL, self.worker_count_spin)
 
+        self.key_detection_combo = QComboBox(self)
+        for mode, label in KEY_DETECTION_MODE_LABELS.items():
+            self.key_detection_combo.addItem(label, mode)
+        self.key_detection_combo.setCurrentIndex(
+            max(0, self.key_detection_combo.findData(settings.key_detection_mode))
+        )
+        self.key_detection_combo.setToolTip(KEY_DETECTION_TOOLTIP)
+        self.form.addRow(KEY_DETECTION_LABEL, self.key_detection_combo)
+
         self.fake_lossless_method_combo = QComboBox(self)
         for method in available_methods():
             self.fake_lossless_method_combo.addItem(FAKE_LOSSLESS_METHOD_LABELS[method], method)
@@ -56,9 +75,10 @@ class AnalysisTab(FormSettingsTab):
         self.form.addRow("Fake lossless check:", self.fake_lossless_method_combo)
 
     def apply_to(self, settings: AppSettings) -> None:
-        """Copy the batch stop rule, worker count, and fake-lossless method into settings."""
+        """Copy the batch stop rule, worker count, key mode, and fake-lossless method."""
         settings.stop_batch_on_first_failure = self.stop_on_failure_checkbox.isChecked()
         settings.analysis_workers = self.worker_count_spin.value()
+        settings.key_detection_mode = self.key_detection_combo.currentData()
         settings.fake_lossless_method = self.fake_lossless_method_combo.currentData()
 
 
