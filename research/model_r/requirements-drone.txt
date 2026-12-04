@@ -1,0 +1,7 @@
+# Model environment of the MODEL-R research run (issue 174).
+# The owner approved both installs for the CI research run only (Rule 9, 2026-12-04).
+# Neither package enters pyproject.toml or the bundle. onnxruntime matches the GRID-2
+# version. pip resolves numpy and the other transitive packages for librosa. The run
+# log records every resolved version.
+onnxruntime==1.32.0
+librosa==0.11.0

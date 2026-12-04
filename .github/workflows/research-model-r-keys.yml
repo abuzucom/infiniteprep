@@ -1,0 +1,98 @@
+name: Research MODEL-R key benchmark
+
+# Research run for issue 174 (D227). This branch never merges. The run downloads
+# the GiantSteps key previews onto the runner, checks each against the dataset
+# MD5 list, and scores key estimators. It commits and uploads no audio and no
+# model file. The job log and the job summary hold the results.
+
+"on":
+  push:
+    branches: [docs/research-model-survey-issue-174]
+    paths:
+      - research/model_r/**
+      - .github/workflows/research-model-r-keys.yml
+
+permissions:
+  contents: read
+
+jobs:
+  key-benchmark:
+    runs-on: ubuntu-24.04
+    # The download covers 604 previews. The CQT model path dominates the scoring time.
+    timeout-minutes: 120
+    env:
+      # The benchmark imports the app's shipped key estimator from the source tree.
+      PYTHONPATH: src
+      DATASET_DIR: giantsteps-key-dataset
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The dataset repository holds annotations and MD5 files only. The pinned
+      # commit is the head of its master branch on 2026-12-04.
+      - name: Checkout GiantSteps key annotations
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          repository: GiantSteps/giantsteps-key-dataset
+          ref: 6bcd492c825ac9b8597bc650a5f6fd18b6c43d2b
+          path: giantsteps-key-dataset
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Create the baseline environment
+        run: |
+          python -m venv "$RUNNER_TEMP/venv-baselines"
+          "$RUNNER_TEMP/venv-baselines/bin/python" -m pip install \
+            --requirement research/model_r/requirements-baselines.txt
+          "$RUNNER_TEMP/venv-baselines/bin/python" -m pip freeze
+
+      - name: Run the research unit tests
+        run: |
+          "$RUNNER_TEMP/venv-baselines/bin/python" -m unittest discover \
+            -s research/model_r -p "test_*.py" -v
+
+      - name: Download and verify the previews
+        id: download
+        run: |
+          "$RUNNER_TEMP/venv-baselines/bin/python" \
+            research/model_r/benchmark_giantsteps_key.py download \
+            --dataset-dir "$DATASET_DIR" --audio-dir "$RUNNER_TEMP/giantsteps-audio"
+
+      - name: Score the baselines
+        run: |
+          "$RUNNER_TEMP/venv-baselines/bin/python" \
+            research/model_r/benchmark_giantsteps_key.py score --methods baselines \
+            --dataset-dir "$DATASET_DIR" --audio-dir "$RUNNER_TEMP/giantsteps-audio" \
+            --output "$RUNNER_TEMP/results-baselines.json"
+
+      # The model steps run after a baseline failure too. A baseline defect then
+      # costs no second download.
+      - name: Create the model environment
+        if: ${{ !cancelled() && steps.download.outcome == 'success' }}
+        run: |
+          python -m venv "$RUNNER_TEMP/venv-drone"
+          "$RUNNER_TEMP/venv-drone/bin/python" -m pip install \
+            --requirement research/model_r/requirements-drone.txt
+          "$RUNNER_TEMP/venv-drone/bin/python" -m pip freeze
+
+      - name: Fetch and verify the pinned model file
+        if: ${{ !cancelled() && steps.download.outcome == 'success' }}
+        run: |
+          "$RUNNER_TEMP/venv-drone/bin/python" \
+            research/model_r/benchmark_giantsteps_key.py fetch-model \
+            --output "$RUNNER_TEMP/drone-v2.onnx"
+
+      - name: Score the model
+        if: ${{ !cancelled() && steps.download.outcome == 'success' }}
+        run: |
+          "$RUNNER_TEMP/venv-drone/bin/python" \
+            research/model_r/benchmark_giantsteps_key.py score --methods drone \
+            --dataset-dir "$DATASET_DIR" --audio-dir "$RUNNER_TEMP/giantsteps-audio" \
+            --model-path "$RUNNER_TEMP/drone-v2.onnx" \
+            --output "$RUNNER_TEMP/results-drone.json"

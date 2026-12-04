@@ -1,0 +1,4 @@
+# Baseline environment of the MODEL-R research run (issue 174).
+# Both pins match pyproject.toml. The baselines then run on the app's own versions.
+numpy==2.5.4
+soundfile==0.14.0
