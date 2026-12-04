@@ -15,10 +15,11 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A track whose sections disagree on the key shows one key and a key change warning under Issues.
 - NOTICE credits the MIT-licensed `izag8216/key-detect` analyzer as the reference of the full-track mode.
 - New tests cover both modes, the tentative review path, and the key change warning on generated tonal fixtures.
+- `docs/decision-register.md` records D411 to D414. The entries close the issue 263 DSP research. A tuned `scipy.signal.resample_poly` stays the resampler. NumPy and SciPy supply the spectral front-end, the filters, the loop crossfades, and the loudness meter. Analysis workers stay single-threaded. No dependency joins.
 
 ### Changed
 
-- The version advances from 0.99.5 to 0.100.0 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+- The version advances from 0.99.5 to 0.99.6 and then to 0.100.0 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
 
 ## [0.99.5] (2026-12-02)
 
