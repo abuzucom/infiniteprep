@@ -14,6 +14,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `resolve_safe_file_policy` returns FLAC up to 48 kHz and 24-bit with no target (D86). Several targets yield the common formats with the strictest verified limits.
 - A limit with no vendor source stays unknown. An unknown limit warns and blocks safe conversion. A Tier 2 unknown only warns when a selected Tier 1 target verifies the limits.
 - A selection with an unrecognized target returns a blocked policy. The warning names the unrecognized value.
+- `resolve_safe_file_policy` converts string targets such as `"xdj_rx3"` to `DeviceTarget` before the profile lookup.
 - No screen or service calls the module yet.
 
 ### Changed

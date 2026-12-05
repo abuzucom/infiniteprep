@@ -3,7 +3,12 @@
 Only vendor documentation counts as a verified source (D333). A profile holds
 the formats every platform of the target plays. A format with a platform
 condition in the vendor text stays out. A limit the vendor does not state is
-None. A None limit warns and blocks safe conversion.
+None.
+
+A None limit on a Tier 1 target warns and blocks safe conversion for that
+codec. A None limit on a Tier 2 target blocks the same way, unless a selected
+Tier 1 target verifies the limits for that codec. The verified Tier 1 limits
+then apply with a warning.
 """
 
 from __future__ import annotations
@@ -156,7 +161,9 @@ _CDJ_3000X_SOURCE: Final[VendorSource] = VendorSource(
     accessed=ACCESS_DATE,
 )
 # The article names TRAKTOR without a version. It lists AAC with a QuickTime
-# condition on Windows. It states no sample rate or bit depth limit.
+# condition on Windows. It states no sample rate or bit depth limit. It names
+# formats without file extensions, so the Traktor rows carry no extensions
+# (D333 admits no unstated value).
 _TRAKTOR_SOURCE: Final[VendorSource] = VendorSource(
     title="Which Audio File Formats Does TRAKTOR Support?",
     locator="Format list",
@@ -182,7 +189,10 @@ _DJAY_PAGE: Final[str] = "/preparing-your-music/your-collection/my-collection"
 # and WMA on the Windows page only. Neither page states a limit.
 _DJAY_SOURCE: Final[VendorSource] = VendorSource(
     title="Adding music to your collection, djay Pro Mac and Windows user manuals",
-    locator=f"Supported file formats. Windows page: {_DJAY_MANUAL}djay-pro-windows{_DJAY_PAGE}",
+    locator=(
+        f"Supported file formats on the Mac page ({_DJAY_MANUAL}djay-pro-mac{_DJAY_PAGE}) "
+        f"and the Windows page ({_DJAY_MANUAL}djay-pro-windows{_DJAY_PAGE})"
+    ),
     url=f"{_DJAY_MANUAL}djay-pro-mac{_DJAY_PAGE}",
     accessed=ACCESS_DATE,
 )
@@ -297,11 +307,11 @@ DEVICE_PROFILES: Final[dict[DeviceTarget, DeviceProfile]] = {
 
 
 def _find_blocking_profiles(rows: list[tuple[DeviceProfile, FormatCapability]]) -> list[str]:
-    """Return the targets with an unknown limit that blocks a codec.
+    """Return the targets with an unknown limit that blocks one codec.
 
-    A Tier 1 unknown always blocks. A Tier 2 unknown blocks unless a selected
-    Tier 1 target verifies the limits, since verified Tier 1 capabilities take
-    precedence.
+    The rows hold one codec only, so precedence applies per codec. A Tier 1
+    unknown always blocks. A Tier 2 unknown blocks unless a selected Tier 1
+    target verifies the limits for this codec.
     """
     tier_1_verified = any(
         profile.tier is ProfileTier.TIER_1 and capability.limits_verified
@@ -346,16 +356,42 @@ def _resolve_codec(
     return SafeFormat(codec, sample_rates, bit_depths), warnings
 
 
-def resolve_safe_file_policy(targets: Iterable[DeviceTarget]) -> SafeFilePolicy:
+def _normalize_targets(
+    targets: Iterable[DeviceTarget | str],
+) -> tuple[set[DeviceTarget], list[str]]:
+    """Convert each target value to a DeviceTarget with a profile.
+
+    Settings files and CLI arguments carry targets as strings. The conversion
+    is explicit, so membership never rests on StrEnum string equality.
+    """
+    selected: set[DeviceTarget] = set()
+    unrecognized: set[str] = set()
+    for value in targets:
+        try:
+            target = DeviceTarget(value)
+        except ValueError:
+            unrecognized.add(str(value))
+            continue
+        if target in DEVICE_PROFILES:
+            selected.add(target)
+        else:
+            unrecognized.add(target.value)
+    return selected, sorted(unrecognized)
+
+
+def resolve_safe_file_policy(targets: Iterable[DeviceTarget | str]) -> SafeFilePolicy:
     """Return the safe formats for a target selection.
 
     No target yields the D86 default. Several targets yield the common formats
-    with the strictest verified limits. An unknown limit warns and blocks. An
-    unrecognized target also blocks. A typo or stale value must not fall back
-    to the D86 default.
+    with the strictest verified limits. An unrecognized target blocks. A typo
+    or stale value must not fall back to the D86 default.
+
+    Precedence applies per codec. A Tier 1 unknown limit blocks its codec. A
+    Tier 2 unknown limit blocks its codec unless a selected Tier 1 target
+    verifies the limits for that codec. The verified Tier 1 limits then apply
+    with a warning.
     """
-    selected = set(targets)
-    unrecognized = sorted(str(target) for target in selected if target not in DEVICE_PROFILES)
+    selected, unrecognized = _normalize_targets(targets)
     if unrecognized:
         return SafeFilePolicy(
             (), tuple(f"No device profile exists for {value}." for value in unrecognized)

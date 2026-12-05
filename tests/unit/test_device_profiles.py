@@ -195,6 +195,13 @@ def test_unrecognized_target_blocks_known() -> None:
     assert any("cdj_9000" in warning for warning in policy.warnings)
 
 
+def test_string_target_resolves_profile() -> None:
+    from_string = resolve_safe_file_policy(["xdj_rx3"])
+
+    assert from_string == resolve_safe_file_policy([DeviceTarget.XDJ_RX3])
+    assert not from_string.blocked
+
+
 def test_tier_1_unknown_blocks_verified() -> None:
     policy = resolve_safe_file_policy([DeviceTarget.XDJ_RX3, DeviceTarget.TRAKTOR_PRO_4])
 
