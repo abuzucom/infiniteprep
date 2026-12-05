@@ -5,11 +5,11 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.101.4] (2026-12-05)
+## [0.101.5] (2026-12-05)
 
 ### Fixed
 
-- The new accessibility tests find the key row by its field name. The detail panel lists changed rows first, so a fixed row index pointed at another field.
+- The new accessibility tests find the key row by its field name. The detail panel lists changed rows first. A fixed row index pointed at another field.
 
 - The key detection combo names itself and its open list "Key detection" for screen readers. The tab shows a wrapped note under the combo with the cost, the read limit, the tentative review rule, the key change warning, and the no-key outcome. The combo speaks the same note as its description. Each mode item carries its own description, and the first item names itself the default.
 - A tentative key now states its review rule outside the row text. The Source cell, the analysis row, and the row Accept button carry the rule as a tooltip or a spoken description.
@@ -27,7 +27,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The detail panel shows "(full track)" next to a key from the full-track mode.
 - The README states the no-pitch result of each key mode, the review path of a tentative key, and the 30 minute read limit at 48 kHz or below.
 - The README states the visible mode note, the spoken tentative rule, and the no-key row of the full-track mode.
-- The version advances from 0.100.0 to 0.101.0, 0.101.1, 0.101.2, 0.101.3, and then 0.101.4 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+- The version advances from 0.100.0 to 0.101.0, 0.101.1, 0.101.2, 0.101.3, 0.101.4, and then 0.101.5 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
 
 ### Added
 
