@@ -5,6 +5,25 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.101.0] (2026-12-05)
+
+### Changed
+
+- Every window of the full-track key mode votes on the section keys, including windows with weak evidence. The confidence floor marks only the track key tentative.
+- The key change warning names the key the row shows first, then the other section key.
+- A tail shorter than half a window joins the window before it. A few seconds of outro no longer count as a whole section.
+- Each key candidate keeps its unrounded confidence. Only the stored alternatives show three decimals.
+- The full-track result stores `key_track_window_count` next to `key_window_count`. The new field counts every window of the track.
+- The chroma weight cache holds a read-only copy. A stray write raises an error instead of changing later results.
+- The detail panel shows "(full track)" next to a key from the full-track mode.
+- The README states the no-pitch result of each key mode and the review path of a tentative key.
+- The version advances from 0.100.0 to 0.101.0 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+
+### Added
+
+- New tests cover the tail fold, the window counts, the raw confidence, the read-only weights, the vote of weak windows, the order of the key change warning, the lowest and highest chroma octaves, and the full-track note in the detail panel.
+- The tritone test names the two keys that fit the tritone. `tests/fixtures/key_profile_audio.py` holds the profile signal that two test files share.
+
 ## [0.100.0] (2026-12-04)
 
 ### Added

@@ -38,6 +38,7 @@ from infiniteprep.domain.models import (
     KEY_ALTERNATIVES_FIELD,
     KEY_DETECTION_MODE_FIELD,
     KEY_TENTATIVE_FIELD,
+    KEY_TRACK_WINDOW_COUNT_FIELD,
     KEY_WINDOW_COUNT_FIELD,
 )
 
@@ -52,6 +53,9 @@ MIN_WINDOW_FRAMES: Final[int] = 4
 MIN_WINDOW_SAMPLES: Final[int] = FFT_SIZE + (MIN_WINDOW_FRAMES - 1) * HOP_SIZE
 # Each window names its own key. Windows that disagree expose a key change.
 WINDOW_SEC: Final[float] = 30.0
+# A tail shorter than this share of a window joins the window before it. A short tail holds
+# few frames, and its own vote would still count as much as a full window.
+MIN_TAIL_WINDOW_SHARE: Final[float] = 0.5
 # The chroma covers C2 (65 Hz) to B6 (1976 Hz), five whole octaves.
 LOWEST_MIDI_NOTE: Final[int] = 36
 HIGHEST_MIDI_NOTE: Final[int] = 95
@@ -62,7 +66,8 @@ HARMONIC_TIME_FRAMES: Final[int] = 9
 PERCUSSIVE_FREQUENCY_BINS: Final[int] = 31
 HARMONIC_MARGIN: Final[float] = 8.0
 # A best correlation below this level is weak tonal evidence. The key then needs an
-# explicit acceptance. The GiantSteps benchmark run calibrates the level.
+# explicit acceptance. The level carries no calibration yet. The GiantSteps benchmark run
+# calibrates it. It drives only the tentative flag, so it never suppresses a section vote.
 MIN_FIRM_KEY_CONFIDENCE: Final[float] = 0.6
 ALTERNATIVE_COUNT: Final[int] = 3
 # A window far quieter than the loudest one is an intro, a break, or silence. It casts no
@@ -72,6 +77,7 @@ QUIET_WINDOW_SHARE: Final[float] = 0.01
 # of the voting windows. One stray window raises no warning.
 MIN_SECTION_WINDOWS: Final[int] = 2
 MIN_SECTION_SHARE: Final[float] = 0.25
+# Stored alternatives show this many decimals. Every comparison uses the raw value.
 CONFIDENCE_DECIMALS: Final[int] = 3
 
 KeyName = tuple[PitchClass, KeyMode]
@@ -88,13 +94,18 @@ class KeyCandidate:
 
 @dataclass(frozen=True)
 class WindowedKeyEstimate:
-    """The key of a full track, its runners-up, and the sections that disagree."""
+    """The key of a full track, its runners-up, and the sections that disagree.
+
+    track_window_count counts the windows of the track. window_count counts the windows
+    long enough to frame. Only those windows feed the estimate.
+    """
 
     best: KeyCandidate | None = None
     alternatives: tuple[KeyCandidate, ...] = ()
     tentative: bool = False
     key_change: tuple[KeyName, ...] = ()
     window_count: int = 0
+    track_window_count: int = 0
 
 
 @dataclass(frozen=True)
@@ -112,7 +123,9 @@ def _build_chroma_bank(analysis_rate: float) -> _ChromaBank:
 
     Each note takes a triangle one semitone wide on each side, as a constant-Q filter bank
     does. The triangles of neighboring notes sum to 1, so a partial keeps its level
-    wherever it sits between two notes. Callers must not change the cached arrays.
+    wherever it sits between two notes. The cache serves every later track in the process.
+    The cache holds read-only weights. A stray write raises an error instead of changing
+    later results.
     """
     frequencies = np.fft.rfftfreq(FFT_SIZE, d=1.0 / analysis_rate)
     weights = np.zeros((SEMITONES_PER_OCTAVE, frequencies.size), dtype=np.float64)
@@ -122,11 +135,12 @@ def _build_chroma_bank(analysis_rate: float) -> _ChromaBank:
         triangle = np.clip(1.0 - np.abs(midi_notes - note), 0.0, None)
         weights[note % SEMITONES_PER_OCTAVE, 1:] += triangle
     used_bins = np.flatnonzero(np.sum(weights, axis=0) > 0.0)
-    if used_bins.size == 0:
-        return _ChromaBank(weights[:, :0], 0, 0)
-    first_bin = int(used_bins[0])
-    stop_bin = int(used_bins[-1]) + 1
-    return _ChromaBank(weights[:, first_bin:stop_bin], first_bin, stop_bin)
+    first_bin = int(used_bins[0]) if used_bins.size else 0
+    stop_bin = int(used_bins[-1]) + 1 if used_bins.size else 0
+    # A copy drops the reference to the writable full array.
+    bank_weights = np.array(weights[:, first_bin:stop_bin])
+    bank_weights.setflags(write=False)
+    return _ChromaBank(bank_weights, first_bin, stop_bin)
 
 
 def _median_along(values: np.ndarray, axis: int, width: int) -> np.ndarray:
@@ -189,52 +203,93 @@ def rank_key_candidates(chroma: np.ndarray) -> list[KeyCandidate]:
         reference = np.array(profile, dtype=np.float64)
         for shift, tonic in enumerate(PITCH_CLASSES_ORDERED):
             # The roll places profile index 0 on the chroma bin of the tonic.
+            # The raw value feeds the tentative threshold. A rounded value could cross it.
             confidence = _clamped_pearson(chroma, np.roll(reference, shift))
-            candidates.append(KeyCandidate(tonic, mode, round(confidence, CONFIDENCE_DECIMALS)))
+            candidates.append(KeyCandidate(tonic, mode, confidence))
     candidates.sort(key=lambda candidate: candidate.confidence, reverse=True)
     return candidates
 
 
-def _find_key_change(chromas: list[np.ndarray]) -> tuple[KeyName, ...]:
-    """Return the two leading section keys when the windows disagree, else an empty tuple."""
-    loudest = max(float(np.sum(chroma)) for chroma in chromas)
+def _count_section_votes(chromas: list[np.ndarray]) -> Counter[KeyName]:
+    """Return the leading key of each window that is not quiet, counted per key.
+
+    Every such window votes, however weak its evidence. The confidence floor marks the
+    track key tentative. It never silences a section.
+    """
+    loudest = max((float(np.sum(chroma)) for chroma in chromas), default=0.0)
     votes: Counter[KeyName] = Counter()
     for chroma in chromas:
         if float(np.sum(chroma)) < QUIET_WINDOW_SHARE * loudest:
             continue
         leader = rank_key_candidates(chroma)[0]
-        if leader.confidence >= MIN_FIRM_KEY_CONFIDENCE:
-            votes[(leader.tonic, leader.mode)] += 1
-    leading = votes.most_common(2)
-    if len(leading) < 2:
-        return ()
-    second_key, second_count = leading[1]
-    # Two keys hold votes here, so the vote total is at least 2.
-    second_share = second_count / sum(votes.values())
-    if second_count < MIN_SECTION_WINDOWS or second_share < MIN_SECTION_SHARE:
-        return ()
-    return (leading[0][0], second_key)
+        votes[(leader.tonic, leader.mode)] += 1
+    return votes
 
 
-def _summarize_windows(chromas: list[np.ndarray]) -> WindowedKeyEstimate:
+def _find_key_change(chromas: list[np.ndarray], track_key: KeyName) -> tuple[KeyName, ...]:
+    """Return the track key and the leading other section key, else an empty tuple.
+
+    The track key leads. The warning then first names the key the row shows.
+    """
+    votes = _count_section_votes(chromas)
+    total = sum(votes.values())
+    if total == 0:
+        return ()
+    challengers = [(key, count) for key, count in votes.most_common() if key != track_key]
+    if not challengers:
+        return ()
+    challenger, challenger_count = challengers[0]
+    if challenger_count < MIN_SECTION_WINDOWS or challenger_count / total < MIN_SECTION_SHARE:
+        return ()
+    return (track_key, challenger)
+
+
+def _round_candidate(candidate: KeyCandidate) -> KeyCandidate:
+    """Return a copy of a candidate with its confidence rounded for display."""
+    return KeyCandidate(
+        candidate.tonic, candidate.mode, round(candidate.confidence, CONFIDENCE_DECIMALS)
+    )
+
+
+def _summarize_windows(chromas: list[np.ndarray], track_window_count: int) -> WindowedKeyEstimate:
     """Return the track key from the summed window chroma and the section votes."""
+    no_key = WindowedKeyEstimate(window_count=len(chromas), track_window_count=track_window_count)
     if not chromas:
-        return WindowedKeyEstimate()
+        return no_key
     track_chroma = np.sum(chromas, axis=0)
     if float(np.std(track_chroma)) <= MIN_CHROMA_SPREAD:
         # Silence and flat noise carry no pitch. A key here would be invented.
-        return WindowedKeyEstimate(window_count=len(chromas))
+        return no_key
     ranked = rank_key_candidates(track_chroma)
     best = ranked[0]
     if best.confidence <= 0.0:
-        return WindowedKeyEstimate(window_count=len(chromas))
+        return no_key
     return WindowedKeyEstimate(
         best=best,
         alternatives=tuple(ranked[1 : 1 + ALTERNATIVE_COUNT]),
         tentative=best.confidence < MIN_FIRM_KEY_CONFIDENCE,
-        key_change=_find_key_change(chromas),
+        key_change=_find_key_change(chromas, (best.tonic, best.mode)),
         window_count=len(chromas),
+        track_window_count=track_window_count,
     )
+
+
+def _window_bounds(sample_count: int, window_samples: int) -> list[tuple[int, int]]:
+    """Return the start and stop sample of each window of a signal.
+
+    A tail shorter than MIN_TAIL_WINDOW_SHARE of a window joins the window before it.
+    """
+    bounds = [
+        (start, min(start + window_samples, sample_count))
+        for start in range(0, sample_count, window_samples)
+    ]
+    if len(bounds) < 2:
+        return bounds
+    tail_start, tail_stop = bounds[-1]
+    if tail_stop - tail_start >= MIN_TAIL_WINDOW_SHARE * window_samples:
+        return bounds
+    previous_start = bounds[-2][0]
+    return [*bounds[:-2], (previous_start, tail_stop)]
 
 
 def estimate_windowed_key(mono: np.ndarray, sample_rate: int) -> WindowedKeyEstimate:
@@ -243,14 +298,13 @@ def estimate_windowed_key(mono: np.ndarray, sample_rate: int) -> WindowedKeyEsti
         return WindowedKeyEstimate()
     reduction = max(1, sample_rate // TARGET_SAMPLE_RATE_HZ)
     window_samples = max(1, round(WINDOW_SEC * sample_rate))
+    bounds = _window_bounds(mono.size, window_samples)
     chromas: list[np.ndarray] = []
-    for start in range(0, mono.size, window_samples):
-        chroma = _compute_window_chroma(
-            mono[start : start + window_samples], sample_rate, reduction
-        )
+    for start, stop in bounds:
+        chroma = _compute_window_chroma(mono[start:stop], sample_rate, reduction)
         if chroma is not None:
             chromas.append(chroma)
-    return _summarize_windows(chromas)
+    return _summarize_windows(chromas, len(bounds))
 
 
 def format_key_change_warning(key_change: tuple[KeyName, ...]) -> str:
@@ -272,6 +326,7 @@ class FullTrackDspAnalyzer(LocalDspAnalyzer):
         details: dict[str, object] = {
             KEY_DETECTION_MODE_FIELD: KeyDetectionMode.FULL_TRACK.value,
             KEY_WINDOW_COUNT_FIELD: estimate.window_count,
+            KEY_TRACK_WINDOW_COUNT_FIELD: estimate.track_window_count,
         }
         best = estimate.best
         if best is None:
@@ -282,7 +337,7 @@ class FullTrackDspAnalyzer(LocalDspAnalyzer):
                 "key": format_canonical_key(candidate.tonic, candidate.mode),
                 "confidence": candidate.confidence,
             }
-            for candidate in estimate.alternatives
+            for candidate in map(_round_candidate, estimate.alternatives)
         ]
         warnings = (format_key_change_warning(estimate.key_change),) if estimate.key_change else ()
         return KeyAnalysis(best.tonic, best.mode, best.confidence, details, warnings)

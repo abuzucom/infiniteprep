@@ -37,12 +37,12 @@ from infiniteprep.services.review_service import ReviewService
 from infiniteprep.ui.detail_panel import format_analysis_row, format_source_cell
 from infiniteprep.ui.settings.analysis import KEY_DETECTION_LABEL
 from infiniteprep.ui.settings_dialog import SettingsDialog
-from tests.fixtures.synthetic_audio import synthesize_chord, write_wav_fixture
-from tests.unit.test_windowed_key_estimate import (
+from tests.fixtures.key_profile_audio import (
     SAMPLE_RATE_HZ,
     SHORT_SIGNAL_SEC,
     build_profile_signal,
 )
+from tests.fixtures.synthetic_audio import synthesize_chord, write_wav_fixture
 
 # C4 and F#4 sit a tritone apart. No key profile fits the pair well, so the tonal
 # evidence stays weak.
@@ -51,6 +51,14 @@ TRITONE_FREQUENCIES_HZ = (261.63, 369.99)
 # flag can hold a key back.
 NO_SCORE_FLOOR = 0.0
 WEAK_MATCH_SCORE = 0.34
+# A chroma of only C and F# fits the keys with the largest profile weight sum on that
+# pair. In the major profile the tonic (6.35) and the raised fourth (2.52) give 8.87.
+# C major and F# major both place that pair on C and F#. The minor profile reaches the
+# same sum with less spread. Its correlation stays lower. The two major keys tie. Either
+# one is correct.
+TRITONE_KEYS: frozenset[tuple[PitchClass, KeyMode]] = frozenset(
+    {(PitchClass.C, KeyMode.MAJOR), (PitchClass.F_SHARP, KeyMode.MAJOR)}
+)
 
 
 @pytest.fixture
@@ -122,6 +130,7 @@ def test_weak_evidence_marks_key_tentative(tmp_path: Path) -> None:
     result = FullTrackDspAnalyzer().analyze(write_weak_track(tmp_path), "file-1")
 
     assert result.key_tonic is not None
+    assert (result.key_tonic, result.key_mode) in TRITONE_KEYS
     assert result.configuration[KEY_TENTATIVE_FIELD] is True
     assert result.analysis_strength is not None
     assert result.analysis_strength < MIN_FIRM_KEY_CONFIDENCE

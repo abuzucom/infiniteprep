@@ -32,11 +32,13 @@ from infiniteprep.config.settings import SettingsManager
 from infiniteprep.db.repositories import Repository
 from infiniteprep.domain.enums import (
     FieldName,
+    KeyDetectionMode,
     KeyDisplayNotation,
     format_canonical_key,
     parse_key_string,
 )
 from infiniteprep.domain.models import (
+    KEY_DETECTION_MODE_FIELD,
     KEY_TENTATIVE_FIELD,
     TENTATIVE_EVIDENCE_FIELD,
     AnalysisResult,
@@ -110,6 +112,9 @@ STALE_ANALYSIS_TEXT: Final[str] = "Detected: outdated analysis. Analyze the trac
 PERCENT_SCALE: Final[int] = 100
 # Marks a value that rests on weak evidence and waits for your Accept.
 TENTATIVE_SUFFIX: Final[str] = " (tentative)"
+# Notes inside the parentheses after a detected key.
+FULL_TRACK_KEY_NOTE: Final[str] = "full track"
+TENTATIVE_KEY_NOTE: Final[str] = "tentative"
 
 
 def format_match_percent(score: float) -> str:
@@ -152,13 +157,18 @@ def format_candidate_row(
 
 
 def format_analysis_row(
-    bpm: str | None, key_text: str | None, stale: bool = False, key_tentative: bool = False
+    bpm: str | None,
+    key_text: str | None,
+    stale: bool = False,
+    key_tentative: bool = False,
+    full_track: bool = False,
 ) -> str:
     """Return one analysis row, such as "Detected: 128 BPM, key 8A".
 
     A result that an older analyzer version wrote states no BPM and no key. The row then
-    names the outdated analysis instead of the values. A key that rests on weak tonal
-    evidence carries the tentative note.
+    names the outdated analysis instead of the values. A key from the full-track mode
+    carries the full track note. A key that rests on weak tonal evidence carries the
+    tentative note.
     """
     if stale:
         return STALE_ANALYSIS_TEXT
@@ -166,8 +176,11 @@ def format_analysis_row(
     if bpm:
         parts.append(f"{bpm} BPM")
     if key_text:
-        tentative_note = TENTATIVE_SUFFIX if key_tentative else ""
-        parts.append(f"key {key_text}{tentative_note}")
+        notes = [FULL_TRACK_KEY_NOTE] if full_track else []
+        if key_tentative:
+            notes.append(TENTATIVE_KEY_NOTE)
+        note_text = f" ({', '.join(notes)})" if notes else ""
+        parts.append(f"key {key_text}{note_text}")
     if not parts:
         return NOTHING_DETECTED_TEXT
     return "Detected: " + ", ".join(parts)
@@ -1098,6 +1111,8 @@ class DetailPanel(QWidget):
                     key_text,
                     stale=analysis.stale,
                     key_tentative=analysis.configuration.get(KEY_TENTATIVE_FIELD) is True,
+                    full_track=analysis.configuration.get(KEY_DETECTION_MODE_FIELD)
+                    == KeyDetectionMode.FULL_TRACK.value,
                 )
             )
 

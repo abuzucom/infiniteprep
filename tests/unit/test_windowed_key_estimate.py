@@ -9,12 +9,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from infiniteprep.adapters.analyzers.local_dsp import (
-    MAJOR_PROFILE,
-    MINOR_PROFILE,
-    PITCH_CLASSES_ORDERED,
-    SEMITONES_PER_OCTAVE,
-)
+from infiniteprep.adapters.analyzers.local_dsp import PITCH_CLASSES_ORDERED
 from infiniteprep.adapters.analyzers.windowed_key import (
     ALTERNATIVE_COUNT,
     MIN_FIRM_KEY_CONFIDENCE,
@@ -22,16 +17,13 @@ from infiniteprep.adapters.analyzers.windowed_key import (
     estimate_windowed_key,
 )
 from infiniteprep.domain.enums import KeyMode, PitchClass
-from tests.fixtures.synthetic_audio import synthesize_noise, synthesize_tone
+from tests.fixtures.key_profile_audio import (
+    SAMPLE_RATE_HZ,
+    SHORT_SIGNAL_SEC,
+    build_profile_signal,
+)
+from tests.fixtures.synthetic_audio import synthesize_noise
 
-SAMPLE_RATE_HZ = 22_050
-SHORT_SIGNAL_SEC = 3.0
-# MIDI note 60 is middle C. One octave from there sits inside the chroma band.
-BASE_MIDI_NOTE = 60
-A4_MIDI_NOTE = 69
-A4_FREQUENCY_HZ = 440.0
-# The sum of all sine amplitudes stays below full scale.
-PEAK_AMPLITUDE = 0.9
 # An exact profile match correlates near 1.
 MIN_REFERENCE_CONFIDENCE = 0.9
 
@@ -39,24 +31,6 @@ REFERENCE_MODES: tuple[KeyMode, ...] = (KeyMode.MAJOR, KeyMode.MINOR)
 REFERENCE_KEYS: list[tuple[PitchClass, KeyMode]] = [
     (tonic, mode) for mode in REFERENCE_MODES for tonic in PITCH_CLASSES_ORDERED
 ]
-
-
-def build_profile_signal(tonic: PitchClass, mode: KeyMode, duration_sec: float) -> np.ndarray:
-    """Return a mono signal whose pitch class levels follow the mode profile at tonic."""
-    profile = MAJOR_PROFILE if mode == KeyMode.MAJOR else MINOR_PROFILE
-    amplitudes = np.roll(np.array(profile, dtype=np.float64), PITCH_CLASSES_ORDERED.index(tonic))
-    amplitudes = amplitudes * (PEAK_AMPLITUDE / float(np.sum(amplitudes)))
-    signal = np.zeros(round(SAMPLE_RATE_HZ * duration_sec), dtype=np.float64)
-    for pitch_class_index in range(SEMITONES_PER_OCTAVE):
-        midi_note = BASE_MIDI_NOTE + pitch_class_index
-        frequency = A4_FREQUENCY_HZ * 2.0 ** ((midi_note - A4_MIDI_NOTE) / SEMITONES_PER_OCTAVE)
-        signal += synthesize_tone(
-            frequency,
-            duration_sec=duration_sec,
-            sample_rate=SAMPLE_RATE_HZ,
-            amplitude=float(amplitudes[pitch_class_index]),
-        )
-    return signal
 
 
 @pytest.mark.parametrize(
