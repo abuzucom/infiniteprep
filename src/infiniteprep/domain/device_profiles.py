@@ -347,6 +347,8 @@ def _resolve_codec(
         for profile, capability in rows
         if not capability.limits_verified
     ]
+    # Without a block, a Tier 1 row verifies this codec, so verified holds at
+    # least one capability and the intersections below receive arguments.
     verified = [capability for _, capability in rows if capability.limits_verified]
     sample_rates = frozenset.intersection(*(c.sample_rates_hz or frozenset() for c in verified))
     bit_depths = frozenset.intersection(*(c.bit_depths or frozenset() for c in verified))
@@ -399,6 +401,8 @@ def resolve_safe_file_policy(targets: Iterable[DeviceTarget | str]) -> SafeFileP
     profiles = [profile for profile in _PROFILES if profile.target in selected]
     if not profiles:
         return SafeFilePolicy((NO_TARGET_SAFE_FORMAT,), ())
+    # A codec outside the shared set drops without a warning. A selected target
+    # does not play it, so no limit of that codec can matter.
     common = frozenset.intersection(*(profile.codecs for profile in profiles))
     formats: list[SafeFormat] = []
     warnings: list[str] = []
