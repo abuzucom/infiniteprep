@@ -5,9 +5,11 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.101.5] (2026-12-05)
+## [0.101.6] (2026-12-05)
 
 ### Fixed
+
+- The key detection note names the full-track mode in its no-key sentence. The default mode still reports A minor for a track with no clear pitch.
 
 - The new accessibility tests find the key row by its field name. The detail panel lists changed rows first. A fixed row index pointed at another field.
 
@@ -27,7 +29,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The detail panel shows "(full track)" next to a key from the full-track mode.
 - The README states the no-pitch result of each key mode, the review path of a tentative key, and the 30 minute read limit at 48 kHz or below.
 - The README states the visible mode note, the spoken tentative rule, and the no-key row of the full-track mode.
-- The version advances from 0.100.0 to 0.101.0, 0.101.1, 0.101.2, 0.101.3, 0.101.4, and then 0.101.5 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+- The version advances from 0.100.0 to 0.101.0, 0.101.1, 0.101.2, 0.101.3, 0.101.4, 0.101.5, and then 0.101.6 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
 
 ### Added
 

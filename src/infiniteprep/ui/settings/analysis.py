@@ -34,7 +34,8 @@ KEY_DETECTION_TOOLTIP: Final[str] = (
 KEY_DETECTION_DESCRIPTION: Final[str] = (
     "First 30 seconds is fast. Full track is slower. It reads up to 30 minutes of each "
     "track, or less above 48 kHz. Full track marks a weak key as tentative, so you accept it "
-    "yourself. It warns you when the key changes. A track with no clear pitch gets no key."
+    "yourself. It warns you when the key changes. Full track gives no key to a track with no clear "
+    "pitch."
 )
 KEY_DETECTION_MODE_LABELS: Final[dict[str, str]] = {
     KeyDetectionMode.FIRST_SEGMENT.value: "First 30 seconds",
