@@ -12,7 +12,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The **Analysis** tab offers two key detection modes (KEY-1, #125). "First 30 seconds" stays the default. "Full track" reads every 30 second window of the track.
 - The full-track mode separates the harmonic content, folds it into a log-frequency chroma, and scores all 24 Krumhansl-Kessler profiles. The result stores the three next candidates.
 - A full-track key with weak tonal evidence is tentative. The detail panel marks it. Approve all skips it, and the row Accept approves it.
-- A track whose sections disagree on the key shows one key and a key change warning under Issues.
+- Sections of one track can disagree on the key. The track then shows one key and a key change warning under Issues.
 - NOTICE credits the MIT-licensed `izag8216/key-detect` analyzer as the reference of the full-track mode.
 - New tests cover both modes, the tentative review path, and the key change warning on generated tonal fixtures.
 - `docs/decision-register.md` records D411 to D414. The entries close the issue 263 DSP research. A tuned `scipy.signal.resample_poly` stays the resampler. NumPy and SciPy supply the spectral front-end, the filters, the loop crossfades, and the loudness meter. Analysis workers stay single-threaded. No dependency joins.
