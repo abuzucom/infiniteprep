@@ -25,8 +25,9 @@ from infiniteprep.services.reconciliation import ReconciliationService
 from infiniteprep.services.review_service import ReviewService
 from infiniteprep.ui.detail_panel import (
     COLUMN_ACTIONS,
+    COLUMN_APPROVED_EDIT,
     COLUMN_PROPOSAL_SOURCE,
-    DISPLAY_FIELDS,
+    ROW_FIELD_PROPERTY,
     TENTATIVE_ACCEPT_NOTE,
     DetailPanel,
     format_analysis_row,
@@ -35,7 +36,6 @@ from infiniteprep.ui.settings.analysis import KEY_DETECTION_DESCRIPTION, Analysi
 from tests.fixtures.audio_factory import create_wav_fixture
 
 KEY_DETECTION_NAME = "Key detection"
-KEY_ROW: int = DISPLAY_FIELDS.index(FieldName.KEY)
 WEAK_STRENGTH = 0.34
 DETECTED_BPM = 128.0
 
@@ -89,6 +89,15 @@ def tentative_panel(qtbot: Any, tmp_path: Path) -> DetailPanel:
     qtbot.waitUntil(panel.isActiveWindow)
     panel.load_file_asset(file_id)
     return panel
+
+
+def find_field_row(panel: DetailPanel, field_name: str) -> int:
+    """Return the table row of one field. Changed rows sort first."""
+    for row in range(panel.fields_table.rowCount()):
+        edit = panel.fields_table.cellWidget(row, COLUMN_APPROVED_EDIT)
+        if edit is not None and edit.property(ROW_FIELD_PROPERTY) == field_name:
+            return row
+    raise AssertionError(f"no row for {field_name}")
 
 
 def find_analysis_item(panel: DetailPanel) -> QListWidgetItem:
@@ -179,7 +188,8 @@ def test_stored_result_renders_notes(tentative_panel: DetailPanel) -> None:
 
 def test_tentative_source_explains_accept(tentative_panel: DetailPanel) -> None:
     """The tentative Source cell states the Accept rule as a tooltip and a description."""
-    source = tentative_panel.fields_table.item(KEY_ROW, COLUMN_PROPOSAL_SOURCE)
+    key_row = find_field_row(tentative_panel, FieldName.KEY.value)
+    source = tentative_panel.fields_table.item(key_row, COLUMN_PROPOSAL_SOURCE)
 
     assert source is not None
     assert source.text().endswith("(tentative)")
@@ -189,7 +199,8 @@ def test_tentative_source_explains_accept(tentative_panel: DetailPanel) -> None:
 
 def test_tentative_accept_is_reachable(qtbot: Any, tentative_panel: DetailPanel) -> None:
     """The key row Accept is named, describes the rule, takes focus, and approves."""
-    actions = tentative_panel.fields_table.cellWidget(KEY_ROW, COLUMN_ACTIONS)
+    key_row = find_field_row(tentative_panel, FieldName.KEY.value)
+    actions = tentative_panel.fields_table.cellWidget(key_row, COLUMN_ACTIONS)
     accept = [button for button in actions.findChildren(QPushButton) if button.text() == "Accept"]
     assert len(accept) == 1
     # Accept rebuilds the rows and deletes this button, so its names are read first.
