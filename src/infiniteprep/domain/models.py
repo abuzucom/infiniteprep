@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Any
+from typing import Any, Final
 
 from infiniteprep.domain.enums import (
     WRITE_SUPPORTED_FORMATS,
@@ -21,6 +21,18 @@ from infiniteprep.domain.enums import (
     SourceType,
     TaskStatus,
 )
+
+# Keys the full-track key mode writes into AnalysisResult.configuration.
+KEY_DETECTION_MODE_FIELD: Final[str] = "key_detection_mode"
+# The analyzed windows that fed the estimate. A window too short to frame is not counted.
+KEY_WINDOW_COUNT_FIELD: Final[str] = "key_window_count"
+# All windows of the track, analyzed or not.
+KEY_TRACK_WINDOW_COUNT_FIELD: Final[str] = "key_track_window_count"
+KEY_ALTERNATIVES_FIELD: Final[str] = "key_alternatives"
+# True when the tonal evidence is weak. The key then needs an explicit acceptance.
+KEY_TENTATIVE_FIELD: Final[str] = "key_tentative"
+# Key of FieldProposal.evidence. A proposal that carries True here never bulk approves.
+TENTATIVE_EVIDENCE_FIELD: Final[str] = "tentative"
 
 
 def utc_now_iso() -> str:

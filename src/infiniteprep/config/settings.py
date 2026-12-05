@@ -18,7 +18,7 @@ from typing import Final
 from urllib.parse import urlparse
 
 from infiniteprep import storage_paths
-from infiniteprep.domain.enums import KeyDisplayNotation
+from infiniteprep.domain.enums import KeyDetectionMode, KeyDisplayNotation
 from infiniteprep.domain.tag_output import BPM_DECIMAL_PLACES, TagOutputFormat
 from infiniteprep.private_files import create_private_dirs
 
@@ -26,6 +26,7 @@ logger = logging.getLogger(__name__)
 DEFAULT_FAKE_LOSSLESS_METHOD: Final[str] = "signal_analysis"
 SUPPORTED_FAKE_LOSSLESS_METHODS: Final[frozenset[str]] = frozenset({DEFAULT_FAKE_LOSSLESS_METHOD})
 SUPPORTED_TAG_KEY_NOTATIONS: Final[frozenset[str]] = frozenset(KeyDisplayNotation)
+SUPPORTED_KEY_DETECTION_MODES: Final[frozenset[str]] = frozenset(KeyDetectionMode)
 # Where the rows without a value for the sorted column sit in the table.
 UNSORTED_PLACEMENT_FIRST: Final[str] = "first"
 UNSORTED_PLACEMENT_LAST: Final[str] = "last"
@@ -206,6 +207,8 @@ class AppSettings:
     stop_batch_on_first_failure: bool = False
     # Upper bound for the worker processes of the analysis pool. The CPU count lowers it.
     analysis_workers: int = DEFAULT_ANALYSIS_WORKERS
+    # How the local analyzer reads the key: the first 30 seconds or the full track.
+    key_detection_mode: str = KeyDetectionMode.FIRST_SEGMENT.value
     # Places the rows without a value for the sorted column first or last.
     unsorted_rows_placement: str = UNSORTED_PLACEMENT_FIRST
     # The library table sort column index and direction from the last session. The
@@ -248,6 +251,7 @@ CHOICE_SETTINGS: Final[dict[str, tuple[Collection[object], str]]] = {
         "an unsupported fake-lossless detection method",
     ),
     "tag_key_notation": (SUPPORTED_TAG_KEY_NOTATIONS, "an unsupported written key notation"),
+    "key_detection_mode": (SUPPORTED_KEY_DETECTION_MODES, "an unsupported key detection mode"),
     "unsorted_rows_placement": (
         SUPPORTED_UNSORTED_PLACEMENTS,
         "an unsupported unsorted row placement",

@@ -5,7 +5,32 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.99.9] (2026-12-05)
+## [0.101.7] (2026-12-05)
+
+### Fixed
+
+- The key detection note names the full-track mode in its no-key sentence. The default mode still reports A minor for a track with no clear pitch.
+
+- The new accessibility tests find the key row by its field name. The detail panel lists changed rows first. A fixed row index pointed at another field.
+
+- The key detection combo names itself and its open list "Key detection" for screen readers. The tab shows a wrapped note under the combo with the cost, the read limit, the tentative review rule, the key change warning, and the no-key outcome. The combo speaks the same note as its description. Each mode item carries its own description, and the first item names itself the default.
+- A tentative key now states its review rule outside the row text. The Source cell, the analysis row, and the row Accept button carry the rule as a tooltip or a spoken description.
+- A full-track result without a key reads "no key (full track)" in the detail panel. The two modes differ exactly there.
+- The full-track key mode keeps bass notes below C4. The median along frequency took a dense bass chord for a drum hit and removed it. Every C2 octave key came out on B. Below C4 the median along time alone now removes drum hits.
+
+### Changed
+
+- Every window of the full-track key mode votes on the section keys, including windows with weak evidence. The confidence floor marks only the track key tentative.
+- The key change warning names the key the row shows first, then the other section key.
+- A tail shorter than half a window joins the window before it. A few seconds of outro no longer count as a whole section.
+- Each key candidate keeps its unrounded confidence. Only the stored alternatives show three decimals.
+- The full-track result stores `key_track_window_count` next to `key_window_count`. The new field counts every window of the track.
+- The chroma weight cache holds a read-only copy. A stray write raises an error instead of changing later results.
+- The detail panel shows "(full track)" next to a key from the full-track mode.
+- The README states the no-pitch result of each key mode, the review path of a tentative key, and the 30 minute read limit at 48 kHz or below.
+- The README states the visible mode note, the spoken tentative rule, and the no-key row of the full-track mode.
+- The version advances from 0.100.0 to 0.101.0, 0.101.1, 0.101.2, 0.101.3, 0.101.4, 0.101.5, 0.101.6, and then 0.101.7 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+- The 0.99.9 device profile changes from #399 join this entry under 0.101.7. Main advanced from 0.99.8 to 0.99.9 for those changes.
 
 ### Added
 
@@ -16,22 +41,27 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A selection with an unrecognized target returns a blocked policy. The warning names the unrecognized value.
 - `resolve_safe_file_policy` converts string targets such as `"xdj_rx3"` to `DeviceTarget` before the profile lookup.
 - No screen or service calls the module yet.
+- New tests cover the tail fold, the window counts, the raw confidence, the read-only weights, the vote of weak windows, the order of the key change warning, the lowest and highest chroma octaves, and the full-track note in the detail panel.
+- The tritone test names the two keys that fit the tritone. `tests/fixtures/key_profile_audio.py` holds the profile signal that two test files share.
+- `tests/unit/test_key_detection_accessibility.py` covers the combo names, the visible note, the item descriptions, keyboard selection, the no-key row, the rendered tentative notes, the keyboard Accept of a tentative key, and the round trip of the stored mode fields.
 
-### Changed
-
-- The version advances from 0.99.8 to 0.99.9 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
-
-## [0.99.8] (2026-12-04)
+## [0.100.0] (2026-12-04)
 
 ### Added
 
+- The **Analysis** tab offers two key detection modes (KEY-1, #125). "First 30 seconds" stays the default. "Full track" reads every 30 second window of the track.
+- The full-track mode separates the harmonic content, folds it into a log-frequency chroma, and scores all 24 Krumhansl-Kessler profiles. The result stores the three next candidates.
+- A full-track key with weak tonal evidence is tentative. The detail panel marks it. Approve all skips it, and the row Accept approves it.
+- Sections of one track can disagree on the key. The track then shows one key and a key change warning under Issues.
+- NOTICE credits the MIT-licensed `izag8216/key-detect` analyzer as the reference of the full-track mode.
+- New tests cover both modes, the tentative review path, and the key change warning on generated tonal fixtures.
 - `docs/decision-register.md` records D411 to D414. The entries close the issue 263 DSP research. A tuned `scipy.signal.resample_poly` stays the resampler. NumPy and SciPy supply the spectral front-end, the filters, the loop crossfades, and the loudness meter. Analysis workers stay single-threaded. No dependency joins.
 - The decision register records D415 to D426 from the STEM-R research in issue 261. D208 points to D415. D217 points to D426. One new open question lists the sources that wait for stem export.
 - The decision register records D427 to D438 from the SERATO-R research in issue 172. Two new open questions cover the `serato-connect` status and the Serato 4.x and 5.0 storage study.
 
 ### Changed
 
-- The version advances from 0.99.5 to 0.99.8 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+- The version advances from 0.99.5 to 0.99.8 and then to 0.100.0 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
 
 ## [0.99.5] (2026-12-02)
 

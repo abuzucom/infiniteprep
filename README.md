@@ -437,8 +437,19 @@ Analysis:
   pool exists.
 - The batch queue lives in memory. Transcode to XDJ runs outside the queue
   and blocks the window.
-- Key detection reads only the first 30 seconds of each track. A track with
-  no clear pitch content reports A minor.
+- Key detection reads only the first 30 seconds of each track by default. The
+  **Analysis** tab offers a full-track mode. That mode reads up to 30 minutes
+  of a track at 48 kHz or below. A file above 48 kHz yields a shorter span.
+  The mode marks a weak key as tentative and warns when sections
+  disagree on the key. A visible note under the mode choice states these
+  costs and outcomes. The detail panel shows "(full track)" next to a key
+  from that mode.
+- **Approve all matches** skips a tentative key. The **Accept** button on its row
+  approves it. The tentative Source cell and analysis row state this rule in a
+  tooltip and to screen readers.
+- A track with no clear pitch content reports A minor in the default mode.
+  The full-track mode reports no key for such a track. Its analysis row reads
+  "no key (full track)".
 - BPM detection searches 80 to 175 BPM. Tracks outside that range report a
   half or double tempo, and nothing corrects it.
 - BPM proposals take the key strength as the confidence score.

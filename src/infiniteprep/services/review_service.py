@@ -11,7 +11,13 @@ from infiniteprep.domain.enums import (
     ProposalReviewStatus,
     ReviewStatus,
 )
-from infiniteprep.domain.models import ApprovedField, CandidateMatch, FieldProposal, utc_now_iso
+from infiniteprep.domain.models import (
+    TENTATIVE_EVIDENCE_FIELD,
+    ApprovedField,
+    CandidateMatch,
+    FieldProposal,
+    utc_now_iso,
+)
 
 CORE_IDENTITY_FIELDS: Final[frozenset[str]] = frozenset(
     {FieldName.ARTIST.value, FieldName.TITLE.value}
@@ -137,6 +143,9 @@ class ReviewService:
 
         distinct_values = {proposal.proposed_value.strip().lower() for proposal in field_proposals}
         if len(distinct_values) != 1:
+            return False
+        # A tentative proposal rests on weak evidence. Only a per-row Accept approves its field.
+        if any(proposal.evidence.get(TENTATIVE_EVIDENCE_FIELD) for proposal in field_proposals):
             return False
 
         best = field_proposals[0]

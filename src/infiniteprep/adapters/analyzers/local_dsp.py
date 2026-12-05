@@ -5,8 +5,9 @@ from __future__ import annotations
 import logging
 import uuid
 from collections.abc import Iterator
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Final
+from typing import Any, Final
 
 import numpy as np
 import soundfile as sf
@@ -346,6 +347,18 @@ def _decode_mono_chunks(audio_reference: Path, frame_limit: int) -> np.ndarray:
     return _decode_mono_into_buffer(audio_reference, frame_count)
 
 
+@dataclass(frozen=True)
+class KeyAnalysis:
+    """The key of one track, with the details and warnings of the mode that found it."""
+
+    tonic: PitchClass | None
+    mode: KeyMode | None
+    strength: float
+    # Entries the analyzer adds to the stored result configuration.
+    details: dict[str, Any] = field(default_factory=dict)
+    warnings: tuple[str, ...] = ()
+
+
 class LocalDspAnalyzer:
     """Built-in local audio analyzer computing BPM, canonical key, and rip diagnostics."""
 
@@ -355,6 +368,14 @@ class LocalDspAnalyzer:
     def is_available(self) -> tuple[bool, str | None]:
         """Return availability status for built-in LocalDspAnalyzer."""
         return True, None
+
+    def estimate_key(self, mono: np.ndarray, sample_rate: int) -> KeyAnalysis:
+        """Estimate the key from the first 30 seconds of the signal.
+
+        A subclass replaces this step to offer another key detection mode.
+        """
+        tonic, mode, strength = estimate_key_from_chroma(mono, sample_rate)
+        return KeyAnalysis(tonic, mode, strength)
 
     def analyze(self, audio_reference: Path, file_id: str = "") -> AnalysisResult:
         """Analyze audio file locally for BPM, canonical musical key, and rip warnings."""
@@ -378,7 +399,8 @@ class LocalDspAnalyzer:
 
         warnings = compute_rip_quality_warnings(mono, sample_rate)
         bpm = estimate_bpm_from_onset_envelope(mono, sample_rate)
-        tonic, mode, strength = estimate_key_from_chroma(mono, sample_rate)
+        key = self.estimate_key(mono, sample_rate)
+        warnings.extend(key.warnings)
         envelope = compute_compact_envelope(mono, bins=ENVELOPE_BINS)
 
         return AnalysisResult(
@@ -386,10 +408,14 @@ class LocalDspAnalyzer:
             file_id=file_id,
             analyzer_name=self.analyzer_name,
             analyzer_version=self.analyzer_version,
-            configuration={"sample_rate": sample_rate, "waveform_envelope": envelope},
+            configuration={
+                "sample_rate": sample_rate,
+                "waveform_envelope": envelope,
+                **key.details,
+            },
             bpm=bpm,
-            key_tonic=tonic,
-            key_mode=mode,
-            analysis_strength=strength,
+            key_tonic=key.tonic,
+            key_mode=key.mode,
+            analysis_strength=key.strength,
             warnings=warnings,
         )

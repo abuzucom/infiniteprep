@@ -24,6 +24,13 @@ Tag writing reference
   Copyright (c) 2026 Borewit. The port covers the page walk, the page checksum,
   and the Vorbis comment layout.
 
+Key detection reference
+- The full-track key mode follows the MIT-licensed `izag8216/key-detect` analyzer.
+  Copyright (c) 2026 fuku. The port covers the pipeline order, the Pearson
+  correlation clamped to 0..1 against the Krumhansl-Kessler profiles, and the
+  ranked alternatives. InfinitePrep computes the harmonic separation and the
+  chroma with NumPy and SciPy.
+
 Desktop UI and playback
 - Qt 6 and PySide6 6.12.0 (QtCore, QtGui, QtWidgets, QtMultimedia):
   LGPL-3.0-only. InfinitePrep links Qt dynamically, and the packaged
