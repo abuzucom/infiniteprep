@@ -472,10 +472,34 @@ comparison and the corrections.
 | D425 | The container writer, the stem codec, and loudness normalization of stems leave this stage. All three return only with stem export. The sources that failed in the STEM-R session stay unread until then (issue 261). |
 | D426 | STEM-1 moves to right after GRID-4 merges. This replaces the last position in D217. The rest of D217 stays (issue 261). |
 
+## D427 to D438: Serato research decisions (2026-12-04)
+
+SERATO-R (issue 172) ran two rounds. Owner choices came on 2026-11-14,
+2026-11-15, and 2026-12-04. The issue comments hold the evidence. These
+entries replace the 2026-11-14 backlog choice and the 2026-11-14 CI
+reader choice.
+
+| ID | Decision |
+| --- | --- |
+| D427 | Serato returns to the MVP under the bidirectional rule of EXPORT-7 (issue 259). This replaces the 2026-11-14 backlog choice (issue 172). |
+| D428 | The first IMPORT-4 and EXPORT-4 plan covers 3.x `database V2`, crates, and Serato tags in ID3, FLAC, MP4, and Ogg files. Later work covers the 4.x SQLite library and 5.0 Lucid Beatgrids. 5.0 Cue Loop storage stays open until the D436 study (issue 172). |
+| D429 | D208 governs Serato work. It allows MPL-2.0. It excludes CC BY-SA 4.0, including the docs and data in `Holzhaus/serato-tags`. It excludes `mutagen` (GPL-2.0) (issue 172). |
+| D430 | Serato format facts come only from approved sources. `bvandrc/serato-tools` and `SpinTools/seratoparser` (MIT) cover `database V2` and crates. The `scripts/` directory of `Holzhaus/serato-tags` (MIT) covers tag payload layouts. `seratolib.py` in `SM4RTENHEIMER/rb2serato` (MIT) covers crates and `neworder.pref`. Project-owned synthetic fixtures complete the set. A port keeps each MIT notice (issue 172). |
+| D431 | `Holzhaus/triseratops` stays out of Serato work until a review after an MPL-2.0 crates.io release. `seratotags.py` in `SM4RTENHEIMER/rb2serato` stays out. `scanmydata/Dj-Library-migration-tool` stays out. Mixxx code stays out (issue 172). |
+| D432 | `BytePhoenixCoding/serato2rekordbox` has no license file. Nobody working on this repository reads, copies, or adapts its code. Its README feature list serves only as a checklist for IMPORT-4 and the rekordbox export. No check enforces this entry (issue 172). |
+| D433 | Serato tag container reads and writes reuse the in-house adapters under `src/infiniteprep/adapters/metadata_io/`. Those adapters use the standard library only. Serato work extends those adapters for Serato GEOB frames and `com.serato.dj` freeform atoms. No new dependency joins the project (issue 172). |
+| D434 | The Serato exporter writes identical cues to `Serato Markers_` and `Serato Markers2` (issue 172). |
+| D435 | D126 for Serato tags uses a second test-only decoder. A separate session writes it from the D430 tag sources without access to the exporter code. CI runs every Serato export through it. This replaces the 2026-11-14 CI reader choice (issue 172). |
+| D436 | A paid Serato DJ Pro license or subscription checks Serato output by hand on a local machine. Files that Serato writes stay out of the repository. CI fixtures stay synthetic. The paid license is an owner choice. This entry grants no purchase or install authorization (issue 172). |
+| D437 | `CurePortal/Cueit` (MIT) serves only as a local byte comparison against the Serato encoder output. It is no format source. A run needs a Rule 9 sign-off (issue 172). |
+| D438 | SERATO-R ends with three choice comments in issue 172. The research pushed no branch under D227 (issue 172). |
+
 ## Open questions
 
 | Source | Question |
 | --- | --- |
+| D431 | Whether the triseratops exclusion covers `chrisle/serato-connect` and `chrisle/serato-connect-rs`. |
+| D428 | The study of Serato 4.x SQLite storage and 5.0 Lucid Beatgrid and Cue Loop storage with the D436 install. |
 | D425 | The NI specification and its terms, the AAC encoder and patent terms, and the Traktor and hardware codec support. All three wait until stem export returns to scope. |
 | D206 | The Traktor NML CI reader route. Research first (D343). |
 | Brief D2 | The USB database writer strategy: standalone, reused permissive code, or a pinned dependency. |
