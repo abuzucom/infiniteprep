@@ -9,6 +9,7 @@ with numpy and scipy, and it adds the windows that expose a key change.
 
 from __future__ import annotations
 
+import math
 from collections import Counter
 from dataclasses import dataclass
 from functools import lru_cache
@@ -65,6 +66,13 @@ HIGHEST_MIDI_NOTE: Final[int] = 95
 HARMONIC_TIME_FRAMES: Final[int] = 9
 PERCUSSIVE_FREQUENCY_BINS: Final[int] = 31
 HARMONIC_MARGIN: Final[float] = 8.0
+# The median along frequency tells a tone from a hit only where neighboring semitones sit
+# apart. The Hann main lobe spans four bins. Below this spacing the lobes of a dense chord
+# merge into one band, and the median takes the chord for a hit. At the target rate the
+# limit falls near 180 Hz and rounds up to C4. Below C4 the median along time alone
+# removes the drum hits.
+MIN_SEPARABLE_SEMITONE_BINS: Final[float] = 8.0
+SEMITONE_FREQUENCY_RATIO: Final[float] = 2.0 ** (1.0 / SEMITONES_PER_OCTAVE)
 # A best correlation below this level is weak tonal evidence. The key then needs an
 # explicit acceptance. The level carries no calibration yet. The GiantSteps benchmark run
 # calibrates it. It drives only the tentative flag, so it never suppresses a section vote.
@@ -110,11 +118,16 @@ class WindowedKeyEstimate:
 
 @dataclass(frozen=True)
 class _ChromaBank:
-    """Weights that fold the FFT bins from first_bin to stop_bin into 12 pitch classes."""
+    """Weights that fold the FFT bins from first_bin to stop_bin into 12 pitch classes.
+
+    The first dense_columns bins of the band sit too close per semitone for the median
+    along frequency.
+    """
 
     weights: np.ndarray
     first_bin: int
     stop_bin: int
+    dense_columns: int = 0
 
 
 @lru_cache(maxsize=8)
@@ -140,7 +153,24 @@ def _build_chroma_bank(analysis_rate: float) -> _ChromaBank:
     # A copy drops the reference to the writable full array.
     bank_weights = np.array(weights[:, first_bin:stop_bin])
     bank_weights.setflags(write=False)
-    return _ChromaBank(bank_weights, first_bin, stop_bin)
+    dense_columns = int(
+        np.searchsorted(frequencies[first_bin:stop_bin], _find_dense_band_top_hz(analysis_rate))
+    )
+    return _ChromaBank(bank_weights, first_bin, stop_bin, dense_columns)
+
+
+def _find_dense_band_top_hz(analysis_rate: float) -> float:
+    """Return the C at or above the lowest frequency that the median along frequency resolves.
+
+    One semitone above f spans f * (ratio - 1) Hz. The limit solves that span for the bin
+    count. The band ends on a C and spans whole octaves. Broadband noise then reaches every
+    pitch class from the same octaves.
+    """
+    bin_width_hz = analysis_rate / FFT_SIZE
+    separable_hz = MIN_SEPARABLE_SEMITONE_BINS * bin_width_hz / (SEMITONE_FREQUENCY_RATIO - 1.0)
+    separable_note = A4_MIDI_NOTE + SEMITONES_PER_OCTAVE * np.log2(separable_hz / A4_FREQUENCY_HZ)
+    top_note = SEMITONES_PER_OCTAVE * math.ceil(separable_note / SEMITONES_PER_OCTAVE)
+    return A4_FREQUENCY_HZ * 2.0 ** ((top_note - A4_MIDI_NOTE) / SEMITONES_PER_OCTAVE)
 
 
 def _median_along(values: np.ndarray, axis: int, width: int) -> np.ndarray:
@@ -153,8 +183,12 @@ def _median_along(values: np.ndarray, axis: int, width: int) -> np.ndarray:
     return np.median(windows, axis=-1)
 
 
-def _separate_harmonic(magnitudes: np.ndarray) -> np.ndarray:
-    """Return the harmonic part of a frames-by-bins magnitude spectrogram."""
+def _separate_harmonic(magnitudes: np.ndarray, dense_columns: int = 0) -> np.ndarray:
+    """Return the harmonic part of a frames-by-bins magnitude spectrogram.
+
+    The first dense_columns bins take the median along time alone. A sustained tone keeps
+    its level there, and a drum hit shorter than half the median span drops out.
+    """
     harmonic = _median_along(magnitudes, 0, HARMONIC_TIME_FRAMES)
     percussive = _median_along(magnitudes, 1, PERCUSSIVE_FREQUENCY_BINS)
     harmonic_power = harmonic * harmonic
@@ -162,7 +196,9 @@ def _separate_harmonic(magnitudes: np.ndarray) -> np.ndarray:
     mask = np.zeros_like(magnitudes)
     # A bin with no energy in either part divides by zero. Its mask stays 0.
     np.divide(harmonic_power, total_power, out=mask, where=total_power > 0.0)
-    return magnitudes * mask
+    separated = magnitudes * mask
+    separated[:, :dense_columns] = harmonic[:, :dense_columns]
+    return separated
 
 
 def _compute_window_chroma(
@@ -178,7 +214,7 @@ def _compute_window_chroma(
         return None
     frames = np.lib.stride_tricks.sliding_window_view(reduced, FFT_SIZE)[::HOP_SIZE]
     spectrum = np.abs(np.fft.rfft(frames * np.hanning(FFT_SIZE), axis=1))
-    harmonic = _separate_harmonic(spectrum[:, bank.first_bin : bank.stop_bin])
+    harmonic = _separate_harmonic(spectrum[:, bank.first_bin : bank.stop_bin], bank.dense_columns)
     return bank.weights @ np.sum(harmonic, axis=0)
 
 

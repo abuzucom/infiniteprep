@@ -5,7 +5,11 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.101.1] (2026-12-05)
+## [0.101.2] (2026-12-05)
+
+### Fixed
+
+- The full-track key mode keeps bass notes below C4. The median along frequency took a dense bass chord for a drum hit and removed it. Every C2 octave key came out on B. Below C4 the median along time alone now removes drum hits.
 
 ### Changed
 
@@ -17,7 +21,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The chroma weight cache holds a read-only copy. A stray write raises an error instead of changing later results.
 - The detail panel shows "(full track)" next to a key from the full-track mode.
 - The README states the no-pitch result of each key mode, the review path of a tentative key, and the 30 minute read limit at 48 kHz or below.
-- The version advances from 0.100.0 to 0.101.0 and then to 0.101.1 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+- The version advances from 0.100.0 to 0.101.0, 0.101.1, and then 0.101.2 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
 
 ### Added
 
