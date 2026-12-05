@@ -477,7 +477,7 @@ comparison and the corrections.
 SERATO-R (issue 172) ran two rounds. Owner choices came on 2026-11-14,
 2026-11-15, and 2026-12-04. The issue comments hold the evidence. These
 entries replace the 2026-11-14 backlog choice and the 2026-11-14 CI
-reader choice. D415 to D426 hold the STEM-R entries (issue 261).
+reader choice.
 
 | ID | Decision |
 | --- | --- |
