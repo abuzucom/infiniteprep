@@ -350,9 +350,16 @@ def resolve_safe_file_policy(targets: Iterable[DeviceTarget]) -> SafeFilePolicy:
     """Return the safe formats for a target selection.
 
     No target yields the D86 default. Several targets yield the common formats
-    with the strictest verified limits. An unknown limit warns and blocks.
+    with the strictest verified limits. An unknown limit warns and blocks. An
+    unrecognized target also blocks. A typo or stale value must not fall back
+    to the D86 default.
     """
     selected = set(targets)
+    unrecognized = sorted(str(target) for target in selected if target not in DEVICE_PROFILES)
+    if unrecognized:
+        return SafeFilePolicy(
+            (), tuple(f"No device profile exists for {value}." for value in unrecognized)
+        )
     profiles = [profile for profile in _PROFILES if profile.target in selected]
     if not profiles:
         return SafeFilePolicy((NO_TARGET_SAFE_FORMAT,), ())

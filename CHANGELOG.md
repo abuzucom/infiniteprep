@@ -5,7 +5,7 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.99.6] (2026-12-04)
+## [0.99.7] (2026-12-05)
 
 ### Added
 
@@ -13,7 +13,18 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Each capability cites a vendor document by URL and access date (D333). The citations supply the sources for D85.
 - `resolve_safe_file_policy` returns FLAC up to 48 kHz and 24-bit with no target (D86). Several targets yield the common formats with the strictest verified limits.
 - A limit with no vendor source stays unknown. An unknown limit warns and blocks safe conversion. A Tier 2 unknown only warns when a selected Tier 1 target verifies the limits.
+- A selection with an unrecognized target returns a blocked policy. The warning names the unrecognized value.
 - No screen or service calls the module yet.
+
+### Changed
+
+- The version advances from 0.99.6 to 0.99.7 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+
+## [0.99.6] (2026-12-04)
+
+### Added
+
+- `docs/decision-register.md` records D411 to D414. The entries close the issue 263 DSP research. A tuned `scipy.signal.resample_poly` stays the resampler. NumPy and SciPy supply the spectral front-end, the filters, the loop crossfades, and the loudness meter. Analysis workers stay single-threaded. No dependency joins.
 
 ### Changed
 

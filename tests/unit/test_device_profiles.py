@@ -180,6 +180,21 @@ def test_unknown_capability_blocks_conversion(target: DeviceTarget) -> None:
     assert all(display_name in warning for warning in policy.warnings)
 
 
+def test_unrecognized_target_blocks_conversion() -> None:
+    policy = resolve_safe_file_policy(["cdj_9000"])
+
+    assert policy.blocked
+    assert policy.formats == ()
+    assert any("cdj_9000" in warning for warning in policy.warnings)
+
+
+def test_unrecognized_target_blocks_known() -> None:
+    policy = resolve_safe_file_policy([DeviceTarget.XDJ_RX3, "cdj_9000"])
+
+    assert policy.blocked
+    assert any("cdj_9000" in warning for warning in policy.warnings)
+
+
 def test_tier_1_unknown_blocks_verified() -> None:
     policy = resolve_safe_file_policy([DeviceTarget.XDJ_RX3, DeviceTarget.TRAKTOR_PRO_4])
 
