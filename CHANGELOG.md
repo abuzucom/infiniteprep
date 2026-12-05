@@ -5,10 +5,13 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.101.2] (2026-12-05)
+## [0.101.3] (2026-12-05)
 
 ### Fixed
 
+- The key detection combo names itself and its open list "Key detection" for screen readers. The tab shows a wrapped note under the combo with the cost, the read limit, the tentative review rule, the key change warning, and the no-key outcome. The combo speaks the same note as its description. Each mode item carries its own description, and the first item names itself the default.
+- A tentative key now states its review rule outside the row text. The Source cell, the analysis row, and the row Accept button carry the rule as a tooltip or a spoken description.
+- A full-track result without a key reads "no key (full track)" in the detail panel. The two modes differ exactly there.
 - The full-track key mode keeps bass notes below C4. The median along frequency took a dense bass chord for a drum hit and removed it. Every C2 octave key came out on B. Below C4 the median along time alone now removes drum hits.
 
 ### Changed
@@ -21,12 +24,14 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The chroma weight cache holds a read-only copy. A stray write raises an error instead of changing later results.
 - The detail panel shows "(full track)" next to a key from the full-track mode.
 - The README states the no-pitch result of each key mode, the review path of a tentative key, and the 30 minute read limit at 48 kHz or below.
-- The version advances from 0.100.0 to 0.101.0, 0.101.1, and then 0.101.2 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+- The README states the visible mode note, the spoken tentative rule, and the no-key row of the full-track mode.
+- The version advances from 0.100.0 to 0.101.0, 0.101.1, 0.101.2, and then 0.101.3 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
 
 ### Added
 
 - New tests cover the tail fold, the window counts, the raw confidence, the read-only weights, the vote of weak windows, the order of the key change warning, the lowest and highest chroma octaves, and the full-track note in the detail panel.
 - The tritone test names the two keys that fit the tritone. `tests/fixtures/key_profile_audio.py` holds the profile signal that two test files share.
+- `tests/unit/test_key_detection_accessibility.py` covers the combo names, the visible note, the item descriptions, keyboard selection, the no-key row, the rendered tentative notes, the keyboard Accept of a tentative key, and the round trip of the stored mode fields.
 
 ## [0.100.0] (2026-12-04)
 

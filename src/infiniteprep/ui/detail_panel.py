@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QListWidget,
+    QListWidgetItem,
     QMessageBox,
     QPushButton,
     QTableWidget,
@@ -115,6 +116,13 @@ TENTATIVE_SUFFIX: Final[str] = " (tentative)"
 # Notes inside the parentheses after a detected key.
 FULL_TRACK_KEY_NOTE: Final[str] = "full track"
 TENTATIVE_KEY_NOTE: Final[str] = "tentative"
+# A full-track result with no key still names the mode. The two modes differ there.
+NO_KEY_TEXT: Final[str] = "no key"
+# The tooltip and spoken description of a tentative key. It names the review rule.
+TENTATIVE_ACCEPT_NOTE: Final[str] = (
+    "Weak key evidence. Approve all matches skips this key. Use Accept on the Key row "
+    "to approve it."
+)
 
 
 def format_match_percent(score: float) -> str:
@@ -133,6 +141,17 @@ def format_source_cell(provider: str, match_score: float | None, *, tentative: b
     if match_score is not None:
         text = f"{provider}, {format_match_percent(match_score)}"
     return f"{text}{TENTATIVE_SUFFIX}" if tentative else text
+
+
+def is_tentative_proposal(proposal: FieldProposal) -> bool:
+    """Return whether a proposal rests on weak evidence and waits for its row Accept."""
+    return proposal.evidence.get(TENTATIVE_EVIDENCE_FIELD) is True
+
+
+def describe_tentative_item(item: QListWidgetItem | QTableWidgetItem) -> None:
+    """Give a tentative row the Accept rule as its tooltip and its spoken description."""
+    item.setToolTip(TENTATIVE_ACCEPT_NOTE)
+    item.setData(Qt.ItemDataRole.AccessibleDescriptionRole, TENTATIVE_ACCEPT_NOTE)
 
 
 def format_candidate_row(
@@ -168,7 +187,7 @@ def format_analysis_row(
     A result that an older analyzer version wrote states no BPM and no key. The row then
     names the outdated analysis instead of the values. A key from the full-track mode
     carries the full track note. A key that rests on weak tonal evidence carries the
-    tentative note.
+    tentative note. A full-track result without a key states "no key (full track)".
     """
     if stale:
         return STALE_ANALYSIS_TEXT
@@ -181,6 +200,8 @@ def format_analysis_row(
             notes.append(TENTATIVE_KEY_NOTE)
         note_text = f" ({', '.join(notes)})" if notes else ""
         parts.append(f"key {key_text}{note_text}")
+    elif full_track:
+        parts.append(f"{NO_KEY_TEXT} ({FULL_TRACK_KEY_NOTE})")
     if not parts:
         return NOTHING_DETECTED_TEXT
     return "Detected: " + ", ".join(parts)
@@ -970,7 +991,10 @@ class DetailPanel(QWidget):
             QTableWidgetItem(self._format_display_val(field_name, existing_value)),
         )
         self.fields_table.setItem(row_index, COLUMN_TOP_PROPOSAL, QTableWidgetItem(proposal_value))
-        self.fields_table.setItem(row_index, COLUMN_PROPOSAL_SOURCE, QTableWidgetItem(source_text))
+        source_item = QTableWidgetItem(source_text)
+        if top_proposal is not None and is_tentative_proposal(top_proposal):
+            describe_tentative_item(source_item)
+        self.fields_table.setItem(row_index, COLUMN_PROPOSAL_SOURCE, source_item)
 
         edit_box = QLineEdit(approved_value, self.fields_table)
         edit_box.setMaxLength(MAX_MANUAL_FIELD_LENGTH)
@@ -1006,6 +1030,8 @@ class DetailPanel(QWidget):
         if top_proposal is not None:
             accept_button = self._add_row_button(layout, field_name, ROLE_ACCEPT, "Accept")
             accept_button.setAccessibleName(f"Accept suggestion for {field_label(field_name)}")
+            if is_tentative_proposal(top_proposal):
+                accept_button.setAccessibleDescription(TENTATIVE_ACCEPT_NOTE)
             accept_button.clicked.connect(
                 lambda _c=False, field_name=field_name, proposal_id=top_proposal.id: (
                     self._accept_row_proposal(field_name, proposal_id)
@@ -1079,7 +1105,7 @@ class DetailPanel(QWidget):
         return format_source_cell(
             proposal.provider,
             proposal.application_match_score,
-            tentative=proposal.evidence.get(TENTATIVE_EVIDENCE_FIELD) is True,
+            tentative=is_tentative_proposal(proposal),
         )
 
     def _populate_candidates_list(self, file_id: str) -> None:
@@ -1105,16 +1131,20 @@ class DetailPanel(QWidget):
                     analysis.key_tonic, analysis.key_mode, self.key_notation
                 )
             bpm_text = str(analysis.bpm) if analysis.bpm else None
-            self.candidates_list.addItem(
+            key_tentative = analysis.configuration.get(KEY_TENTATIVE_FIELD) is True
+            item = QListWidgetItem(
                 format_analysis_row(
                     bpm_text,
                     key_text,
                     stale=analysis.stale,
-                    key_tentative=analysis.configuration.get(KEY_TENTATIVE_FIELD) is True,
+                    key_tentative=key_tentative,
                     full_track=analysis.configuration.get(KEY_DETECTION_MODE_FIELD)
                     == KeyDetectionMode.FULL_TRACK.value,
                 )
             )
+            if key_tentative and key_text and not analysis.stale:
+                describe_tentative_item(item)
+            self.candidates_list.addItem(item)
 
     def accept_first_proposal_for_field(self, field_name: str) -> bool:
         """Programmatically accept the top proposal for field_name on the current file."""
