@@ -5,7 +5,7 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.101.0] (2026-12-05)
+## [0.101.1] (2026-12-05)
 
 ### Changed
 
@@ -16,8 +16,8 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The full-track result stores `key_track_window_count` next to `key_window_count`. The new field counts every window of the track.
 - The chroma weight cache holds a read-only copy. A stray write raises an error instead of changing later results.
 - The detail panel shows "(full track)" next to a key from the full-track mode.
-- The README states the no-pitch result of each key mode and the review path of a tentative key.
-- The version advances from 0.100.0 to 0.101.0 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+- The README states the no-pitch result of each key mode, the review path of a tentative key, and the 30 minute read limit at 48 kHz or below.
+- The version advances from 0.100.0 to 0.101.0 and then to 0.101.1 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
 
 ### Added
 

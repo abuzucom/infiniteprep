@@ -439,7 +439,8 @@ Analysis:
   and blocks the window.
 - Key detection reads only the first 30 seconds of each track by default. The
   **Analysis** tab offers a full-track mode. That mode reads up to 30 minutes
-  of a track. It marks a weak key as tentative and warns when sections
+  of a track at 48 kHz or below. A file above 48 kHz yields a shorter span.
+  The mode marks a weak key as tentative and warns when sections
   disagree on the key. The detail panel shows "(full track)" next to a key
   from that mode.
 - **Approve all matches** skips a tentative key. The **Accept** button on its row
