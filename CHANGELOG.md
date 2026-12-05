@@ -5,7 +5,7 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.101.6] (2026-12-05)
+## [0.101.7] (2026-12-05)
 
 ### Fixed
 
@@ -29,10 +29,18 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The detail panel shows "(full track)" next to a key from the full-track mode.
 - The README states the no-pitch result of each key mode, the review path of a tentative key, and the 30 minute read limit at 48 kHz or below.
 - The README states the visible mode note, the spoken tentative rule, and the no-key row of the full-track mode.
-- The version advances from 0.100.0 to 0.101.0, 0.101.1, 0.101.2, 0.101.3, 0.101.4, 0.101.5, and then 0.101.6 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+- The version advances from 0.100.0 to 0.101.0, 0.101.1, 0.101.2, 0.101.3, 0.101.4, 0.101.5, 0.101.6, and then 0.101.7 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+- The 0.99.9 device profile changes from #399 join this entry under 0.101.7. Main advanced from 0.99.8 to 0.99.9 for those changes.
 
 ### Added
 
+- `domain/device_profiles.py` holds device profiles and the safe-file policy (FMT-1, #102). Tier 1 covers Traktor Pro 4, the XDJ-RX3, and the CDJ-3000. Tier 2 covers Serato DJ Pro, djay Pro, and the CDJ-3000X.
+- Each capability cites a vendor document by URL and access date (D333). The citations supply the sources for D85.
+- `resolve_safe_file_policy` returns FLAC up to 48 kHz and 24-bit with no target (D86). Several targets yield the common formats with the strictest verified limits.
+- A limit with no vendor source stays unknown. An unknown limit warns and blocks safe conversion. A Tier 2 unknown only warns when a selected Tier 1 target verifies the limits.
+- A selection with an unrecognized target returns a blocked policy. The warning names the unrecognized value.
+- `resolve_safe_file_policy` converts string targets such as `"xdj_rx3"` to `DeviceTarget` before the profile lookup.
+- No screen or service calls the module yet.
 - New tests cover the tail fold, the window counts, the raw confidence, the read-only weights, the vote of weak windows, the order of the key change warning, the lowest and highest chroma octaves, and the full-track note in the detail panel.
 - The tritone test names the two keys that fit the tritone. `tests/fixtures/key_profile_audio.py` holds the profile signal that two test files share.
 - `tests/unit/test_key_detection_accessibility.py` covers the combo names, the visible note, the item descriptions, keyboard selection, the no-key row, the rendered tentative notes, the keyboard Accept of a tentative key, and the round trip of the stored mode fields.
