@@ -36,10 +36,11 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - New tests cover both modes, the tentative review path, and the key change warning on generated tonal fixtures.
 - `docs/decision-register.md` records D411 to D414. The entries close the issue 263 DSP research. A tuned `scipy.signal.resample_poly` stays the resampler. NumPy and SciPy supply the spectral front-end, the filters, the loop crossfades, and the loudness meter. Analysis workers stay single-threaded. No dependency joins.
 - The decision register records D415 to D426 from the STEM-R research in issue 261. D208 points to D415. D217 points to D426. One new open question lists the sources that wait for stem export.
+- The decision register records D427 to D438 from the SERATO-R research in issue 172. Two new open questions cover the `serato-connect` status and the Serato 4.x and 5.0 storage study.
 
 ### Changed
 
-- The version advances from 0.99.5 to 0.99.7 and then to 0.100.0 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+- The version advances from 0.99.5 to 0.99.8 and then to 0.100.0 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
 
 ## [0.99.5] (2026-12-02)
 
