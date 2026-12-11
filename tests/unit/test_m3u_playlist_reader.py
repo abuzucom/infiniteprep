@@ -135,7 +135,7 @@ def test_m3u8_requires_utf8(tmp_path: Path) -> None:
         read_m3u_file(playlist_path)
 
 
-def test_m3u_falls_back_to_windows_1252(tmp_path: Path) -> None:
+def test_m3u_falls_back_to_cp1252(tmp_path: Path) -> None:
     """An .m3u file that is not UTF-8 reads as Windows-1252."""
     playlist_path = tmp_path / "Latin.m3u"
     playlist_path.write_bytes(b"caf\xe9.mp3\n")
