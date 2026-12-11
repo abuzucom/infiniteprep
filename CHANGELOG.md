@@ -14,6 +14,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `platformdirs` moves to 4.14.9. The release changes Android path detection only.
 - `coverage` moves to 7.18.0 in the development dependencies and the lock.
 - The SBOM lock moves `cyclonedx-bom` to 9.0.2, `cyclonedx-python-lib` to 11.14.0, `idna` to 3.21, and `lxml` to 6.2.1. The `lxml` release carries security fixes.
+- `idna` 3.21 requires Python 3.10 or newer. The SBOM build runs on Python 3.12.
 - `NOTICE` and the technical decision record name the new `cryptography` and `platformdirs` versions.
 - The version advances from 0.101.7 to 0.101.8 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
 
