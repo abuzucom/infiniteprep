@@ -11,7 +11,7 @@ from __future__ import annotations
 import logging
 import os
 import stat
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Final
 from urllib.parse import unquote
@@ -41,6 +41,8 @@ FILE_URL_PREFIX: Final[str] = "file://"
 # A file URL may name the local machine as its host.
 LOCAL_HOST_PREFIX: Final[str] = "localhost/"
 UNC_PREFIX: Final[str] = "//"
+UNC_PREFIX_LENGTH: Final[int] = len(UNC_PREFIX)
+PATH_SEPARATORS: Final[str] = "/\\"
 SCHEME_SEPARATOR: Final[str] = "://"
 SCHEME_PUNCTUATION: Final[frozenset[str]] = frozenset("+-.")
 DELETE_CODE_POINT: Final[int] = 0x7F
@@ -63,10 +65,24 @@ class PlaylistReadError(ValueError):
 
 @dataclass(frozen=True)
 class PlaylistFile:
-    """One playlist read from a file, with the stream entries the reader left out."""
+    """One playlist read from a file, with the entries the reader left out.
+
+    skipped_streams holds the stream URLs. skipped_shares holds the entries
+    that name a network share.
+    """
 
     playlist: ImportedPlaylist
     skipped_streams: tuple[str, ...] = ()
+    skipped_shares: tuple[str, ...] = ()
+
+
+@dataclass
+class _ParsedEntries:
+    """Hold the entries of one playlist sorted by what the reader does with them."""
+
+    track_paths: list[str] = field(default_factory=list)
+    streams: list[str] = field(default_factory=list)
+    shares: list[str] = field(default_factory=list)
 
 
 def read_m3u_file(
@@ -94,11 +110,15 @@ def read_m3u_file(
         )
     data = _read_bounded(absolute_path, absolute_path.parent if root is None else root)
     text = _decode(data, absolute_path)
-    track_paths, streams = _parse_entries(text, absolute_path)
+    parsed = _parse_entries(text, absolute_path)
     playlist = ImportedPlaylist(
-        name=absolute_path.stem, track_paths=tuple(track_paths), folder_path=folder_path
+        name=absolute_path.stem, track_paths=tuple(parsed.track_paths), folder_path=folder_path
     )
-    return PlaylistFile(playlist=playlist, skipped_streams=tuple(streams))
+    return PlaylistFile(
+        playlist=playlist,
+        skipped_streams=tuple(parsed.streams),
+        skipped_shares=tuple(parsed.shares),
+    )
 
 
 class M3uImporter:
@@ -116,6 +136,10 @@ class M3uImporter:
         result = read_m3u_file(source_path)
         if result.skipped_streams:
             logger.info("Playlist import skipped %d stream entries.", len(result.skipped_streams))
+        if result.skipped_shares:
+            logger.info(
+                "Playlist import skipped %d network share entries.", len(result.skipped_shares)
+            )
         unique_paths = dict.fromkeys(result.playlist.track_paths)
         return SourceLibrary(
             source_format=M3U_FORMAT_ID,
@@ -192,15 +216,13 @@ def _decode(data: bytes, playlist_path: Path) -> str:
         ) from exc
 
 
-def _parse_entries(text: str, playlist_path: Path) -> tuple[list[str], list[str]]:
-    """Return the track paths and the stream entries of the playlist text.
+def _parse_entries(text: str, playlist_path: Path) -> _ParsedEntries:
+    """Return the track paths, the stream entries, and the share entries of the text.
 
     Tags of the audio file hold the track metadata, so an #EXTINF line adds
     nothing and is passed over with every other directive.
     """
-    track_paths: list[str] = []
-    streams: list[str] = []
-    playlist_dir = str(playlist_path.parent)
+    parsed = _ParsedEntries()
     for raw_line in text.split("\n"):
         # Only the line end and plain blanks are trimmed, so any other
         # control character at the edge of an entry still reaches the check.
@@ -212,14 +234,40 @@ def _parse_entries(text: str, playlist_path: Path) -> tuple[list[str], list[str]
                 f"The playlist {playlist_path.name} holds a control character in an entry. "
                 "Save the playlist again from the program that wrote it."
             )
-        if _is_stream(entry):
-            streams.append(entry)
-            continue
-        if detect_path_style(entry) is PathStyle.FILE_URL:
-            track_paths.append(_file_url_path(entry, playlist_path.name))
-            continue
-        track_paths.append(_entry_path(entry, playlist_dir))
-    return track_paths, streams
+        _sort_entry(entry, playlist_path, parsed)
+    return parsed
+
+
+def _sort_entry(entry: str, playlist_path: Path, parsed: _ParsedEntries) -> None:
+    """Add one entry to the track paths, the streams, or the network shares."""
+    if _is_stream(entry):
+        parsed.streams.append(entry)
+        return
+    if detect_path_style(entry) is PathStyle.FILE_URL:
+        named_path = _file_url_path(entry, playlist_path.name)
+        track_path = named_path
+    else:
+        named_path = entry
+        track_path = _entry_path(entry, str(playlist_path.parent))
+    # Only the text the entry names counts. A relative entry inside a
+    # playlist that sits on a share joins a share path the DJ chose.
+    if _is_network_share(named_path):
+        parsed.shares.append(entry)
+        return
+    parsed.track_paths.append(track_path)
+
+
+def _is_network_share(path_text: str) -> bool:
+    """Return True when the path opens with two separators and names a network share.
+
+    Resolving such a path on Windows opens a connection to the named host,
+    which can send the credentials of the user to it. The import service
+    resolves every path before its root check, so a share path never leaves
+    the reader.
+    """
+    return len(path_text) >= UNC_PREFIX_LENGTH and all(
+        char in PATH_SEPARATORS for char in path_text[:UNC_PREFIX_LENGTH]
+    )
 
 
 def _file_url_path(entry: str, playlist_name: str) -> str:
@@ -250,7 +298,7 @@ def _file_url_path(entry: str, playlist_name: str) -> str:
             "Save the playlist again from the program that wrote it."
         )
     if not decoded.startswith("/"):
-        # A URL with a host names a network share.
+        # A URL with a host names a network share. The caller skips it.
         return UNC_PREFIX + decoded
     if detect_path_style(decoded[1:]) is PathStyle.WINDOWS:
         # file:///C:/Music names the drive path C:/Music.

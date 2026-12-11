@@ -104,8 +104,8 @@ def test_absolute_path_stays_given(tmp_path: Path) -> None:
         "/music/a.mp3",
         "C:\\Music\\b.mp3",
         "/music/c d.mp3",
-        "\\\\nas\\share\\e.mp3",
     )
+    assert result.skipped_shares == ("\\\\nas\\share\\e.mp3",)
 
 
 def test_file_url_forms_decode(tmp_path: Path) -> None:
@@ -122,8 +122,20 @@ def test_file_url_forms_decode(tmp_path: Path) -> None:
     assert result.playlist.track_paths == (
         "C:/Music/x#y.mp3",
         "/music/a.mp3",
-        "//nas/share/e.mp3",
     )
+    assert result.skipped_shares == ("file://nas/share/e.mp3",)
+
+
+def test_share_entries_are_skipped(tmp_path: Path) -> None:
+    """Every spelling of a network share path is reported and left out of the playlist."""
+    entries = ["//nas/a.mp3", "\\/nas/b.mp3", "file:////nas/c.mp3", "one.mp3"]
+    playlist_path = write_playlist(tmp_path, "Shares.m3u8", entries)
+
+    result = read_m3u_file(playlist_path)
+
+    assert result.playlist.track_paths == (joined(tmp_path, "one.mp3"),)
+    assert result.skipped_shares == tuple(entries[:3])
+    assert result.skipped_streams == ()
 
 
 def test_escaped_line_break_is_refused(tmp_path: Path) -> None:

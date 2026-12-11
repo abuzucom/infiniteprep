@@ -13,6 +13,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A relative entry joins the folder of the playlist. An absolute entry keeps its text. A file URL decodes to its local path. A missing file stays unresolved for the relocation step.
 - The reader treats each file as untrusted. It refuses a link, another file suffix, a file over 8 MiB, binary data, and an entry with a control character. An `.m3u8` file must hold UTF-8. An `.m3u` file falls back to strict Windows-1252.
 - The reader reports stream URLs. The playlist holds no stream entry.
+- The reader reports network share entries such as `\\host\share` and `file://host/share`. The playlist holds no share entry. Resolving a share path on Windows opens a connection to the named host.
 - No screen or service calls the reader yet. The import plan stores no playlists so far.
 - `tests/unit/test_m3u_playlist_reader.py` covers the cases above.
 
