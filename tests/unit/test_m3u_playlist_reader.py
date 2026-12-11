@@ -180,6 +180,44 @@ def test_other_suffix_is_refused(tmp_path: Path) -> None:
         read_m3u_file(notes_path)
 
 
+def test_line_separator_entry_is_refused(tmp_path: Path) -> None:
+    """An entry that holds a Unicode line separator marks the file malformed."""
+    playlist_path = write_playlist(tmp_path, "Split.m3u8", ["one\u2028two.mp3"])
+
+    with pytest.raises(PlaylistReadError, match="control character"):
+        read_m3u_file(playlist_path)
+
+
+def test_doubled_drive_slash_stays_path(tmp_path: Path) -> None:
+    """A drive path with two slashes after the colon is a path, not a stream."""
+    playlist_path = write_playlist(tmp_path, "Drive.m3u8", ["C://Music/a.mp3"])
+
+    result = read_m3u_file(playlist_path)
+
+    assert result.playlist.track_paths == ("C://Music/a.mp3",)
+    assert result.skipped_streams == ()
+
+
+def test_escaping_entry_stays_unresolved(tmp_path: Path) -> None:
+    """An entry that climbs out of the import root is never read by the service."""
+    root = tmp_path / "root"
+    root.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "secret.mp3").write_bytes(b"not for import")
+    playlist_path = write_playlist(root, "Escape.m3u8", ["../outside/secret.mp3"])
+    service = LibraryImportService(
+        Repository(DatabaseManager(":memory:")), production_registry([M3uImporter()])
+    )
+
+    result = service.build_plan(
+        LibraryImportRequest(source_path=playlist_path, format_id=M3U_FORMAT_ID, root=root)
+    )
+
+    assert result.unresolved_paths == [joined(tmp_path, "outside", "secret.mp3")]
+    assert result.plan.assets == []
+
+
 def test_oversized_file_is_refused(tmp_path: Path) -> None:
     """A file one byte over the size limit raises before any entry is read."""
     playlist_path = tmp_path / "Huge.m3u8"

@@ -39,8 +39,16 @@ ENTRY_PADDING: Final[str] = " \t\r"
 SCHEME_SEPARATOR: Final[str] = "://"
 SCHEME_PUNCTUATION: Final[frozenset[str]] = frozenset("+-.")
 DELETE_CODE_POINT: Final[int] = 0x7F
+# The C1 block ends below the first Latin-1 printable character.
+C1_BLOCK_END: Final[int] = 0xA0
+LINE_SEPARATOR_CODE_POINT: Final[int] = 0x2028
+PARAGRAPH_SEPARATOR_CODE_POINT: Final[int] = 0x2029
+# C0, DEL, C1, and the two Unicode separators. A parser that splits on every
+# Unicode line boundary would break an entry at the last three kinds.
 CONTROL_CHARACTERS: Final[frozenset[str]] = frozenset(
-    [chr(code) for code in range(ord(" "))] + [chr(DELETE_CODE_POINT)]
+    [chr(code) for code in range(ord(" "))]
+    + [chr(code) for code in range(DELETE_CODE_POINT, C1_BLOCK_END)]
+    + [chr(LINE_SEPARATOR_CODE_POINT), chr(PARAGRAPH_SEPARATOR_CODE_POINT)]
 )
 
 
@@ -123,6 +131,13 @@ def _read_bounded(playlist_path: Path, root: Path) -> bytes:
             "Check the file permissions."
         )
     with opened:
+        # The path can change between the first check and the open, so the
+        # open file itself must be a regular file too.
+        opened_mode = os.fstat(opened.handle.fileno()).st_mode
+        if not stat.S_ISREG(opened_mode):
+            raise PlaylistReadError(
+                f"The playlist {name} changed while it opened. Choose the file again."
+            )
         data = opened.handle.read(MAX_PLAYLIST_BYTES + 1)
     if len(data) > MAX_PLAYLIST_BYTES:
         raise PlaylistReadError(
@@ -196,13 +211,19 @@ def _is_stream(entry: str) -> bool:
         return False
     if not all(char.isalnum() or char in SCHEME_PUNCTUATION for char in scheme):
         return False
-    return detect_path_style(entry) is not PathStyle.FILE_URL
+    # A drive path written as C://Music has the shape of a URL and is a path.
+    return detect_path_style(entry) not in (PathStyle.FILE_URL, PathStyle.WINDOWS)
 
 
 def _entry_path(entry: str, playlist_dir: str) -> str:
-    """Return an absolute entry as written, or a relative entry below the playlist folder."""
+    """Return an absolute entry as written, or a relative entry joined to the playlist folder.
+
+    The result is path text only. An entry can name any place, above the
+    playlist folder included. The import service refuses every path outside
+    the root the DJ chose before it opens a file.
+    """
     style = detect_path_style(entry)
-    if style in (PathStyle.FILE_URL, PathStyle.WINDOWS) or entry[0] in ("/", "\\"):
+    if style in (PathStyle.FILE_URL, PathStyle.WINDOWS) or entry.startswith(("/", "\\")):
         return entry
     # A playlist written on Windows separates folders with a backslash.
     return os.path.normpath(os.path.join(playlist_dir, entry.replace("\\", "/")))
