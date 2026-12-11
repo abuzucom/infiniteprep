@@ -112,7 +112,7 @@ A CI workflow downloaded every pinned wheel with native code for Windows x86-64,
 
 | Component | License | Use |
 |---|---|---|
-| Qt 6, PySide6, shiboken6 6.12.0 | LGPL-3.0-only (or GPL) | UI and playback. Only QtCore, QtGui, QtWidgets, QtMultimedia. |
+| Qt 6, PySide6, shiboken6 6.12.1 | LGPL-3.0-only (or GPL) | UI and playback. Only QtCore, QtGui, QtWidgets, QtMultimedia. |
 | FFmpeg 9.0.1 in Qt Multimedia | LGPL-2.1-or-later | Playback decoding |
 | libsndfile, LAME, mpg123 in `soundfile` | LGPL | Decoding for analysis |
 | FLAC, Ogg, Vorbis, Opus in `soundfile` | BSD-3-Clause | Decoding for analysis |
