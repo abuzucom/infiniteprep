@@ -10,7 +10,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 
 - `services/library_import/m3u_reader.py` reads one `.m3u` or `.m3u8` playlist file into the import model (IMPORT-7, #260). The reader handles extended and plain files.
-- A relative entry joins the folder of the playlist. An absolute entry keeps its text. A missing file stays unresolved for the relocation step.
+- A relative entry joins the folder of the playlist. An absolute entry keeps its text. A file URL decodes to its local path. A missing file stays unresolved for the relocation step.
 - The reader treats each file as untrusted. It refuses a link, another file suffix, a file over 8 MiB, binary data, and an entry with a control character. An `.m3u8` file must hold UTF-8. An `.m3u` file falls back to strict Windows-1252.
 - The reader reports stream URLs. The playlist holds no stream entry.
 - No screen or service calls the reader yet. The import plan stores no playlists so far.

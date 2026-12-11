@@ -89,7 +89,7 @@ def test_relative_path_joins_playlist_folder(tmp_path: Path) -> None:
 
 
 def test_absolute_path_stays_given(tmp_path: Path) -> None:
-    """An absolute entry of any path style keeps the text the playlist wrote."""
+    """An absolute path entry keeps its text, and a file URL becomes its local path."""
     entries = [
         "/music/a.mp3",
         "C:\\Music\\b.mp3",
@@ -100,7 +100,46 @@ def test_absolute_path_stays_given(tmp_path: Path) -> None:
 
     result = read_m3u_file(playlist_path)
 
-    assert result.playlist.track_paths == tuple(entries)
+    assert result.playlist.track_paths == (
+        "/music/a.mp3",
+        "C:\\Music\\b.mp3",
+        "/music/c d.mp3",
+        "\\\\nas\\share\\e.mp3",
+    )
+
+
+def test_file_url_forms_decode(tmp_path: Path) -> None:
+    """A drive, local host, and network share file URL each become a local path."""
+    entries = [
+        "file:///C:/Music/x%23y.mp3",
+        "file://localhost/music/a.mp3",
+        "file://nas/share/e.mp3",
+    ]
+    playlist_path = write_playlist(tmp_path, "Urls.m3u8", entries)
+
+    result = read_m3u_file(playlist_path)
+
+    assert result.playlist.track_paths == (
+        "C:/Music/x#y.mp3",
+        "/music/a.mp3",
+        "//nas/share/e.mp3",
+    )
+
+
+def test_escaped_line_break_is_refused(tmp_path: Path) -> None:
+    """A file URL whose escape decodes to a line break marks the file malformed."""
+    playlist_path = write_playlist(tmp_path, "Hidden.m3u8", ["file:///music/a%0Ab.mp3"])
+
+    with pytest.raises(PlaylistReadError, match="control character"):
+        read_m3u_file(playlist_path)
+
+
+def test_invalid_url_escape_is_refused(tmp_path: Path) -> None:
+    """A file URL whose escapes are not UTF-8 marks the file malformed."""
+    playlist_path = write_playlist(tmp_path, "Bytes.m3u8", ["file:///music/caf%E9.mp3"])
+
+    with pytest.raises(PlaylistReadError, match="not UTF-8"):
+        read_m3u_file(playlist_path)
 
 
 def test_stream_entries_are_skipped(tmp_path: Path) -> None:

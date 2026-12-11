@@ -14,6 +14,7 @@ import stat
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
+from urllib.parse import unquote
 
 from infiniteprep.services.library_import.filesystem import open_inside_root
 from infiniteprep.services.library_import.models import (
@@ -36,6 +37,10 @@ UTF8_BYTE_ORDER_MARK: Final[bytes] = b"\xef\xbb\xbf"
 M3U_FALLBACK_ENCODING: Final[str] = "cp1252"
 DIRECTIVE_PREFIX: Final[str] = "#"
 ENTRY_PADDING: Final[str] = " \t\r"
+FILE_URL_PREFIX: Final[str] = "file://"
+# A file URL may name the local machine as its host.
+LOCAL_HOST_PREFIX: Final[str] = "localhost/"
+UNC_PREFIX: Final[str] = "//"
 SCHEME_SEPARATOR: Final[str] = "://"
 SCHEME_PUNCTUATION: Final[frozenset[str]] = frozenset("+-.")
 DELETE_CODE_POINT: Final[int] = 0x7F
@@ -210,8 +215,47 @@ def _parse_entries(text: str, playlist_path: Path) -> tuple[list[str], list[str]
         if _is_stream(entry):
             streams.append(entry)
             continue
+        if detect_path_style(entry) is PathStyle.FILE_URL:
+            track_paths.append(_file_url_path(entry, playlist_path.name))
+            continue
         track_paths.append(_entry_path(entry, playlist_dir))
     return track_paths, streams
+
+
+def _file_url_path(entry: str, playlist_name: str) -> str:
+    """Return the local path a file URL names.
+
+    No file call reads a URL, so the import service would never resolve one.
+    The percent escapes decode strictly. A decoded control character marks
+    the file malformed, because an escape such as %0A hides a line break.
+    """
+    body = entry[len(FILE_URL_PREFIX) :]
+    if body.casefold().startswith(LOCAL_HOST_PREFIX):
+        body = body[len(LOCAL_HOST_PREFIX) - 1 :]
+    try:
+        decoded = unquote(body, errors="strict")
+    except UnicodeDecodeError as exc:
+        raise PlaylistReadError(
+            f"The playlist {playlist_name} holds a file URL that is not UTF-8. "
+            "Save the playlist again from the program that wrote it."
+        ) from exc
+    if not decoded.strip("/"):
+        raise PlaylistReadError(
+            f"The playlist {playlist_name} holds a file URL that names no file. "
+            "Save the playlist again from the program that wrote it."
+        )
+    if not CONTROL_CHARACTERS.isdisjoint(decoded):
+        raise PlaylistReadError(
+            f"The playlist {playlist_name} holds a control character in a file URL. "
+            "Save the playlist again from the program that wrote it."
+        )
+    if not decoded.startswith("/"):
+        # A URL with a host names a network share.
+        return UNC_PREFIX + decoded
+    if detect_path_style(decoded[1:]) is PathStyle.WINDOWS:
+        # file:///C:/Music names the drive path C:/Music.
+        return decoded[1:]
+    return decoded
 
 
 def _is_stream(entry: str) -> bool:
@@ -226,14 +270,14 @@ def _is_stream(entry: str) -> bool:
 
 
 def _entry_path(entry: str, playlist_dir: str) -> str:
-    """Return an absolute entry as written, or a relative entry joined to the playlist folder.
+    """Return an absolute path entry as written, or a relative entry joined to its folder.
 
-    The result is path text only. An entry can name any place, above the
-    playlist folder included. The import service refuses every path outside
-    the root the DJ chose before it opens a file.
+    A file URL never reaches this function. The result is path text only. An
+    entry can name any place, above the playlist folder included. The import
+    service refuses every path outside the root the DJ chose before it opens
+    a file.
     """
-    style = detect_path_style(entry)
-    if style in (PathStyle.FILE_URL, PathStyle.WINDOWS) or entry.startswith(("/", "\\")):
+    if detect_path_style(entry) is PathStyle.WINDOWS or entry.startswith(("/", "\\")):
         return entry
     # A playlist written on Windows separates folders with a backslash.
     return os.path.normpath(os.path.join(playlist_dir, entry.replace("\\", "/")))
