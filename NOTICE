@@ -32,10 +32,10 @@ Key detection reference
   chroma with NumPy and SciPy.
 
 Desktop UI and playback
-- Qt 6 and PySide6 6.12.1 (QtCore, QtGui, QtWidgets, QtMultimedia):
+- Qt 6 and PySide6 6.12.0 (QtCore, QtGui, QtWidgets, QtMultimedia):
   LGPL-3.0-only. InfinitePrep links Qt dynamically, and the packaged
   folder layout keeps every Qt library replaceable.
-- PySide6-Addons 6.12.1 and PySide6-Essentials 6.12.1: LGPL-3.0-only.
+- PySide6-Addons 6.12.0 and PySide6-Essentials 6.12.0: LGPL-3.0-only.
   The bundle includes files from both wheels for the Qt modules above.
   The PySide6 and shiboken6 wheels declare LGPL and GPL options. The
   GNU LGPL version 3 and GNU GPL version 3 texts appear below.
@@ -43,7 +43,7 @@ Desktop UI and playback
   QtOpenGL, QtSvg, QtConcurrent, QtQml, QtQuick, QtWaylandClient, and
   QtXcbQpa: LGPL-3.0-only.
 - FFmpeg 9.0.1, inside Qt Multimedia: LGPL-2.1-or-later.
-- shiboken6 6.12.1: LGPL-3.0-only.
+- shiboken6 6.12.0: LGPL-3.0-only.
 - ICU 73.2, inside Qt: Unicode-DFS-2016, with the ICU license for older
   code and the third-party notices of its LICENSE file. That file ships
   as ICU-LICENSE.txt beside this NOTICE.
@@ -164,9 +164,9 @@ Linux AppImage runtime
   the AppImage from the tarball contents with appimagetool.
 
 Source code for LGPL components
-- Qt 6.12.1 source: https://download.qt.io/official_releases/qt/6.12/6.12.1/
-- PySide6 and shiboken6 6.12.1 source:
-  https://code.qt.io/cgit/pyside/pyside-setup.git/tag/?h=v6.12.1
+- Qt 6.12.0 source: https://download.qt.io/official_releases/qt/6.12/6.12.0/
+- PySide6 and shiboken6 6.12.0 source:
+  https://code.qt.io/cgit/pyside/pyside-setup.git/tag/?h=v6.12.0
 - Written offer. For at least three years after the date of each
   InfinitePrep release, ABUZUCOM LLC offers to give any third party the
   complete corresponding source code of each LGPL-2.1 component in that
