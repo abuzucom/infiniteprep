@@ -154,6 +154,32 @@ def test_control_character_entry_is_refused(tmp_path: Path) -> None:
         read_m3u_file(playlist_path)
 
 
+def test_trailing_control_character_is_refused(tmp_path: Path) -> None:
+    """A control character at the end of an entry is not trimmed away."""
+    playlist_path = tmp_path / "Edge.m3u8"
+    playlist_path.write_bytes(b"one.mp3\x1f\n")
+
+    with pytest.raises(PlaylistReadError, match="control character"):
+        read_m3u_file(playlist_path)
+
+
+def test_undefined_cp1252_byte_is_refused(tmp_path: Path) -> None:
+    """An .m3u file with a byte Windows-1252 leaves undefined is malformed."""
+    playlist_path = tmp_path / "Odd.m3u"
+    playlist_path.write_bytes(b"caf\x81.mp3\n")
+
+    with pytest.raises(PlaylistReadError, match="Windows-1252"):
+        read_m3u_file(playlist_path)
+
+
+def test_other_suffix_is_refused(tmp_path: Path) -> None:
+    """A file without a playlist suffix is refused before it opens."""
+    notes_path = write_playlist(tmp_path, "notes.txt", ["one.mp3"])
+
+    with pytest.raises(PlaylistReadError, match=r"notes\.txt"):
+        read_m3u_file(notes_path)
+
+
 def test_oversized_file_is_refused(tmp_path: Path) -> None:
     """A file one byte over the size limit raises before any entry is read."""
     playlist_path = tmp_path / "Huge.m3u8"

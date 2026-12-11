@@ -35,6 +35,7 @@ UTF8_BYTE_ORDER_MARK: Final[bytes] = b"\xef\xbb\xbf"
 # Players on Windows wrote plain .m3u files in the Western code page.
 M3U_FALLBACK_ENCODING: Final[str] = "cp1252"
 DIRECTIVE_PREFIX: Final[str] = "#"
+ENTRY_PADDING: Final[str] = " \t\r"
 SCHEME_SEPARATOR: Final[str] = "://"
 SCHEME_PUNCTUATION: Final[frozenset[str]] = frozenset("+-.")
 DELETE_CODE_POINT: Final[int] = 0x7F
@@ -68,6 +69,11 @@ def read_m3u_file(
     size limit, and a file that is not text.
     """
     absolute_path = playlist_path.absolute()
+    if absolute_path.suffix.casefold() not in PLAYLIST_SUFFIXES:
+        raise PlaylistReadError(
+            f"The file {absolute_path.name} is not an .m3u or .m3u8 playlist. "
+            "Choose a playlist file."
+        )
     data = _read_bounded(absolute_path, absolute_path.parent if root is None else root)
     text = _decode(data, absolute_path)
     track_paths, streams = _parse_entries(text, absolute_path)
@@ -130,7 +136,8 @@ def _decode(data: bytes, playlist_path: Path) -> str:
     """Return the text of the file.
 
     An .m3u8 file must hold UTF-8. An .m3u file reads as UTF-8 when the bytes
-    allow it and as Windows-1252 otherwise.
+    allow it and as Windows-1252 otherwise. Bytes that fit neither encoding
+    mark the file malformed.
     """
     name = playlist_path.name
     if b"\x00" in data:
@@ -145,7 +152,14 @@ def _decode(data: bytes, playlist_path: Path) -> str:
             raise PlaylistReadError(
                 f"The playlist {name} is not UTF-8. Save the playlist as UTF-8 text."
             ) from exc
-    return body.decode(M3U_FALLBACK_ENCODING, errors="replace")
+    try:
+        return body.decode(M3U_FALLBACK_ENCODING)
+    except UnicodeDecodeError as exc:
+        # A replacement character would turn the entry into a path nobody wrote.
+        raise PlaylistReadError(
+            f"The playlist {name} is neither UTF-8 nor Windows-1252. "
+            "Save the playlist as UTF-8 text."
+        ) from exc
 
 
 def _parse_entries(text: str, playlist_path: Path) -> tuple[list[str], list[str]]:
@@ -158,7 +172,9 @@ def _parse_entries(text: str, playlist_path: Path) -> tuple[list[str], list[str]
     streams: list[str] = []
     playlist_dir = str(playlist_path.parent)
     for raw_line in text.split("\n"):
-        entry = raw_line.strip()
+        # Only the line end and plain blanks are trimmed, so any other
+        # control character at the edge of an entry still reaches the check.
+        entry = raw_line.strip(ENTRY_PADDING)
         if not entry or entry.startswith(DIRECTIVE_PREFIX):
             continue
         if not CONTROL_CHARACTERS.isdisjoint(entry):
