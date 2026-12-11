@@ -1,0 +1,192 @@
+"""Reader for one M3U or M3U8 playlist file (IMPORT-7, D333).
+
+A playlist file is untrusted input. The reader opens the file once, reads a
+bounded number of bytes, and uses each entry only as path text. No entry is
+opened here. The import service checks every path against the root the DJ
+chose before it reads an audio file.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import stat
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Final
+
+from infiniteprep.services.library_import.filesystem import open_inside_root
+from infiniteprep.services.library_import.models import (
+    ImportedPlaylist,
+    ImportedTrack,
+    SourceLibrary,
+)
+from infiniteprep.services.library_import.path_mapping import PathStyle, detect_path_style
+
+logger = logging.getLogger(__name__)
+
+M3U_FORMAT_ID: Final[str] = "m3u"
+# The suffix that promises UTF-8. The plain suffix carries no promise.
+M3U8_SUFFIX: Final[str] = ".m3u8"
+PLAYLIST_SUFFIXES: Final[frozenset[str]] = frozenset({".m3u", M3U8_SUFFIX})
+# A playlist of 100,000 long paths stays far below this size.
+MAX_PLAYLIST_BYTES: Final[int] = 8 * 1024 * 1024
+UTF8_BYTE_ORDER_MARK: Final[bytes] = b"\xef\xbb\xbf"
+# Players on Windows wrote plain .m3u files in the Western code page.
+M3U_FALLBACK_ENCODING: Final[str] = "cp1252"
+DIRECTIVE_PREFIX: Final[str] = "#"
+SCHEME_SEPARATOR: Final[str] = "://"
+SCHEME_PUNCTUATION: Final[frozenset[str]] = frozenset("+-.")
+DELETE_CODE_POINT: Final[int] = 0x7F
+CONTROL_CHARACTERS: Final[frozenset[str]] = frozenset(
+    [chr(code) for code in range(ord(" "))] + [chr(DELETE_CODE_POINT)]
+)
+
+
+class PlaylistReadError(ValueError):
+    """Raised when a playlist file is unreadable, oversized, or malformed."""
+
+
+@dataclass(frozen=True)
+class PlaylistFile:
+    """One playlist read from a file, with the stream entries the reader left out."""
+
+    playlist: ImportedPlaylist
+    skipped_streams: tuple[str, ...] = ()
+
+
+def read_m3u_file(
+    playlist_path: Path, root: Path | None = None, folder_path: tuple[str, ...] = ()
+) -> PlaylistFile:
+    """Return the playlist held in one .m3u or .m3u8 file.
+
+    root is the folder the file must stay inside. The folder of the file
+    serves when no root is given. folder_path names the playlist folders
+    above the playlist, outermost first.
+
+    Raises PlaylistReadError for a link, an unreadable file, a file over the
+    size limit, and a file that is not text.
+    """
+    absolute_path = playlist_path.absolute()
+    data = _read_bounded(absolute_path, absolute_path.parent if root is None else root)
+    text = _decode(data, absolute_path)
+    track_paths, streams = _parse_entries(text, absolute_path)
+    playlist = ImportedPlaylist(
+        name=absolute_path.stem, track_paths=tuple(track_paths), folder_path=folder_path
+    )
+    return PlaylistFile(playlist=playlist, skipped_streams=tuple(streams))
+
+
+class M3uImporter:
+    """Read one M3U or M3U8 playlist file into the neutral model."""
+
+    format_id: str = M3U_FORMAT_ID
+
+    def read_library(self, source_path: Path) -> SourceLibrary:
+        """Return a library that holds the playlist and each track it names once."""
+        result = read_m3u_file(source_path)
+        if result.skipped_streams:
+            logger.info("Playlist import skipped %d stream entries.", len(result.skipped_streams))
+        unique_paths = dict.fromkeys(result.playlist.track_paths)
+        return SourceLibrary(
+            source_format=M3U_FORMAT_ID,
+            source_path=str(source_path),
+            tracks=tuple(ImportedTrack(source_path=path) for path in unique_paths),
+            playlists=(result.playlist,),
+        )
+
+
+def _read_bounded(playlist_path: Path, root: Path) -> bytes:
+    """Return the bytes of a regular file inside the root, up to the size limit."""
+    name = playlist_path.name
+    try:
+        mode = os.lstat(playlist_path).st_mode
+    except OSError as exc:
+        raise PlaylistReadError(
+            f"The playlist {name} cannot be read. Check that the file exists."
+        ) from exc
+    # A pipe or a device would block or never end, so only a regular file opens.
+    if not stat.S_ISREG(mode):
+        raise PlaylistReadError(
+            f"The playlist {name} is a link or not a regular file. Choose the file itself."
+        )
+    opened = open_inside_root(playlist_path, root)
+    if opened is None:
+        raise PlaylistReadError(
+            f"The playlist {name} cannot be opened inside the chosen folder. "
+            "Check the file permissions."
+        )
+    with opened:
+        data = opened.handle.read(MAX_PLAYLIST_BYTES + 1)
+    if len(data) > MAX_PLAYLIST_BYTES:
+        raise PlaylistReadError(
+            f"The playlist {name} is larger than {MAX_PLAYLIST_BYTES} bytes. "
+            "Split the playlist into smaller files."
+        )
+    return data
+
+
+def _decode(data: bytes, playlist_path: Path) -> str:
+    """Return the text of the file.
+
+    An .m3u8 file must hold UTF-8. An .m3u file reads as UTF-8 when the bytes
+    allow it and as Windows-1252 otherwise.
+    """
+    name = playlist_path.name
+    if b"\x00" in data:
+        raise PlaylistReadError(
+            f"The playlist {name} holds binary data. Save the playlist as UTF-8 text."
+        )
+    body = data.removeprefix(UTF8_BYTE_ORDER_MARK)
+    try:
+        return body.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        if playlist_path.suffix.casefold() == M3U8_SUFFIX:
+            raise PlaylistReadError(
+                f"The playlist {name} is not UTF-8. Save the playlist as UTF-8 text."
+            ) from exc
+    return body.decode(M3U_FALLBACK_ENCODING, errors="replace")
+
+
+def _parse_entries(text: str, playlist_path: Path) -> tuple[list[str], list[str]]:
+    """Return the track paths and the stream entries of the playlist text.
+
+    Tags of the audio file hold the track metadata, so an #EXTINF line adds
+    nothing and is passed over with every other directive.
+    """
+    track_paths: list[str] = []
+    streams: list[str] = []
+    playlist_dir = str(playlist_path.parent)
+    for raw_line in text.split("\n"):
+        entry = raw_line.strip()
+        if not entry or entry.startswith(DIRECTIVE_PREFIX):
+            continue
+        if not CONTROL_CHARACTERS.isdisjoint(entry):
+            raise PlaylistReadError(
+                f"The playlist {playlist_path.name} holds a control character in an entry. "
+                "Save the playlist again from the program that wrote it."
+            )
+        if _is_stream(entry):
+            streams.append(entry)
+            continue
+        track_paths.append(_entry_path(entry, playlist_dir))
+    return track_paths, streams
+
+
+def _is_stream(entry: str) -> bool:
+    """Return True when the entry is a URL of any scheme other than a file URL."""
+    scheme, separator, _rest = entry.partition(SCHEME_SEPARATOR)
+    if not separator or not scheme or not scheme[0].isalpha():
+        return False
+    if not all(char.isalnum() or char in SCHEME_PUNCTUATION for char in scheme):
+        return False
+    return detect_path_style(entry) is not PathStyle.FILE_URL
+
+
+def _entry_path(entry: str, playlist_dir: str) -> str:
+    """Return an absolute entry as written, or a relative entry below the playlist folder."""
+    style = detect_path_style(entry)
+    if style in (PathStyle.FILE_URL, PathStyle.WINDOWS) or entry[0] in ("/", "\\"):
+        return entry
+    # A playlist written on Windows separates folders with a backslash.
+    return os.path.normpath(os.path.join(playlist_dir, entry.replace("\\", "/")))
