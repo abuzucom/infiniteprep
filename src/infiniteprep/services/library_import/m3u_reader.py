@@ -69,9 +69,14 @@ def read_m3u_file(
 ) -> PlaylistFile:
     """Return the playlist held in one .m3u or .m3u8 file.
 
-    root is the folder the file must stay inside. The folder of the file
-    serves when no root is given. folder_path names the playlist folders
+    root bounds the playlist file alone. The open refuses a playlist path
+    that leaves root through a link or a parent segment. The folder of the
+    file serves when no root is given. folder_path names the playlist folders
     above the playlist, outermost first.
+
+    The track paths are path text only and carry no containment guarantee.
+    A relative entry can climb above root. A caller that opens a track path
+    checks it against the root the DJ chose. LibraryImportService does so.
 
     Raises PlaylistReadError for a link, an unreadable file, a file over the
     size limit, and a file that is not text.
@@ -97,7 +102,12 @@ class M3uImporter:
     format_id: str = M3U_FORMAT_ID
 
     def read_library(self, source_path: Path) -> SourceLibrary:
-        """Return a library that holds the playlist and each track it names once."""
+        """Return a library that holds the playlist and each track it names once.
+
+        The LibraryImporter interface carries no root, so the folder of the
+        playlist bounds the playlist file. The service checks every track
+        path against the request root before it opens a file.
+        """
         result = read_m3u_file(source_path)
         if result.skipped_streams:
             logger.info("Playlist import skipped %d stream entries.", len(result.skipped_streams))
