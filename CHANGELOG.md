@@ -5,7 +5,20 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.101.8] (2026-12-11)
+## [0.101.9] (2026-12-11)
+
+### Fixed
+
+- The library import dialog shows "Unknown" for a file time outside the calendar range. The conversion raised an error and stopped the dialog.
+- The ID3v2.4 date pattern and the iTunes year pattern accept ASCII digits only. Other Unicode digits reached v2.3 date frames and release years.
+- The repository stores every caller timestamp in the fixed-width UTC form. A value without a UTC offset raises `ValueError`. Text order of the time columns now equals time order across offsets.
+- A locked approved field still validates the caller timestamp. The lock returned the stored row before the check ran.
+- A cached provider response created after the current time counts as absent. A row from a clock that ran ahead no longer outlives its lifetime.
+- The iTunes adapter breaks score ties by the parsed release instant. A row with an unreadable date ranks last.
+
+### Added
+
+- `Repository` accepts an optional keyword-only `clock` that returns a timezone-aware datetime. Without it the repository reads the system clock.
 
 ### Changed
 
@@ -16,7 +29,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The SBOM lock moves `cyclonedx-bom` to 9.0.2, `cyclonedx-python-lib` to 11.14.0, `idna` to 3.21, and `lxml` to 6.2.1. The `lxml` release carries security fixes. Its entry keeps the five CPython 3.12 wheels for the package-build runners, as the 6.1.3 entry did.
 - `idna` 3.21 requires Python 3.10 or newer. The SBOM build runs on Python 3.12.
 - `NOTICE` and the technical decision record name the new `cryptography` and `platformdirs` versions.
-- The version advances from 0.101.7 to 0.101.8 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+- The version advances from 0.101.7 to 0.101.8 and then 0.101.9 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
 
 ## [0.101.7] (2026-12-05)
 
