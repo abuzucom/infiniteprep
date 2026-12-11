@@ -5,6 +5,19 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.101.8] (2026-12-11)
+
+### Changed
+
+- `cryptography` moves from 50.0.2 to 51.0.1 in the lock. The package reaches only the Linux build through `keyring` and `SecretStorage`. The application imports no `cryptography` module.
+- `PySide6` and `shiboken6` stay at 6.12.0. Qt Multimedia in 6.12.1 loads `libva-drm.so.2` on Linux. The CI runners and the Linux bundle carry no such library.
+- `platformdirs` moves to 4.14.9. The release changes Android path detection only.
+- `coverage` moves to 7.18.0 in the development dependencies and the lock.
+- The SBOM lock moves `cyclonedx-bom` to 9.0.2, `cyclonedx-python-lib` to 11.14.0, `idna` to 3.21, and `lxml` to 6.2.1. The `lxml` release carries security fixes. Its entry keeps the five CPython 3.12 wheels for the package-build runners, as the 6.1.3 entry did.
+- `idna` 3.21 requires Python 3.10 or newer. The SBOM build runs on Python 3.12.
+- `NOTICE` and the technical decision record name the new `cryptography` and `platformdirs` versions.
+- The version advances from 0.101.7 to 0.101.8 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+
 ## [0.101.7] (2026-12-05)
 
 ### Fixed
