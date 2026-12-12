@@ -5,6 +5,22 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.103.0] (2026-12-12)
+
+### Added
+
+- `services/library_import/m3u_folder_reader.py` reads a folder tree of `.m3u` and `.m3u8` playlists (IMPORT-7, #260). Each playlist file becomes a playlist. Each subfolder above a playlist becomes a playlist folder.
+- The walk stays inside the chosen folder and follows no link. The reader never enters a linked folder. The reader reports and skips a linked playlist file.
+- The walk stops at the eight-level folder depth that playlist folders allow. The reader reports and skips each deeper folder.
+- The reader refuses a tree with more than 1,000 playlist files or more than 10,000 folders. The reader also refuses a chosen folder that is a link.
+- The reader reports a malformed playlist file with its reason. The rest of the tree still imports.
+- No screen or service calls the folder reader yet. The import plan stores no playlists so far.
+- `tests/unit/test_m3u_folder_reader.py` covers the cases above. One test exports a tree through the batch tree export and reads it back.
+
+### Changed
+
+- The version advances from 0.102.0 to 0.103.0 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+
 ## [0.102.0] (2026-12-11)
 
 ### Added
