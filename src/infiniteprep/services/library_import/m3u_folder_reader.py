@@ -56,8 +56,10 @@ class PlaylistFolder:
     """The playlists and the playlist folders read from one folder tree.
 
     folders holds every folder path above a playlist, outermost first, in
-    walk order. skipped_folders holds the folders below the depth limit. The
-    walk never enters them, so their subfolders cost no scan. skipped_streams
+    walk order. skipped_folders holds two kinds of folder. One kind sits one
+    level below the depth limit. The other kind resolves outside the chosen
+    folder. The walk never enters either kind, so their subfolders cost no
+    scan. skipped_streams
     and skipped_shares hold the entries every playlist file left out.
     """
 
