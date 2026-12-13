@@ -6,8 +6,9 @@ import json
 import logging
 import sqlite3
 import threading
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any, Final
 
@@ -111,12 +112,42 @@ class RepositoryBatch:
 class Repository:
     """Data access layer wrapping SQLite queries and domain object mapping."""
 
-    def __init__(self, database: DatabaseManager) -> None:
-        """Initialize Repository with a DatabaseManager."""
+    def __init__(
+        self,
+        database: DatabaseManager,
+        *,
+        clock: Callable[[], datetime] | None = None,
+    ) -> None:
+        """Initialize Repository with a DatabaseManager and an optional timezone-aware clock.
+
+        Without a clock the repository reads the system clock at each call.
+        """
         self.db = database
+        self._clock = clock
         # Each thread has its own connection, so batch state is per thread too.
         self._batch_state = threading.local()
         self.collections = CollectionRepository(self)
+
+    def _now(self) -> datetime:
+        """Return the current instant from the injected clock or the system clock."""
+        if self._clock is None:
+            return datetime.now(UTC)
+        moment = self._clock()
+        if moment.utcoffset() is None:
+            raise ValueError("The repository clock must return a timezone-aware datetime.")
+        return moment
+
+    def _now_text(self) -> str:
+        """Return the current instant in the stored fixed-width UTC text form."""
+        if self._clock is None:
+            return utc_now_iso()
+        return _format_utc_instant(self._now())
+
+    def _stamp(self, supplied: str, field_name: str) -> str:
+        """Return supplied in the stored form, or the current instant when supplied is empty."""
+        if supplied:
+            return _normalize_instant_text(supplied, field_name)
+        return self._now_text()
 
     @contextmanager
     def batch(self, *, immediate: bool = False) -> Iterator[RepositoryBatch]:
@@ -222,8 +253,7 @@ class Repository:
     # File Assets
     # ------------------------------------------------------------------
     def upsert_file_asset(self, asset: FileAsset) -> FileAsset:
-        if not asset.imported_at:
-            asset.imported_at = utc_now_iso()
+        asset.imported_at = self._stamp(asset.imported_at, "imported_at")
         conn = self.db.connect()
         conn.execute(
             """
@@ -337,8 +367,7 @@ class Repository:
     # Candidate Matches
     # ------------------------------------------------------------------
     def upsert_candidate_match(self, match: CandidateMatch) -> CandidateMatch:
-        if not match.retrieved_at:
-            match.retrieved_at = utc_now_iso()
+        match.retrieved_at = self._stamp(match.retrieved_at, "retrieved_at")
         conn = self.db.connect()
         conn.execute(
             """
@@ -406,8 +435,7 @@ class Repository:
     # Field Proposals
     # ------------------------------------------------------------------
     def upsert_field_proposal(self, proposal: FieldProposal) -> FieldProposal:
-        if not proposal.retrieved_at:
-            proposal.retrieved_at = utc_now_iso()
+        proposal.retrieved_at = self._stamp(proposal.retrieved_at, "retrieved_at")
         conn = self.db.connect()
         conn.execute(
             """
@@ -486,8 +514,7 @@ class Repository:
     # Analysis Results
     # ------------------------------------------------------------------
     def upsert_analysis_result(self, result: AnalysisResult) -> AnalysisResult:
-        if not result.analyzed_at:
-            result.analyzed_at = utc_now_iso()
+        result.analyzed_at = self._stamp(result.analyzed_at, "analyzed_at")
         conn = self.db.connect()
         conn.execute(
             """
@@ -589,13 +616,14 @@ class Repository:
     def upsert_approved_field(
         self, approved: ApprovedField, respect_existing_lock: bool = True
     ) -> ApprovedField:
+        # Validation runs before the lock check. A locked row never hides an invalid input.
+        approved_at = self._stamp(approved.approved_at, "approved_at")
         conn = self.db.connect()
         existing = self.get_approved_field(approved.file_id, approved.field_name)
         if existing and existing.locked and respect_existing_lock:
             return existing
 
-        if not approved.approved_at:
-            approved.approved_at = utc_now_iso()
+        approved.approved_at = approved_at
 
         conn.execute(
             """
@@ -676,7 +704,7 @@ class Repository:
         # Validation runs before any assignment. A rejected call leaves the record unchanged.
         if record.timestamp:
             record.timestamp = _normalize_instant_text(record.timestamp, "timestamp")
-        record.updated_at = utc_now_iso()
+        record.updated_at = self._now_text()
         if not record.timestamp:
             record.timestamp = record.updated_at
         conn = self.db.connect()
@@ -833,7 +861,7 @@ class Repository:
     def enqueue_job(
         self, job_id: str, file_id: str, job_type: str, payload: dict[str, Any] | None = None
     ) -> None:
-        now = utc_now_iso()
+        now = self._now_text()
         conn = self.db.connect()
         conn.execute(
             """
@@ -852,7 +880,7 @@ class Repository:
     def update_job_state(
         self, file_id: str, job_type: str, status: str, error: str | None = None
     ) -> None:
-        now = utc_now_iso()
+        now = self._now_text()
         conn = self.db.connect()
         conn.execute(
             """
@@ -881,12 +909,16 @@ class Repository:
         The comparison runs on text. A row from an older version may lack the microsecond
         fraction. That form means fraction zero and sorts before every fraction of the same
         second, since "+" sorts before ".". Text order therefore still equals time order.
+
+        A row created after now came from a clock that ran ahead. Its expiry is not
+        trustworthy, so the lookup treats it as absent and the next write replaces it.
         """
-        now = utc_now_iso()
+        now = self._now_text()
         conn = self.db.connect()
         row = conn.execute(
-            "SELECT response_json FROM provider_cache WHERE cache_key = ? AND expires_at > ?",
-            (cache_key, now),
+            "SELECT response_json FROM provider_cache "
+            "WHERE cache_key = ? AND expires_at > ? AND created_at <= ?",
+            (cache_key, now, now),
         ).fetchone()
         if not row:
             return None
@@ -904,7 +936,7 @@ class Repository:
 
         expires_at_iso must carry a UTC offset. Any offset form normalizes to the stored form.
         """
-        current_time = datetime.now(UTC)
+        current_time = self._now()
         now = _format_utc_instant(current_time)
         if expires_at_iso:
             expires_at = _normalize_instant_text(expires_at_iso, "expires_at_iso")
@@ -1041,7 +1073,8 @@ class Repository:
     # Imported Libraries & Path Mappings
     # ------------------------------------------------------------------
     def upsert_imported_library(self, library: ImportedLibrary) -> ImportedLibrary:
-        """Insert or update an ImportedLibrary row."""
+        """Insert or update an ImportedLibrary row. Returns the row as stored."""
+        library = replace(library, imported_at=self._stamp(library.imported_at, "imported_at"))
         conn = self.db.connect()
         conn.execute(
             """
