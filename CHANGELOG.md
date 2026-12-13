@@ -5,7 +5,38 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.104.0] (2026-12-12)
+## [0.104.0] (2026-12-13)
+
+### Added
+
+- New tests cover the 12 HIGH findings of the test suite review. The change adds 12 test files and edits no existing test.
+- `test_crash_recovery_after_restart.py` reopens the library after a crashed single write, batch write, and transcode. Recovery restores each original file.
+- `test_restore_backup_guards.py` covers the restore refusals for a backup outside the backup folder, a missing backup, and a `..` path.
+- `test_launch_storage_migration.py` launches the app on an older library and on a newer library. The older library migrates with a verified backup. The newer library goes through the Restore prompt.
+- `test_launch_interrupted_write_recovery.py` launches the app after a crashed write and restores the file through the recovery dialog.
+- `test_migration_prior_versions.py` migrates populated libraries from schema versions 3 to 5. Each keeps its rows and gains the newer columns with defaults.
+- `test_forget_credentials_partial_failure.py` checks that one rejected keyring delete leaves the other deletes in place.
+- `test_m4a_written_atom_bytes.py` compares the written M4A atoms with spec bytes.
+- `test_mp4_writer_relocation.py` checks chunk offset relocation and each M4A write refusal.
+- `test_id3v2_extended_header_flags.py` covers ID3v2 extended headers, frame format flags, status flags, and v2.3 rendering.
+- `test_id3_txxx_field_names.py` checks the literal ID3 frame IDs and TXXX descriptions for MP3, WAV, and AIFF.
+- `test_usb_reconnect_mount_guard.py` and `test_usb_real_symlink_refusals.py` cover the mount root guard on reconnect and the refusal of real symlinks that leave the export root.
+- `services/library_import/m3u_folder_reader.py` reads a folder tree of `.m3u` and `.m3u8` playlists (IMPORT-7, #260). Each playlist file becomes a playlist. Each subfolder above a playlist becomes a playlist folder.
+- The walk stays inside the chosen folder and follows no link. The reader never enters a linked folder. Each subfolder must also resolve inside the chosen folder before the walk enters it. The reader reports and skips a linked playlist file.
+- The walk stops at the eight-level folder depth that playlist folders allow. The reader reports each folder one level below the limit. The walk never enters such a folder. Its subfolders stay unlisted.
+- The reader refuses a tree with more than 1,000 playlist files or more than 10,000 folders. Skipped folders count toward the folder limit. The reader also refuses a chosen folder that is a link.
+- The reader reports a malformed playlist file with its reason. The rest of the tree still imports.
+- The folder result gathers the stream and network share entries that every playlist file left out.
+- No screen or service calls the folder reader yet. The import plan stores no playlists so far.
+- `tests/unit/test_m3u_folder_reader.py` covers the cases above. One test exports a tree through the batch tree export and reads it back.
+
+### Changed
+
+- `test_launch_interrupted_write_recovery.py` replaces `RecoveryDialog.exec` with a stand-in that clicks the real Restore button. The test runs no nested Qt event loop.
+- The version advances from 0.103.0 to 0.103.1, 0.103.2, and then 0.104.0 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+- The 0.103.2 test additions from #414 join this entry under 0.104.0. Main advanced from 0.103.0 to 0.103.2 for those changes.
+
+## [0.103.0] (2026-12-12)
 
 ### Fixed
 
@@ -19,19 +50,10 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 
 - `Repository` accepts an optional keyword-only `clock` that returns a timezone-aware datetime. Without it the repository reads the system clock.
-- `services/library_import/m3u_folder_reader.py` reads a folder tree of `.m3u` and `.m3u8` playlists (IMPORT-7, #260). Each playlist file becomes a playlist. Each subfolder above a playlist becomes a playlist folder.
-- The walk stays inside the chosen folder and follows no link. The reader never enters a linked folder. Each subfolder must also resolve inside the chosen folder before the walk enters it. The reader reports and skips a linked playlist file.
-- The walk stops at the eight-level folder depth that playlist folders allow. The reader reports each folder one level below the limit. The walk never enters such a folder. Its subfolders stay unlisted.
-- The reader refuses a tree with more than 1,000 playlist files or more than 10,000 folders. The reader also refuses a chosen folder that is a link.
-- The reader reports a malformed playlist file with its reason. The rest of the tree still imports.
-- The folder result gathers the stream and network share entries that every playlist file left out.
-- No screen or service calls the folder reader yet. The import plan stores no playlists so far.
-- `tests/unit/test_m3u_folder_reader.py` covers the cases above. One test exports a tree through the batch tree export and reads it back.
 
 ### Changed
 
-- The version advances from 0.102.0 to 0.103.0 and then 0.104.0 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
-- The 0.103.0 time fixes from #407 join this entry under 0.104.0. Main advanced from 0.102.0 to 0.103.0 for those changes.
+- The version advances from 0.102.0 to 0.103.0 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
 
 ## [0.102.0] (2026-12-11)
 
