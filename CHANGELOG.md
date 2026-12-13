@@ -5,6 +5,27 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.101.8] (2026-12-13)
+
+### Added
+
+- New tests cover the 12 HIGH findings of the test suite review. The change adds 12 test files and edits no existing test.
+- `test_crash_recovery_after_restart.py` reopens the library after a crashed single write, batch write, and transcode. Recovery restores each original file.
+- `test_restore_backup_guards.py` covers the restore refusals for a backup outside the backup folder, a missing backup, and a `..` path.
+- `test_launch_storage_migration.py` launches the app on an older library and on a newer library. The older library migrates with a verified backup. The newer library goes through the Restore prompt.
+- `test_launch_interrupted_write_recovery.py` launches the app after a crashed write and restores the file through the recovery dialog.
+- `test_migration_prior_versions.py` migrates populated libraries from schema versions 3 to 5. Each keeps its rows and gains the newer columns with defaults.
+- `test_forget_credentials_partial_failure.py` checks that one rejected keyring delete leaves the other deletes in place.
+- `test_m4a_written_atom_bytes.py` compares the written M4A atoms with spec bytes.
+- `test_mp4_writer_relocation.py` checks chunk offset relocation and each M4A write refusal.
+- `test_id3v2_extended_header_flags.py` covers ID3v2 extended headers, frame format flags, status flags, and v2.3 rendering.
+- `test_id3_txxx_field_names.py` checks the literal ID3 frame IDs and TXXX descriptions for MP3, WAV, and AIFF.
+- `test_usb_reconnect_mount_guard.py` and `test_usb_real_symlink_refusals.py` cover the mount root guard on reconnect and the refusal of real symlinks that leave the export root.
+
+### Changed
+
+- The version advances from 0.101.7 to 0.101.8 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+
 ## [0.101.7] (2026-12-05)
 
 ### Fixed
