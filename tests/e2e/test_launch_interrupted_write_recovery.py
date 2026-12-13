@@ -12,8 +12,7 @@ from pathlib import Path
 from typing import Any, Final
 
 import pytest
-from PySide6.QtCore import QTimer
-from PySide6.QtWidgets import QApplication, QMessageBox, QPushButton, QWidget
+from PySide6.QtWidgets import QDialog, QMessageBox, QPushButton, QWidget
 
 from infiniteprep import main as main_module
 from infiniteprep import storage_paths
@@ -40,7 +39,6 @@ TRACK_TAGS = {"artist": "Old", "title": "Interrupted"}
 NEW_ARTIST = "Sasha"
 RESTORE_BUTTON_LABEL = "Restore from backup"
 FILE_COLUMN: Final[int] = RECOVERY_COLUMNS.index("File")
-POLL_INTERVAL_MS = 50
 
 
 @dataclass(frozen=True)
@@ -53,33 +51,28 @@ class SeededWrite:
 
 @dataclass
 class RecoveryDriver:
-    """Press Restore in the real RecoveryDialog once it becomes the active modal widget."""
+    """Press Restore in the real RecoveryDialog in place of its modal event loop.
+
+    The launch calls exec on the dialog. The stand-in exec runs no nested Qt event loop. It
+    clicks the real row button and returns the result. The dialog stand-ins in
+    test_desktop_launch_workflow.py follow the same pattern.
+    """
 
     listed_files: list[str] = field(default_factory=list)
     pressed_labels: list[str] = field(default_factory=list)
-    active: bool = True
 
-    def start(self) -> None:
-        """Queue the first poll. It runs when the dialog starts its event loop."""
-        QTimer.singleShot(0, self.poll)
+    def install(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Replace RecoveryDialog.exec with the stand-in for this test."""
 
-    def stop(self) -> None:
-        """Turn later polls into no-ops once the launch has returned."""
-        self.active = False
+        # A plain function on the class receives the dialog as its first argument. A bound
+        # method of the driver would not receive the dialog.
+        def exec_stand_in(dialog: RecoveryDialog) -> int:
+            return self.press_restore(dialog)
 
-    def poll(self) -> None:
-        """Drive the dialog when it is modal, or poll again while the launch runs."""
-        if not self.active:
-            return
-        dialog = QApplication.activeModalWidget()
-        if not isinstance(dialog, RecoveryDialog):
-            QTimer.singleShot(POLL_INTERVAL_MS, self.poll)
-            return
-        self.active = False
-        self.press_restore(dialog)
+        monkeypatch.setattr(RecoveryDialog, "exec", exec_stand_in)
 
-    def press_restore(self, dialog: RecoveryDialog) -> None:
-        """Record the listed files, then click the Restore button of the first row."""
+    def press_restore(self, dialog: RecoveryDialog) -> int:
+        """Record the listed files, click the Restore button of the first row, and return."""
         table = dialog.table
         self.listed_files = [table.item(row, FILE_COLUMN).text() for row in range(table.rowCount())]
         button = table.cellWidget(0, COLUMN_RESTORE)
@@ -87,8 +80,9 @@ class RecoveryDriver:
             self.pressed_labels.append(button.text())
             button.click()
         # A failed restore keeps the dialog open. Closing it lets the assertions report why.
-        if dialog.isVisible():
+        if dialog.result() != QDialog.DialogCode.Accepted:
             dialog.reject()
+        return dialog.result()
 
 
 @pytest.fixture
@@ -128,13 +122,12 @@ def seed_interrupted_write(track: Path, monkeypatch: pytest.MonkeyPatch) -> Seed
     return SeededWrite(asset.id, operation_id)
 
 
-def launch_with_driver(qtbot: Any, record: LaunchRecord, driver: RecoveryDriver) -> MainWindow:
+def launch_with_driver(
+    qtbot: Any, record: LaunchRecord, driver: RecoveryDriver, monkeypatch: pytest.MonkeyPatch
+) -> MainWindow:
     """Run launch_desktop_app while the driver answers the recovery dialog."""
-    driver.start()
-    try:
-        assert main_module.launch_desktop_app() == EXEC_EXIT_CODE
-    finally:
-        driver.stop()
+    driver.install(monkeypatch)
+    assert main_module.launch_desktop_app() == EXEC_EXIT_CODE
     [window] = record.windows
     qtbot.addWidget(window)
     return window
@@ -153,7 +146,7 @@ def test_launch_recovery_restores_interrupted_write(
     messages = record_recovery_messages(monkeypatch)
     driver = RecoveryDriver()
 
-    window = launch_with_driver(qtbot, launch_record, driver)
+    window = launch_with_driver(qtbot, launch_record, driver, monkeypatch)
 
     assert driver.listed_files == [TRACK_NAME]
     assert driver.pressed_labels == [RESTORE_BUTTON_LABEL]

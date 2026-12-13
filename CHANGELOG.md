@@ -5,7 +5,7 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.103.1] (2026-12-13)
+## [0.103.2] (2026-12-13)
 
 ### Added
 
@@ -24,7 +24,8 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- The version advances from 0.103.0 to 0.103.1 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+- `test_launch_interrupted_write_recovery.py` replaces `RecoveryDialog.exec` with a stand-in that clicks the real Restore button. The test runs no nested Qt event loop.
+- The version advances from 0.103.0 to 0.103.1 and then 0.103.2 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
 
 ## [0.103.0] (2026-12-12)
 
