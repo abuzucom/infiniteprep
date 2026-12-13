@@ -58,10 +58,12 @@ V23_VALUE_SEPARATOR: Final[str] = "/"
 FRAME_ID_RE: Final[re.Pattern[bytes]] = re.compile(rb"[A-Z0-9]{3,4}")
 # A whole v2.4 timestamp: yyyy[-MM[-dd[THH[:mm[:ss[.fraction]]][Z or UTC offset]]]]. The
 # offset only follows a time. The fraction starts with a dot and holds digits only, and every
-# other part has a fixed width, so the optional groups cannot backtrack.
+# other part has a fixed width, so the optional groups cannot backtrack. re.ASCII limits
+# \d to ASCII digits. int() accepts other Unicode digits and would pass them to v2.3 frames.
 TDRC_RE: Final[re.Pattern[str]] = re.compile(
     r"(\d{4})(?:-(\d{2})(?:-(\d{2})(?:T(\d{2})(?::(\d{2})(?::(\d{2})(?:\.\d+)?)?)?"
-    r"(?:Z|[+-]\d{2}(?::?\d{2})?)?)?)?)?"
+    r"(?:Z|[+-]\d{2}(?::?\d{2})?)?)?)?)?",
+    re.ASCII,
 )
 DATE_FRAMES: Final[frozenset[str]] = frozenset({"TDRC", "TDOR"})
 # A UTC leap second reads as second 60. datetime.time stops at 59, so the check uses 59.

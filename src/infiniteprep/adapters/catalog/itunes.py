@@ -14,6 +14,7 @@ import re
 import urllib.error
 import urllib.request
 from collections.abc import Callable
+from datetime import UTC, datetime
 from typing import Any, Final
 
 from infiniteprep.adapters import http_json
@@ -70,9 +71,14 @@ CACHED_RESULT_FIELDS: Final[tuple[str, ...]] = (
     "releaseDate",
     "trackTimeMillis",
 )
-RELEASE_YEAR_RE: Final[re.Pattern[str]] = re.compile(r"^(\d{4})")
-# A row without a release date sorts after every dated row.
+# The class names ASCII digits, because \d also matches other Unicode decimal digits.
+RELEASE_YEAR_RE: Final[re.Pattern[str]] = re.compile(r"^([0-9]{4})")
+# Exported placeholder text for a missing release date. Other modules may import it.
 MISSING_RELEASE_DATE: Final[str] = "9999-99-99"
+# A row without a readable release date sorts after every dated row.
+DATED_ROW_RANK: Final[int] = 0
+UNDATED_ROW_RANK: Final[int] = 1
+LATEST_INSTANT: Final[datetime] = datetime.max.replace(tzinfo=UTC)
 
 
 class RequestLimiter(http_json.RequestLimiter):
@@ -137,6 +143,26 @@ def _duration_seconds(value: Any) -> float | None:
     if not math.isfinite(float(value)) or value <= 0:
         return None
     return float(value) / 1000.0
+
+
+def _release_instant(release_date: str) -> datetime | None:
+    """Return the release date as a UTC instant, or None when it does not parse.
+
+    iTunes Search writes releaseDate in UTC. A value without an offset counts as UTC.
+    """
+    if not release_date:
+        return None
+    try:
+        parsed = datetime.fromisoformat(release_date)
+    except ValueError:
+        return None
+    if parsed.utcoffset() is None:
+        return parsed.replace(tzinfo=UTC)
+    try:
+        return parsed.astimezone(UTC)
+    except OverflowError:
+        # An offset can move a date at year 1 or 9999 past the datetime range.
+        return None
 
 
 def _cacheable_payload(payload: dict[str, Any]) -> dict[str, Any]:
@@ -281,12 +307,16 @@ class ItunesSearchAdapter:
         artist_score, title_score = self._row_field_scores(row, query)
         return (artist_score + title_score) / 2.0
 
-    def _row_date_key(self, row: dict[str, Any]) -> tuple[str, str]:
-        """Return the sort key that puts the earliest release date first."""
-        release_date = _text(row.get("releaseDate"))
-        if not release_date:
-            return (MISSING_RELEASE_DATE, _identifier(row.get("trackId")))
-        return (release_date, _identifier(row.get("trackId")))
+    def _row_date_key(self, row: dict[str, Any]) -> tuple[int, datetime, str]:
+        """Return the sort key that puts the earliest release instant first.
+
+        A row without a readable release date ranks after every dated row.
+        """
+        track_id = _identifier(row.get("trackId"))
+        released = _release_instant(_text(row.get("releaseDate")))
+        if released is None:
+            return (UNDATED_ROW_RANK, LATEST_INSTANT, track_id)
+        return (DATED_ROW_RANK, released, track_id)
 
     def _candidate_from_row(
         self,

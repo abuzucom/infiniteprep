@@ -5,7 +5,7 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.101.8] (2026-12-13)
+## [0.103.1] (2026-12-13)
 
 ### Added
 
@@ -24,7 +24,50 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- The version advances from 0.101.7 to 0.101.8 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+- The version advances from 0.103.0 to 0.103.1 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+
+## [0.103.0] (2026-12-12)
+
+### Fixed
+
+- The library import dialog shows "Unknown" for a file time outside the calendar range. The conversion raised an error and stopped the dialog.
+- The ID3v2.4 date pattern and the iTunes year pattern accept ASCII digits only. Other Unicode digits reached v2.3 date frames and release years.
+- The repository stores every caller timestamp in the fixed-width UTC form. A value without a UTC offset raises `ValueError`. Text order of the time columns now equals time order across offsets.
+- A locked approved field still validates the caller timestamp. The lock returned the stored row before the check ran.
+- A cached provider response created after the current time counts as absent. A row from a clock that ran ahead no longer outlives its lifetime.
+- The iTunes adapter breaks score ties by the parsed release instant. A row with an unreadable date ranks last.
+
+### Added
+
+- `Repository` accepts an optional keyword-only `clock` that returns a timezone-aware datetime. Without it the repository reads the system clock.
+
+### Changed
+
+- The version advances from 0.102.0 to 0.103.0 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+
+## [0.102.0] (2026-12-11)
+
+### Added
+
+- `services/library_import/m3u_reader.py` reads one `.m3u` or `.m3u8` playlist file into the import model (IMPORT-7, #260). The reader handles extended and plain files.
+- A relative entry joins the folder of the playlist. An absolute entry keeps its text. A file URL decodes to its local path. A missing file stays unresolved for the relocation step.
+- The reader treats each file as untrusted. It refuses a link, another file suffix, a file over 8 MiB, binary data, and an entry with a control character. An `.m3u8` file must hold UTF-8. An `.m3u` file falls back to strict Windows-1252.
+- The reader reports stream URLs. The playlist holds no stream entry.
+- The reader reports network share entries such as `\\host\share` and `file://host/share`. The playlist holds no share entry. Resolving a share path on Windows opens a connection to the named host.
+- No screen or service calls the reader yet. The import plan stores no playlists so far.
+- `tests/unit/test_m3u_playlist_reader.py` covers the cases above.
+
+### Changed
+
+- `cryptography` moves from 50.0.2 to 51.0.1 in the lock. The package reaches only the Linux build through `keyring` and `SecretStorage`. The application imports no `cryptography` module.
+- `PySide6` and `shiboken6` stay at 6.12.0. Qt Multimedia in 6.12.1 loads `libva-drm.so.2` on Linux. The CI runners and the Linux bundle carry no such library.
+- `platformdirs` moves to 4.14.9. The release changes Android path detection only.
+- `coverage` moves to 7.18.0 in the development dependencies and the lock.
+- The SBOM lock moves `cyclonedx-bom` to 9.0.2, `cyclonedx-python-lib` to 11.14.0, `idna` to 3.21, and `lxml` to 6.2.1. The `lxml` release carries security fixes. Its entry keeps the five CPython 3.12 wheels for the package-build runners, as the 6.1.3 entry did.
+- `idna` 3.21 requires Python 3.10 or newer. The SBOM build runs on Python 3.12.
+- `NOTICE` and the technical decision record name the new `cryptography` and `platformdirs` versions.
+- The version advances from 0.101.7 to 0.101.8 and then 0.102.0 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+- The 0.101.8 dependency changes from #406 join this entry under 0.102.0. Main advanced from 0.101.7 to 0.101.8 for those changes.
 
 ## [0.101.7] (2026-12-05)
 
