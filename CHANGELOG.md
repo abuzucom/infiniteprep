@@ -5,7 +5,7 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.103.2] (2026-12-13)
+## [0.104.0] (2026-12-13)
 
 ### Added
 
@@ -21,11 +21,20 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `test_id3v2_extended_header_flags.py` covers ID3v2 extended headers, frame format flags, status flags, and v2.3 rendering.
 - `test_id3_txxx_field_names.py` checks the literal ID3 frame IDs and TXXX descriptions for MP3, WAV, and AIFF.
 - `test_usb_reconnect_mount_guard.py` and `test_usb_real_symlink_refusals.py` cover the mount root guard on reconnect and the refusal of real symlinks that leave the export root.
+- `services/library_import/m3u_folder_reader.py` reads a folder tree of `.m3u` and `.m3u8` playlists (IMPORT-7, #260). Each playlist file becomes a playlist. Each subfolder above a playlist becomes a playlist folder.
+- The walk stays inside the chosen folder and follows no link. The reader never enters a linked folder. Each subfolder must also resolve inside the chosen folder before the walk enters it. The reader reports and skips a linked playlist file.
+- The walk stops at the eight-level folder depth that playlist folders allow. The reader reports each folder one level below the limit. The walk never enters such a folder. Its subfolders stay unlisted.
+- The reader refuses a tree with more than 1,000 playlist files or more than 10,000 folders. Skipped folders count toward the folder limit. The reader also refuses a chosen folder that is a link.
+- The reader reports a malformed playlist file with its reason. The rest of the tree still imports.
+- The folder result gathers the stream and network share entries that every playlist file left out.
+- No screen or service calls the folder reader yet. The import plan stores no playlists so far.
+- `tests/unit/test_m3u_folder_reader.py` covers the cases above. One test exports a tree through the batch tree export and reads it back.
 
 ### Changed
 
 - `test_launch_interrupted_write_recovery.py` replaces `RecoveryDialog.exec` with a stand-in that clicks the real Restore button. The test runs no nested Qt event loop.
-- The version advances from 0.103.0 to 0.103.1 and then 0.103.2 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+- The version advances from 0.103.0 to 0.103.1, 0.103.2, and then 0.104.0 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+- The 0.103.2 test additions from #414 join this entry under 0.104.0. Main advanced from 0.103.0 to 0.103.2 for those changes.
 
 ## [0.103.0] (2026-12-12)
 
