@@ -21,7 +21,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `Repository` accepts an optional keyword-only `clock` that returns a timezone-aware datetime. Without it the repository reads the system clock.
 - `services/library_import/m3u_folder_reader.py` reads a folder tree of `.m3u` and `.m3u8` playlists (IMPORT-7, #260). Each playlist file becomes a playlist. Each subfolder above a playlist becomes a playlist folder.
 - The walk stays inside the chosen folder and follows no link. The reader never enters a linked folder. Each subfolder must also resolve inside the chosen folder before the walk enters it. The reader reports and skips a linked playlist file.
-- The walk stops at the eight-level folder depth that playlist folders allow. The reader reports and skips each deeper folder.
+- The walk stops at the eight-level folder depth that playlist folders allow. The reader reports each folder one level below the limit. The walk never enters such a folder. Its subfolders stay unlisted.
 - The reader refuses a tree with more than 1,000 playlist files or more than 10,000 folders. The reader also refuses a chosen folder that is a link.
 - The reader reports a malformed playlist file with its reason. The rest of the tree still imports.
 - The folder result gathers the stream and network share entries that every playlist file left out.
