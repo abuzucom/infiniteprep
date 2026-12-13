@@ -14,7 +14,11 @@ from pathlib import Path
 from typing import Final
 
 from infiniteprep.db.collections import MAX_FOLDER_DEPTH
-from infiniteprep.services.library_import.filesystem import is_link_or_junction, real_children
+from infiniteprep.services.library_import.filesystem import (
+    is_link_or_junction,
+    real_children,
+    resolve_inside_root,
+)
 from infiniteprep.services.library_import.m3u_reader import (
     PLAYLIST_SUFFIXES,
     PlaylistReadError,
@@ -93,8 +97,9 @@ def read_playlist_folder(folder: Path) -> PlaylistFolder:
         current, folder_path = pending.pop()
         _count_folder(walk)
         _read_files(walk, current, folder_path)
-        children = real_children(current)
-        if len(folder_path) == MAX_FOLDER_DEPTH:
+        children = _contained_children(walk, current)
+        # The guard holds for any path length, so a lower limit still stops the walk.
+        if len(folder_path) >= MAX_FOLDER_DEPTH:
             walk.skipped_folders.extend(str(child) for child in children)
             continue
         # The stack pops the last entry first, so the reversed push keeps name order.
@@ -161,6 +166,22 @@ def _count_folder(walk: _Walk) -> None:
             f"The folder {walk.root.name} holds more than {MAX_SCANNED_FOLDERS} folders. "
             "Choose the folder that holds the playlists."
         )
+
+
+def _contained_children(walk: _Walk, current: Path) -> list[Path]:
+    """Return the real subfolders of one folder that resolve inside the root.
+
+    real_children already leaves links and junctions out. The resolved check
+    adds a second layer for a reparse point that the link check misses. A
+    subfolder that resolves outside the root lands in skipped_folders.
+    """
+    contained: list[Path] = []
+    for child in real_children(current):
+        if resolve_inside_root(child, walk.root) is None:
+            walk.skipped_folders.append(str(child))
+            continue
+        contained.append(child)
+    return contained
 
 
 def _read_files(walk: _Walk, current: Path, folder_path: tuple[str, ...]) -> None:
