@@ -126,6 +126,19 @@ def test_malformed_file_is_reported(tmp_path: Path) -> None:
     assert "UTF-8" in skipped.reason
 
 
+def test_streams_and_shares_reach_result(tmp_path: Path) -> None:
+    """The stream and share entries of every playlist file reach the folder result."""
+    root = tmp_path / "crates"
+    write_playlist(root, "A.m3u8", ["http://radio.example/live", "/music/a.mp3"])
+    write_playlist(root / "Sub", "B.m3u8", ["//nas/share/b.mp3", "rtsp://cam.example/x"])
+
+    result = read_playlist_folder(root)
+
+    assert result.skipped_streams == ("http://radio.example/live", "rtsp://cam.example/x")
+    assert result.skipped_shares == ("//nas/share/b.mp3",)
+    assert [playlist.track_paths for playlist in result.playlists] == [("/music/a.mp3",), ()]
+
+
 def test_linked_root_is_refused(tmp_path: Path) -> None:
     """A chosen folder that is itself a link is refused."""
     real = tmp_path / "real"

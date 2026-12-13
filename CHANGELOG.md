@@ -14,6 +14,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The walk stops at the eight-level folder depth that playlist folders allow. The reader reports and skips each deeper folder.
 - The reader refuses a tree with more than 1,000 playlist files or more than 10,000 folders. The reader also refuses a chosen folder that is a link.
 - The reader reports a malformed playlist file with its reason. The rest of the tree still imports.
+- The folder result gathers the stream and network share entries that every playlist file left out.
 - No screen or service calls the folder reader yet. The import plan stores no playlists so far.
 - `tests/unit/test_m3u_folder_reader.py` covers the cases above. One test exports a tree through the batch tree export and reads it back.
 

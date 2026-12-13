@@ -52,13 +52,17 @@ class PlaylistFolder:
     """The playlists and the playlist folders read from one folder tree.
 
     folders holds every folder path above a playlist, outermost first, in
-    walk order. skipped_folders holds the folders below the depth limit.
+    walk order. skipped_folders holds the folders below the depth limit. The
+    walk never enters them, so their subfolders cost no scan. skipped_streams
+    and skipped_shares hold the entries every playlist file left out.
     """
 
     playlists: tuple[ImportedPlaylist, ...] = ()
     folders: tuple[tuple[str, ...], ...] = ()
     skipped_files: tuple[SkippedPlaylistFile, ...] = ()
     skipped_folders: tuple[str, ...] = ()
+    skipped_streams: tuple[str, ...] = ()
+    skipped_shares: tuple[str, ...] = ()
 
 
 @dataclass
@@ -69,6 +73,8 @@ class _Walk:
     playlists: list[ImportedPlaylist] = field(default_factory=list)
     skipped_files: list[SkippedPlaylistFile] = field(default_factory=list)
     skipped_folders: list[str] = field(default_factory=list)
+    skipped_streams: list[str] = field(default_factory=list)
+    skipped_shares: list[str] = field(default_factory=list)
     file_count: int = 0
     folder_count: int = 0
 
@@ -98,6 +104,8 @@ def read_playlist_folder(folder: Path) -> PlaylistFolder:
         folders=_folders_above(walk.playlists),
         skipped_files=tuple(walk.skipped_files),
         skipped_folders=tuple(walk.skipped_folders),
+        skipped_streams=tuple(walk.skipped_streams),
+        skipped_shares=tuple(walk.skipped_shares),
     )
 
 
@@ -109,11 +117,17 @@ class M3uFolderImporter:
     def read_library(self, source_path: Path) -> SourceLibrary:
         """Return a library that holds every playlist, every folder, and each track once."""
         result = read_playlist_folder(source_path)
-        if result.skipped_files or result.skipped_folders:
+        skipped_counts = (
+            len(result.skipped_files),
+            len(result.skipped_folders),
+            len(result.skipped_streams),
+            len(result.skipped_shares),
+        )
+        if any(skipped_counts):
             logger.info(
-                "Playlist folder import skipped %d files and %d folders.",
-                len(result.skipped_files),
-                len(result.skipped_folders),
+                "Playlist folder import skipped %d files, %d folders, %d stream entries, "
+                "and %d network share entries.",
+                *skipped_counts,
             )
         unique_paths: dict[str, None] = {}
         for playlist in result.playlists:
@@ -164,6 +178,8 @@ def _read_files(walk: _Walk, current: Path, folder_path: tuple[str, ...]) -> Non
             walk.skipped_files.append(SkippedPlaylistFile(path=str(candidate), reason=str(error)))
             continue
         walk.playlists.append(result.playlist)
+        walk.skipped_streams.extend(result.skipped_streams)
+        walk.skipped_shares.extend(result.skipped_shares)
 
 
 def _playlist_files(current: Path) -> list[Path]:
