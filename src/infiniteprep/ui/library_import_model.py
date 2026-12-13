@@ -62,7 +62,12 @@ def format_timestamp(timestamp: float | None) -> str:
     """Return the last-modified time as plain text in the local time zone."""
     if timestamp is None:
         return VERSION_UNKNOWN_TEXT
-    moment = datetime.fromtimestamp(timestamp, tz=UTC).astimezone()
+    try:
+        moment = datetime.fromtimestamp(timestamp, tz=UTC).astimezone()
+    except (OverflowError, OSError, ValueError):
+        # Some volumes report a file time outside the calendar range. The row shows the
+        # unknown text instead of stopping the dialog.
+        return VERSION_UNKNOWN_TEXT
     return moment.strftime(TIMESTAMP_FORMAT)
 
 

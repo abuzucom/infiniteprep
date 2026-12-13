@@ -5,12 +5,22 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.103.0] (2026-12-12)
+## [0.104.0] (2026-12-12)
+
+### Fixed
+
+- The library import dialog shows "Unknown" for a file time outside the calendar range. The conversion raised an error and stopped the dialog.
+- The ID3v2.4 date pattern and the iTunes year pattern accept ASCII digits only. Other Unicode digits reached v2.3 date frames and release years.
+- The repository stores every caller timestamp in the fixed-width UTC form. A value without a UTC offset raises `ValueError`. Text order of the time columns now equals time order across offsets.
+- A locked approved field still validates the caller timestamp. The lock returned the stored row before the check ran.
+- A cached provider response created after the current time counts as absent. A row from a clock that ran ahead no longer outlives its lifetime.
+- The iTunes adapter breaks score ties by the parsed release instant. A row with an unreadable date ranks last.
 
 ### Added
 
+- `Repository` accepts an optional keyword-only `clock` that returns a timezone-aware datetime. Without it the repository reads the system clock.
 - `services/library_import/m3u_folder_reader.py` reads a folder tree of `.m3u` and `.m3u8` playlists (IMPORT-7, #260). Each playlist file becomes a playlist. Each subfolder above a playlist becomes a playlist folder.
-- The walk stays inside the chosen folder and follows no link. The reader never enters a linked folder. The reader reports and skips a linked playlist file.
+- The walk stays inside the chosen folder and follows no link. The reader never enters a linked folder. Each subfolder must also resolve inside the chosen folder before the walk enters it. The reader reports and skips a linked playlist file.
 - The walk stops at the eight-level folder depth that playlist folders allow. The reader reports and skips each deeper folder.
 - The reader refuses a tree with more than 1,000 playlist files or more than 10,000 folders. The reader also refuses a chosen folder that is a link.
 - The reader reports a malformed playlist file with its reason. The rest of the tree still imports.
@@ -20,7 +30,8 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- The version advances from 0.102.0 to 0.103.0 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+- The version advances from 0.102.0 to 0.103.0 and then 0.104.0 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+- The 0.103.0 time fixes from #407 join this entry under 0.104.0. Main advanced from 0.102.0 to 0.103.0 for those changes.
 
 ## [0.102.0] (2026-12-11)
 
