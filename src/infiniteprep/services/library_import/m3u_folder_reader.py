@@ -102,7 +102,8 @@ def read_playlist_folder(folder: Path) -> PlaylistFolder:
         children = _contained_children(walk, current)
         # The guard holds for any path length, so a lower limit still stops the walk.
         if len(folder_path) >= MAX_FOLDER_DEPTH:
-            walk.skipped_folders.extend(str(child) for child in children)
+            for child in children:
+                _skip_folder(walk, child)
             continue
         # The stack pops the last entry first, so the reversed push keeps name order.
         pending.extend((child, (*folder_path, child.name)) for child in reversed(children))
@@ -170,6 +171,15 @@ def _count_folder(walk: _Walk) -> None:
         )
 
 
+def _skip_folder(walk: _Walk, folder: Path) -> None:
+    """Report one folder the walk leaves out and count it toward the folder limit.
+
+    The count keeps skipped_folders as bounded as the walk itself.
+    """
+    _count_folder(walk)
+    walk.skipped_folders.append(str(folder))
+
+
 def _contained_children(walk: _Walk, current: Path) -> list[Path]:
     """Return the real subfolders of one folder that resolve inside the root.
 
@@ -180,7 +190,7 @@ def _contained_children(walk: _Walk, current: Path) -> list[Path]:
     contained: list[Path] = []
     for child in real_children(current):
         if resolve_inside_root(child, walk.root) is None:
-            walk.skipped_folders.append(str(child))
+            _skip_folder(walk, child)
             continue
         contained.append(child)
     return contained

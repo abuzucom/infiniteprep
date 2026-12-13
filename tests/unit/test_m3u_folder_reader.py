@@ -11,6 +11,7 @@ from infiniteprep.db.connection import DatabaseManager
 from infiniteprep.db.repositories import Repository
 from infiniteprep.domain.enums import AudioFormat
 from infiniteprep.domain.models import FileAsset
+from infiniteprep.services.library_import import m3u_folder_reader
 from infiniteprep.services.library_import.importer import LibraryImporter
 from infiniteprep.services.library_import.m3u_folder_reader import (
     MAX_PLAYLIST_FILES,
@@ -82,6 +83,22 @@ def test_file_count_limit_stops(tmp_path: Path) -> None:
         (root / f"P{index}.m3u8").write_bytes(b"/music/a.mp3\n")
 
     with pytest.raises(PlaylistFolderError, match=str(MAX_PLAYLIST_FILES)):
+        read_playlist_folder(root)
+
+
+def test_skipped_folders_count_toward_limit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Folders skipped at the depth limit count toward the folder limit."""
+    root = tmp_path / "crates"
+    deepest = root.joinpath(*[f"L{level}" for level in range(1, MAX_FOLDER_DEPTH + 1)])
+    for index in range(4):
+        (deepest / f"Below{index}").mkdir(parents=True)
+    walked_folders = MAX_FOLDER_DEPTH + 1
+    # A low limit keeps the tree small. The walk enters nine folders and skips four.
+    monkeypatch.setattr(m3u_folder_reader, "MAX_SCANNED_FOLDERS", walked_folders + 3)
+
+    with pytest.raises(PlaylistFolderError, match="folders"):
         read_playlist_folder(root)
 
 
