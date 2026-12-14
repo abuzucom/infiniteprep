@@ -5,6 +5,17 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.104.1] (2026-12-14)
+
+### Changed
+
+- PySide6 moves from 6.12.0 to 6.12.1 in `pyproject.toml` and `requirements-lock.txt`. The Dependabot proposal #411 carried the change.
+  - `PySide6_Addons`, `PySide6_Essentials`, and `shiboken6` move from 6.12.0 to 6.12.1.
+  - `PySide6_Pdf` and `PySide6_WebEngine` move from 6.12.0.140 to 6.12.1.140.
+- `pyinstaller-hooks-contrib` moves from 2026.10 to 2026.11 in `requirements-lock.txt`. The Dependabot proposal #412 carried the change.
+- Each new pin keeps the SHA-256 digests from the Dependabot proposals.
+- The version advances from 0.104.0 to 0.104.1 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+
 ## [0.104.0] (2026-12-13)
 
 ### Added
