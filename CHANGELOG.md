@@ -5,6 +5,17 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.104.1] (2026-12-22)
+
+### Added
+
+- The decision register records D439 to D496. The entries number owner choices of 2026-11-15 to 2026-11-25 from the task index in issue 182. The entries also cover the KEY-1 benchmark and method candidates (#125), the IMPORT-7 and LIST-1b playlist rules (#260 and #272), and the LIST-1c export choices of 2026-12-17 (#418).
+- D465 to D468 answer Brief D2, D5, D8, and D10. Those four rows leave the open questions table.
+
+### Changed
+
+- The version advances from 0.104.0 to 0.104.1 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+
 ## [0.104.0] (2026-12-13)
 
 ### Added

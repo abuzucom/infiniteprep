@@ -494,6 +494,99 @@ reader choice.
 | D437 | `CurePortal/Cueit` (MIT) serves only as a local byte comparison against the Serato encoder output. It is no format source. A run needs a Rule 9 sign-off (issue 172). |
 | D438 | SERATO-R ends with three choice comments in issue 172. The research pushed no branch under D227 (issue 172). |
 
+## D439 to D464: owner choices of 2026-11-15
+
+The task index (issue 182) listed these choices as pending register entries.
+The KEY-1, IMPORT-7, LIST-1, and LIST-1b cards (issues 125, 260, 139, and 272)
+carry several of these choices. Each choice appears once with every issue it affects.
+
+| ID | Decision |
+| --- | --- |
+| D439 | Every supported format works in both directions and converts to any other supported format. EXPORT-7 (issue 259) carries this rule. IMPORT-7 adds an M3U and M3U8 importer under it (issues 182 and 260). |
+| D440 | No choice from the 2026-11-14 research threads stays fixed. A better source may replace, change, adapt, or improve each choice (issue 182). |
+| D441 | Downloading audio from streaming or video sites stays out of scope. That covers `yt-dlp` and TIDAL rips. InfinitePrep prepares files the DJ already owns (issue 182). |
+| D442 | VirtualDJ library support stays out for now (issue 182). |
+| D443 | Playlists and crates live in a tree of named folders. This replaces the flat-only rule of the 2026-11-06 handoff. Folders nest to a bounded depth. PR 271 sets the limit at eight levels. Moving or renaming a folder keeps its playlists and the playlist order. The design follows `ivanz/TraktorPlaylistExporter` (MIT). Its code stays out (issues 139 and 272). |
+| D444 | Importers keep the source folder tree for Traktor, rekordbox, Serato, and Mixxx. IMPORT-7 imports a chosen folder of playlist files as a folder tree. EXPORT-7 carries folders across formats and reports each target without folder support (issues 139, 259, and 260). |
+| D445 | A batch export writes one folder, or the whole tree, as folders of `.m3u8` files that mirror the tree. The export sanitizes folder and file names for every OS. Every output path stays inside the chosen destination (issues 139 and 272). |
+| D446 | A one-click action orders a playlist. The default order is key from Camelot 1A to 12B, then ascending BPM. BPM then key is the second choice. Energy ordering (D338) joins once the Energy field exists. One undo restores the previous order. Ordering leaves crates unchanged. Tracks with no key or BPM go last in the prior relative order. The design follows the `rbsort` command of `M-Igashi/baken` (MIT). No code from it enters this repository. The order choices go to the project owner before the order UI work starts (issues 139 and 272). |
+| D447 | IMPORT-1 (issue 143) holds a shared step that finds installed libraries and per-library path prefix mappings. Every importer, every exporter, and EXPORT-7 use the step and the mappings. Nothing opens before the DJ picks a library. Mapped paths stay inside chosen roots (issue 182). |
+| D448 | PLAY-R (issue 265) compares Qt Multimedia with a `sounddevice` engine. WAVE-6, PREV-1, LOOP-1, and PITCH-1 change no playback backend before PLAY-R reports (issue 182). |
+| D449 | EXPORT-7 applies the per-format timing offsets that DELAY-R (issue 253) confirms. The first is the 26 ms Traktor and rekordbox MP3 grid offset (issues 182 and 259). |
+| D450 | The app loads only pinned model files. A SHA-256 check against a digest shipped in the app runs before parsing. No model file loads from an arbitrary path or URL. GRID-4 (issue 120), MODEL-R (issue 174), and STEM-R (issue 261) follow this rule. D419 applies it to the stem model (issue 182). |
+| D451 | MODEL-R adds audio similarity embeddings for a possible similar tracks feature and an ENERGY-2 (issue 135) signal. No feature issue opens until MODEL-R reports (issue 182). |
+| D452 | `GiantSteps/giantsteps-key-dataset` is the EDM key benchmark for MODEL-R and KEY-1. It is the acceptance benchmark for both KEY-1 DSP modes once MODEL-R confirms its annotation terms. The audio stays out of this repository. It downloads only inside a CI research run (D227). KEY-1 reports the MIREX weighted score and accuracy of each mode beside the MODEL-R candidates. Unit tests keep the shared generated fixtures of INFRA-12 (issue 178) (issues 125, 174, and 182). |
+| D453 | GRID-R (issue 173) reopens to assess GiantSteps tempo beside option 2. MODEL-R gains a tempo octave check task for GRID-1 (issue 117) with DeepRhythm as a candidate. MODEL-R records KeyMyna as an ideas-only reference. Benchmark terms need confirmation before any use (issue 182). |
+| D454 | KEY-1 measures `izag8216/key-detect` (MIT) on GiantSteps key as a candidate for the windowed mode, beside the current DSP mode. The candidate uses harmonic and percussive separation, CQT chroma, and Pearson correlation against the 24 Krumhansl-Kessler profiles, with a confidence and alternatives. A port keeps the MIT notice. A port starts with a read of its `THIRD_PARTY_LICENSES` file (issues 125 and 182). |
+| D455 | KEY-1 estimates the tuning offset of each track from A440 and shows it with the key. KEY-3 (issue 127) and PREV-1 (issue 100) receive the offset. `4esv/pianito` (MIT) is a reference for YIN pitch tracking with an octave check (issues 125 and 182). |
+| D456 | The KEY-1 benchmark run compares binary, Krumhansl-Schmuckler, and harmonic templates with STFT, CQT, and CENS chroma. It reports the combination the DSP modes use. `WWW0828/MIR-HW1` has no license. It supplies ideas only, and no code from it enters this repository (issues 125 and 182). |
+| D457 | GRID-3 (issue 119) stores meter. GRID-10 (issue 268) detects it (issue 182). |
+| D458 | FMT-3, FMT-5, and FMT-6 port the `Borewit/music-metadata` M4A, Ogg, and ADTS writers to Python with a `NOTICE` credit. FMT-4 extends the M4A port for stems with its own stem fixture test (issues 104 to 107 and 182). |
+| D459 | TAG-1 (issue 128) ports only the `beetbox/mediafile` key and BPM tables. `mutagen` stays out. TAG-4 (issue 131) and INFRA-11 (issue 177) adopt the audio-unchanged tests, atomic replace, backup, and dry run. Fixtures stay generated. TagLib stays ideas only (issue 182). |
+| D460 | INFRA-22 (issue 269) normalizes genres with the ported `whatlastgenre` whitelist, aliases, and scoring. INFRA-23 (issue 270) proposes tags from file and folder names. Picard, puddletag, and kid3 ideas go into INFRA-4, INFRA-14, INFRA-15, INFRA-18, INFRA-20, TAG-3, and TAG-5 (issue 182). |
+| D461 | WAVE-7 (issue 250) draws one min and max column per pixel, written fresh after `andrewrk/waveform`. WAVE-6 (issue 246) and DELAY-R check header duration against a full decode. INFRA-7 (issue 115) adds V2 and V8 presets. FMT-2, FMT-7, INFRA-2, and LOUD-R take ideas from whatmp3 (issue 182). |
+| D462 | REL-10 (issue 267) brings `NOTICE` in line with every shipped package and adds a drift check. REL-9 (issue 266) moves to the backlog. FOSSA leaves the workflow (issue 182). |
+| D463 | LOUD-R (issue 252) researches first. It compares in-place gain, a separate normalized copy, tags only, and ReplayGain tags written on output (issue 182). |
+| D464 | The GCC runtime that numpy bundles (GPL-3.0-or-later WITH GCC-exception-3.1) and libquadmath (LGPL-2.1-or-later) comply under D208. `NOTICE` lines 28 to 32 and the D311 source offer cover both. Both stay outside D274. The GRID-2 planning item closes (issues 118 and 182). |
+
+## D465 to D477: owner choices of 2026-11-17
+
+The USB-6 answers (issue 158) settle four brief questions from the open
+questions table. Those rows leave the table.
+
+| ID | Decision |
+| --- | --- |
+| D465 | Brief D2: the USB database writer ports baken with a `NOTICE` credit (option 2) (issues 158 and 182). |
+| D466 | Brief D5: each device gets a verified feature set (option 4) (issues 158 and 182). |
+| D467 | Brief D8: Create comes first. Update follows in USB-8 (issue 309) (option 1) (issues 158 and 182). |
+| D468 | Brief D10: CI uses synthetic fixtures. Real-export checks run locally only (option 3) (issues 158 and 182). |
+| D469 | Per-model device profiles select the output, plus a "write both formats" option. This sits beside D365 (issues 158 and 182). |
+| D470 | The GPL-3.0 Kaitai compiler runs in CI only, under D208 (issues 158 and 182). |
+| D471 | OneLibrary writer work may start. The USB-7f agent proposes the Brief D9 write strategy (D369) (issues 158 and 182). |
+| D472 | USB-7 (issue 159) splits into USB-7b (issue 303) for the model, profiles, and threat model, USB-7c (issue 304) for ANLZ and artwork, USB-7d (issue 305) for DeviceSQL, USB-7e (issue 306) for OneLibrary, USB-7f (issue 307) for assembly and safe write, USB-7g (issue 308) for CI readers, and USB-8 (issue 309) for Update. Issues 158 and 159 close (issue 182). |
+| D473 | The GRID-4 pin research step and planning run now. GRID-4 code waits for GRID-3 (issue 119) and INFRA-2 (issue 110) (issues 120 and 182). |
+| D474 | NML-R (issue 170) waits for a second round on the eight added candidates and the candidate fixture sources before a route choice. IMPORT-3 (issue 145) and EXPORT-3 (issue 150) wait on it (issue 182). |
+| D475 | INFRA-16 (issue 226) stores an audio-only digest and a modified time per file. It runs a quick launch check plus Check Library. It separates outside tag edits from audio damage. FMT-3 to FMT-6 (issues 104 to 107) each add the format it covers to the audio payload check (issue 182). |
+| D476 | INFRA-11 adds a transcode output audio check. It covers decode, channels, rate, duration, clipping, peak and RMS, and tag read-back. FMT-2 (issue 103), FMT-7 (issue 108), and INFRA-7 use it (issue 182). |
+| D477 | IMPORT-5 (issue 147) builds shared stick readers that USB-7d, USB-7e, and USB-8 reuse. It ports the baken and pyrekordbox readers with a `NOTICE` credit. It reads both formats on one stick and puts disagreements in review. It uses an in-house synthetic fixture builder. It copies OneLibrary and its WAL files off the stick before reading (issue 182). |
+
+## D478 to D483: owner choices of 2026-11-19
+
+| ID | Decision |
+| --- | --- |
+| D478 | IMPORT-8 (issue 334) reads the rekordbox desktop `master.db` from a private copy, read-only. No `master.db` exporter exists. This is a recorded exception to D439. No documented safe way exists to write into a library that rekordbox keeps open. Data reaches rekordbox through EXPORT-2 (issue 149) (issue 182). |
+| D479 | IMPORT-7 and LIST-1b add PLS and XSPF import and export beside M3U and M3U8, with the same path mapping and folder handling. `Zeugma440/atldotnet` (MIT) is the reference. Fresh code implements both formats. Other playlist formats stay out (issues 182, 260, 272, and 418). |
+| D480 | LIST-2 (issue 255) adds a CUE sheet as one more tracklist export, with start times from a recorded set. No CUE import and no virtual tracks (issue 182). |
+| D481 | TAG-7 (issue 337) proves that WAV and AIFF chunks survive tag writes. It keeps LIST-INFO in place (issue 182). |
+| D482 | WAVE-9 (issue 335) adds fake 24-bit, fake stereo, rip defect, scaled clipping, and MQA flags. INFRA-11 adds 4x true peak and lossless correlation to the transcode output check of D476 (issue 182). |
+| D483 | The release job waits for approval through the `release` environment (PR 331). The environment exists since 2026-11-20 (issue 182). |
+
+## D484 to D493: owner choices of 2026-11-20 to 2026-11-25
+
+| ID | Decision |
+| --- | --- |
+| D484 | AI-R (issue 336) closes as not planned on 2026-11-20. No feature card follows (issue 182). |
+| D485 | INFRA-14 (issue 224) ports the beets string distance, weighted penalties, recommendation levels, track pairing, and candidate merge with a `NOTICE` credit. `unidecode` stays out of every bundle. The INFRA-14 agent proposes the Levenshtein, accent folding, and pairing helpers before code. Any new package needs a Rule 9 sign-off. INFRA-18 (issue 229) builds its preselect on the ported levels. Owner, 2026-11-20 (issue 182). |
+| D486 | INFRA-5 (issue 113) follows the Discogs Terms of Use last updated May 27, 2025. It adds the non-affiliation notice and "Data provided by Discogs." with a link next to each Discogs value. It handles rate headers and waits on 429. It refetches proposals older than six hours. Owner, 2026-11-21 (issue 182). |
+| D487 | Tag writes of approved Discogs release fields rely on CC0. Discogs genre and style stay. No Discogs images. The CC0 monthly dumps go to DISCOGS-R (issue 343). DISCOGS-R measures a local index before any change to D219. Owner, 2026-11-21 (issue 182). |
+| D488 | The rekordbox 7 screenshots are counterexamples only. PHRASE-1 (issue 140) carries the phrase band legibility rules. UI-6 (issue 342) carries the five-failure counterexample with its screenshot check. Owner, 2026-11-23 and 2026-11-24 (issue 182). |
+| D489 | The waveform stays visible across the entire window width in a player deck that does not scroll. Owner, 2026-11-25 (issues 182 and 362). |
+| D490 | Settings gains an Apply button that keeps the window open. Settings options show readable labels in place of stored values. Owner, 2026-11-25 (issues 182 and 362). |
+| D491 | The Changes table edits in place in a Current tag column, with a one-click Use suggestion control. Owner, 2026-11-25 (issues 182 and 362). |
+| D492 | The layout targets 2560 x 1440 and larger monitors first. The 960 x 600 minimum keeps working. Owner, 2026-11-25 (issues 182 and 362). |
+| D493 | A silence finding offers a previewed trim. The trim writes a copy beside the original and leaves the original unchanged. Owner, 2026-11-25 (issues 182 and 363). |
+
+## D494 to D496: LIST-1c playlist export choices (2026-12-17)
+
+LIST-1c (issue 418) asked three questions before building the PLS and XSPF
+export. The answers came in one comment.
+
+| ID | Decision |
+| --- | --- |
+| D494 | PLS export uses UTF-8 always, the same as the M3U8 export (issue 418). |
+| D495 | The pane offers one export entry per target, for a playlist, a folder, or the tree. The save dialog file-type list picks M3U8, PLS, or XSPF and remembers the last choice (issue 418). |
+| D496 | One export run writes one format. A second format needs a second run (issue 418). |
+
 ## Open questions
 
 | Source | Question |
@@ -502,7 +595,3 @@ reader choice.
 | D428 | The study of Serato 4.x SQLite storage and 5.0 Lucid Beatgrid and Cue Loop storage with the D436 install. |
 | D425 | The NI specification and its terms, the AAC encoder and patent terms, and the Traktor and hardware codec support. All three wait until stem export returns to scope. |
 | D206 | The Traktor NML CI reader route. Research first (D343). |
-| Brief D2 | The USB database writer strategy: standalone, reused permissive code, or a pinned dependency. |
-| Brief D5 | The mandatory feature coverage per format and device profile. |
-| Brief D8 | Create and Update release sequencing. |
-| Brief D10 | The USB test fixture policy. |
