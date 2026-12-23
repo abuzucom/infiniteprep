@@ -5,6 +5,22 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.105.0] (2026-12-23)
+
+### Added
+
+- The overview waveform draws one column per pixel from the analyzed peaks (WAVE-7, #250). Each column takes one color from its band balance. Bass leans red, mids lean orange, and treble leans green. A translucent rim softens the edge.
+- The overview draws one thin line per minute of track time. A very long recording with less than four pixels per minute shows no lines.
+- `tests/unit/test_waveform_overview_columns.py` covers column heights and colors, resizing, playhead moves, the fallback overview, the analysis cap, minute lines, and Zoom colors.
+- The decision register records D497 to D499 for the three WAVE-7 owner choices.
+
+### Changed
+
+- The played part of the overview keeps its colors. A thin red playhead alone shows the position.
+- Zoom draws one blended color per column at the overall peak, in place of three overlaid bands. The legend shows the new Low, Mid, and High colors.
+- The overview keeps its drawn columns between repaints. A playhead move no longer recomputes the waveform.
+- The version advances from 0.104.1 to 0.105.0 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+
 ## [0.104.1] (2026-12-22)
 
 ### Added

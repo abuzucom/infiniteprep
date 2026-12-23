@@ -587,6 +587,17 @@ export. The answers came in one comment.
 | D495 | The pane offers one export entry per target, for a playlist, a folder, or the tree. The save dialog file-type list picks M3U8, PLS, or XSPF and remembers the last choice (issue 418). |
 | D496 | One export run writes one format. A second format needs a second run (issue 418). |
 
+## D497 to D499: WAVE-7 overview choices (2026-12-23)
+
+WAVE-7 (issue 250) asked three questions before drawing the per-pixel
+overview.
+
+| ID | Decision |
+| --- | --- |
+| D497 | The played part of the overview keeps its full colors. Only the thin red playhead shows the position (issue 250). |
+| D498 | The overview draws one thin line per minute of track time now. Phrase markers join the minute lines once the GRID stage (issue 72) and the PHRASE stage (issue 79) supply beat grids (issue 250). |
+| D499 | Zoom adopts the blended band colors of the overview, with one color per column (issue 250). |
+
 ## Open questions
 
 | Source | Question |
