@@ -5,10 +5,11 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.105.5] (2026-12-24)
+## [0.105.6] (2026-12-24)
 
 ### Added
 
+- `tests/unit/test_waveform_screen_scaling.py` covers the width, column heights, and minute lines of the overview at high-resolution screen scales.
 - `tests/unit/test_waveform_blend_color_vision.py` simulates protanopia and deuteranopia for the blended colors between bass and treble.
 - The decision register records D501 for the switch from the Okabe-Ito band colors to red, orange, and pale green.
 - `tests/unit/test_waveform_minute_line_edges.py` covers minute lines on full-height columns of each band color and the spacing limit for the dark edges.
@@ -22,7 +23,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The High band uses a paler green in the overview, Zoom, and the legend.
 - Dark edges keep each minute line visible on bright columns. Lines closer than 12 pixels stay plain.
 - Each Zoom repaint reads only the visible samples of the analysis.
-- The version advances from 0.105.0 to 0.105.5 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+- The version advances from 0.105.0 to 0.105.6 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
 
 ## [0.105.0] (2026-12-23)
 
