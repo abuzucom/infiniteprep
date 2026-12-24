@@ -598,6 +598,14 @@ overview.
 | D498 | The overview draws one thin line per minute of track time now. Phrase markers join the minute lines once the GRID stage (issue 72) and the PHRASE stage (issue 79) supply beat grids (issue 250). |
 | D499 | Zoom adopts the blended band colors of the overview, with one color per column (issue 250). |
 
+## D500: WAVE-7 band lightness (2026-12-24)
+
+The review of pull request 422 found Mid and High almost equal in lightness.
+
+| ID | Decision |
+| --- | --- |
+| D500 | The band colors rise in lightness from Low to Mid to High. The lightness steps keep the bands apart with red-green color blindness (issue 250). |
+
 ## Open questions
 
 | Source | Question |

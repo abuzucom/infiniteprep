@@ -5,17 +5,19 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.105.1] (2026-12-24)
+## [0.105.2] (2026-12-24)
 
 ### Added
 
 - `tests/unit/test_waveform_band_lightness.py` checks that lightness rises from Low to Mid to High. The lightness steps keep the bands apart with red-green color blindness.
+- `tests/unit/test_waveform_drawn_geometry.py` covers drawn heights in the overview and Zoom, the soft rim, the fallback envelope, redraws, minute line spacing, unusual durations, and a mixed band color.
+- The decision register records D500 for the band lightness order.
 
 ### Changed
 
 - The High band uses a paler green in the overview, Zoom, and the legend.
 - Each Zoom repaint reads only the visible samples of the analysis.
-- The version advances from 0.105.0 to 0.105.1 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+- The version advances from 0.105.0 to 0.105.2 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
 
 ## [0.105.0] (2026-12-23)
 
