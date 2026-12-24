@@ -87,12 +87,15 @@ UNPLAYED_BAR_COLOR: Final[str] = "#6b7280"
 PLAYHEAD_COLOR: Final[str] = "#f59e0b"
 OVERVIEW_PLAYHEAD_COLOR: Final[str] = "#ff4136"
 OVERVIEW_PLAYHEAD_WIDTH_PX: Final[int] = 1
-# A background-colored edge keeps a playhead visible on waveform columns of its own hue.
-PLAYHEAD_EDGE_PX: Final[int] = 1
-# The leading pair of digits is the alpha, so the waveform shows through the line.
+# A background-colored edge keeps a line visible on waveform columns of a similar color.
+LINE_EDGE_PX: Final[int] = 1
+# The leading pair of digits is the alpha. The waveform shows through a line without edges.
 MINUTE_MARKER_COLOR: Final[str] = "#6effffff"
 # Closer minute lines would cover the waveform of a very long recording.
 MINUTE_MARKER_MIN_SPACING_PX: Final[float] = 4.0
+# A line and its edges cover three pixels. Below this spacing they would hide more than
+# a quarter of the waveform, so the lines lose their edges.
+MINUTE_MARKER_EDGE_SPACING_PX: Final[float] = 12.0
 # Each column blends between these colors by its band balance. The legend shows the
 # color of a column that holds one band alone. Lightness rises from Low to Mid to High.
 # Red-green color blindness removes the hue cue and leaves the lightness cue.
@@ -354,12 +357,12 @@ def spread_column_peaks(heights: np.ndarray) -> np.ndarray:
     return np.lib.stride_tricks.sliding_window_view(padded, 2 * reach + 1).max(axis=1)
 
 
-def paint_playhead(painter: QPainter, x: int, height: int, width: int, color: str) -> None:
-    """Draw a playhead line between two background-colored edges."""
+def paint_edged_line(painter: QPainter, x: int, height: int, width: int, color: str) -> None:
+    """Draw a vertical line between two background-colored edges."""
     painter.fillRect(
-        x - PLAYHEAD_EDGE_PX,
+        x - LINE_EDGE_PX,
         0,
-        width + 2 * PLAYHEAD_EDGE_PX,
+        width + 2 * LINE_EDGE_PX,
         height,
         QColor(WAVEFORM_BACKGROUND_COLOR),
     )
@@ -565,7 +568,7 @@ class WaveformOverviewBar(QWidget):
             painter.end()
             return
         painter.drawImage(0, 0, self._current_overview_image())
-        paint_playhead(
+        paint_edged_line(
             painter,
             int(self.playhead_ratio * rect.width()),
             rect.height(),
@@ -638,9 +641,14 @@ class WaveformOverviewBar(QWidget):
         spacing = self.width() * SECONDS_PER_MINUTE / self.duration_sec
         if spacing < MINUTE_MARKER_MIN_SPACING_PX:
             return
+        has_edges = spacing >= MINUTE_MARKER_EDGE_SPACING_PX
         color = QColor(MINUTE_MARKER_COLOR)
         for minute in range(1, int(np.ceil(self.duration_sec / SECONDS_PER_MINUTE))):
-            painter.fillRect(int(minute * spacing), 0, 1, self.height(), color)
+            x = int(minute * spacing)
+            if has_edges:
+                paint_edged_line(painter, x, self.height(), 1, MINUTE_MARKER_COLOR)
+            else:
+                painter.fillRect(x, 0, 1, self.height(), color)
 
     def _paint_zoom(self, painter: QPainter, width: int, height: int) -> None:
         """Draw overall peaks in blended band colors over the zoom time window."""
@@ -668,7 +676,7 @@ class WaveformOverviewBar(QWidget):
         analysis = (start, end, count, analyzed_duration, columns)
         for column in range(width):
             self._paint_zoom_column(painter, column, dimensions, analysis)
-        paint_playhead(
+        paint_edged_line(
             painter,
             int(width * ZOOM_PLAYHEAD_CENTER_RATIO),
             height,
