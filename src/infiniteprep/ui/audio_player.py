@@ -94,12 +94,12 @@ MINUTE_MARKER_COLOR: Final[str] = "#6effffff"
 # Closer minute lines would cover the waveform of a very long recording.
 MINUTE_MARKER_MIN_SPACING_PX: Final[float] = 4.0
 # Each column blends between these colors by its band balance. The legend shows the
-# color of a column that holds one band alone. Low and High also differ in lightness,
-# so red-green color blindness leaves a cue.
+# color of a column that holds one band alone. Lightness rises from Low to Mid to High.
+# Red-green color blindness removes the hue cue and leaves the lightness cue.
 SPECTRUM_BAND_COLORS: Final[dict[str, str]] = {
     "Low": "#ff5040",
     "Mid": "#f5b02e",
-    "High": "#5fd764",
+    "High": "#a0f58c",
 }
 BAND_BALANCE_POSITIONS: Final[tuple[float, ...]] = (0.0, 0.5, 1.0)
 # Treble peaks sit well below bass peaks in finished music. The gain lets a treble-led
@@ -294,17 +294,20 @@ def sample_spectrum_columns(
 ) -> tuple[np.ndarray, np.ndarray]:
     """Return the overall peak and the blended color of each span of analyzed samples.
 
-    The edges are whole sample positions. Clipping keeps every span inside the analysis
-    with at least one sample. The analysis must hold at least one sample.
+    The edges are whole sample positions in rising order. Clipping keeps every span
+    inside the analysis with at least one sample. The analysis must hold at least one
+    sample.
     """
     count = len(spectrum.overall)
     starts = np.clip(left, 0, count - 1).astype(np.int64)
     ends = np.clip(right, starts + 1, count).astype(np.int64)
-    spans = np.stack((starts, ends), axis=1).ravel()
+    # Zoom repaints during playback. The window keeps each repaint off the full track.
+    window = slice(starts[0], ends[-1])
+    spans = np.stack((starts, ends), axis=1).ravel() - starts[0]
     # The extra zero makes the end position of the last span a valid index. Every
     # second result covers the gap between two spans.
     low, mid, high, overall = (
-        np.maximum.reduceat(np.append(getattr(spectrum, name), 0.0), spans)[::2]
+        np.maximum.reduceat(np.append(getattr(spectrum, name)[window], 0.0), spans)[::2]
         for name in ("low", "mid", "high", "overall")
     )
     return overall, blend_band_colors(low, mid, high)
