@@ -601,6 +601,8 @@ overview.
 ## D500: WAVE-7 band lightness (2026-12-24)
 
 The review of pull request 422 found Mid and High almost equal in lightness.
+`tests/unit/test_waveform_color_vision.py` checks the steps with simulated
+protanopia and deuteranopia.
 
 | ID | Decision |
 | --- | --- |

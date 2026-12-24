@@ -99,7 +99,7 @@ MINUTE_MARKER_MIN_SPACING_PX: Final[float] = 4.0
 SPECTRUM_BAND_COLORS: Final[dict[str, str]] = {
     "Low": "#ff5040",
     "Mid": "#f5b02e",
-    "High": "#a0f58c",
+    "High": "#b4ffa0",
 }
 BAND_BALANCE_POSITIONS: Final[tuple[float, ...]] = (0.0, 0.5, 1.0)
 # Treble peaks sit well below bass peaks in finished music. The gain lets a treble-led
