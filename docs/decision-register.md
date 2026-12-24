@@ -608,6 +608,20 @@ protanopia and deuteranopia.
 | --- | --- |
 | D500 | The band colors rise in lightness from Low to Mid to High. The lightness steps keep the bands apart with red-green color blindness (issue 250). |
 
+## D501: WAVE-7 waveform palette (2026-12-24)
+
+Okabe-Ito sky blue, orange, and yellow marked the bands before issue 250. That
+palette keeps its hues apart with red-green color blindness. The reference in
+issue 250 shades from red through orange and yellow to green.
+
+| ID | Decision |
+| --- | --- |
+| D501 | Red, orange, and pale green replace the Okabe-Ito colors in the overview, Zoom, and the legend. Red-green color blindness removes most of the hue cue. Lightness then separates the bands (D500) and their blends (issue 250). |
+
+`tests/unit/test_waveform_blend_color_vision.py` checks the blends with
+simulated protanopia and deuteranopia. No person with color blindness has
+checked the colors.
+
 ## Open questions
 
 | Source | Question |
