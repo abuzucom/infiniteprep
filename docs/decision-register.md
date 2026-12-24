@@ -587,6 +587,50 @@ export. The answers came in one comment.
 | D495 | The pane offers one export entry per target, for a playlist, a folder, or the tree. The save dialog file-type list picks M3U8, PLS, or XSPF and remembers the last choice (issue 418). |
 | D496 | One export run writes one format. A second format needs a second run (issue 418). |
 
+## D497 to D499: WAVE-7 overview choices (2026-12-23)
+
+WAVE-7 (issue 250) asked three questions before drawing the per-pixel
+overview.
+
+| ID | Decision |
+| --- | --- |
+| D497 | The played part of the overview keeps its full colors. Only the thin red playhead shows the position (issue 250). |
+| D498 | The overview draws one thin line per minute of track time now. Phrase markers join the minute lines once the GRID stage (issue 72) and the PHRASE stage (issue 79) supply beat grids (issue 250). |
+| D499 | Zoom adopts the blended band colors of the overview, with one color per column (issue 250). |
+
+## D500: WAVE-7 band lightness (2026-12-24)
+
+The review of pull request 422 found Mid and High almost equal in lightness.
+`tests/unit/test_waveform_color_vision.py` checks the steps with simulated
+protanopia and deuteranopia.
+
+| ID | Decision |
+| --- | --- |
+| D500 | The band colors rise in lightness from Low to Mid to High. The lightness steps keep the bands apart with red-green color blindness (issue 250). |
+
+## D501: WAVE-7 waveform palette (2026-12-24)
+
+Okabe-Ito sky blue, orange, and yellow marked the bands before issue 250. That
+palette keeps its hues apart with red-green color blindness. The reference in
+issue 250 shades from red through orange and yellow to green.
+
+| ID | Decision |
+| --- | --- |
+| D501 | Red, orange, and pale green replace the Okabe-Ito colors in the overview, Zoom, and the legend. Red-green color blindness removes most of the hue cue. Lightness then separates the bands (D500) and their blends (issue 250). |
+
+`tests/unit/test_waveform_blend_color_vision.py` checks the blends with
+simulated protanopia and deuteranopia. No person with color blindness has
+checked the colors.
+
+## D502: WAVE-7 treble gain (2026-12-24)
+
+Treble peaks sit well below bass peaks in finished music. Without a gain, few
+columns reach the green end of the blend.
+
+| ID | Decision |
+| --- | --- |
+| D502 | The column color counts treble at 1.6 times its measured peak. The color shows a weighted band balance. Equal bass and treble peaks land 62 percent of the way from Low to High. The gain changes no column height (issue 250). |
+
 ## Open questions
 
 | Source | Question |

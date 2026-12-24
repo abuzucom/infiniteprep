@@ -5,6 +5,43 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.105.7] (2026-12-24)
+
+### Added
+
+- The decision register records D502 for the treble gain in the waveform colors.
+- `tests/unit/test_waveform_screen_scaling.py` covers the width, column heights, and minute lines of the overview at high-resolution screen scales.
+- `tests/unit/test_waveform_blend_color_vision.py` simulates protanopia and deuteranopia for the blended colors between bass and treble.
+- The decision register records D501 for the switch from the Okabe-Ito band colors to red, orange, and pale green.
+- `tests/unit/test_waveform_minute_line_edges.py` covers minute lines on full-height columns of each band color and the spacing limit for the dark edges.
+- `tests/unit/test_waveform_color_vision.py` simulates protanopia and deuteranopia for the band colors. It also covers the playhead edges on red columns and the contrast of the minute lines.
+- `tests/unit/test_waveform_band_lightness.py` checks that lightness rises from Low to Mid to High. The lightness steps keep the bands apart with red-green color blindness.
+- `tests/unit/test_waveform_drawn_geometry.py` covers drawn heights in the overview and Zoom, the soft rim, the fallback envelope, redraws, minute line spacing, unusual durations, and a mixed band color.
+- The decision register records D500 for the band lightness order.
+
+### Changed
+
+- The High band uses a paler green in the overview, Zoom, and the legend.
+- Dark edges keep each minute line visible on bright columns. Lines closer than 12 pixels stay plain.
+- Each Zoom repaint reads only the visible samples of the analysis.
+- The version advances from 0.105.0 to 0.105.7 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+
+## [0.105.0] (2026-12-23)
+
+### Added
+
+- The overview waveform draws one column per pixel from the analyzed peaks (WAVE-7, #250). Each column takes one color from its band balance. Bass leans red, mids lean orange, and treble leans green. A translucent rim softens the edge.
+- The overview draws one thin line per minute of track time. A very long recording with less than four pixels per minute shows no lines.
+- `tests/unit/test_waveform_overview_columns.py` covers column heights and colors, resizing, playhead moves, the fallback overview, the analysis cap, minute lines, and Zoom colors.
+- The decision register records D497 to D499 for the three WAVE-7 owner choices.
+
+### Changed
+
+- The played part of the overview keeps its colors. A thin red playhead alone shows the position.
+- Zoom draws one blended color per column at the overall peak, in place of three overlaid bands. The legend shows the new Low, Mid, and High colors.
+- The overview keeps its drawn columns between repaints. A playhead move no longer recomputes the waveform.
+- The version advances from 0.104.1 to 0.105.0 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+
 ## [0.104.1] (2026-12-22)
 
 ### Added

@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import threading
 from collections.abc import Callable
+from dataclasses import dataclass
 from enum import Enum, auto
 from pathlib import Path
 from typing import Final
@@ -18,6 +19,7 @@ from PySide6.QtGui import (
     QDragLeaveEvent,
     QDragMoveEvent,
     QDropEvent,
+    QImage,
     QMouseEvent,
     QPainter,
     QPaintEvent,
@@ -73,20 +75,39 @@ WAVEFORM_MIN_HALF_BAR_PX: Final[float] = 2.0
 WAVEFORM_FULL_HEIGHT_SCALE: Final[float] = 2.0
 WAVEFORM_CENTER_DIVISOR: Final[float] = 2.0
 ZOOM_PLAYHEAD_CENTER_RATIO: Final[float] = 0.5
-# The bands overlap, so each stays translucent. At this alpha every band still reaches
-# 3:1 against the waveform background.
+# The soft rim around the overview stays translucent. At this alpha every band color
+# still reaches 3:1 against the waveform background.
 SPECTRUM_OVERLAY_ALPHA: Final[int] = 192
+OVERVIEW_RIM_REACH_COLUMNS: Final[int] = 2
+OVERVIEW_RIM_EXTRA_PX: Final[float] = 1.0
 WAVEFORM_BACKGROUND_COLOR: Final[str] = "#181c24"
 PLAYED_BAR_COLOR: Final[str] = "#3b82f6"
 # Gray 500 reaches 3:1 against the background. Gray 600 reached only 2.3:1.
 UNPLAYED_BAR_COLOR: Final[str] = "#6b7280"
 PLAYHEAD_COLOR: Final[str] = "#f59e0b"
-# Okabe-Ito colors stay distinct with red-green color blindness. Red and green did not.
+OVERVIEW_PLAYHEAD_COLOR: Final[str] = "#ff4136"
+OVERVIEW_PLAYHEAD_WIDTH_PX: Final[int] = 1
+# A background-colored edge keeps a line visible on waveform columns of a similar color.
+LINE_EDGE_PX: Final[int] = 1
+# The leading pair of digits is the alpha. The waveform shows through a line without edges.
+MINUTE_MARKER_COLOR: Final[str] = "#6effffff"
+# Closer minute lines would cover the waveform of a very long recording.
+MINUTE_MARKER_MIN_SPACING_PX: Final[float] = 4.0
+# A line and its edges cover three pixels. Below this spacing they would hide more than
+# a quarter of the waveform, so the lines lose their edges.
+MINUTE_MARKER_EDGE_SPACING_PX: Final[float] = 12.0
+# Each column blends between these colors by its band balance. The legend shows the
+# color of a column that holds one band alone. Lightness rises from Low to Mid to High.
+# Red-green color blindness removes the hue cue and leaves the lightness cue.
 SPECTRUM_BAND_COLORS: Final[dict[str, str]] = {
-    "Low": "#56b4e9",
-    "Mid": "#e69f00",
-    "High": "#f0e442",
+    "Low": "#ff5040",
+    "Mid": "#f5b02e",
+    "High": "#b4ffa0",
 }
+BAND_BALANCE_POSITIONS: Final[tuple[float, ...]] = (0.0, 0.5, 1.0)
+# Treble peaks sit well below bass peaks in finished music. The gain lets a treble-led
+# passage reach the green end of the blend.
+HIGH_BAND_GAIN: Final[float] = 1.6
 LEGEND_SWATCH_STYLE: Final[str] = "background-color: {color}; min-width: 12px; max-width: 12px;"
 SPECTRUM_DURATION_EPSILON_SEC: Final[float] = 1e-9
 PLAYHEAD_WIDTH_PX: Final[int] = 2
@@ -248,6 +269,106 @@ def extract_waveform_envelope(
     return [round(float(peak) / max_peak, ENVELOPE_ROUND_DIGITS) for peak in resampled_peaks]
 
 
+@dataclass(frozen=True)
+class OverviewColumns:
+    """Heights, soft rim heights, and RGB colors with one entry per pixel column."""
+
+    heights: np.ndarray
+    rims: np.ndarray
+    colors: np.ndarray
+
+
+def blend_band_colors(low: np.ndarray, mid: np.ndarray, high: np.ndarray) -> np.ndarray:
+    """Return one RGB color per column, from red for bass to green for treble."""
+    treble = high * HIGH_BAND_GAIN
+    total = low + mid + treble
+    has_sound = total > 0.0
+    weighted = mid * BAND_BALANCE_POSITIONS[1] + treble
+    balance = np.divide(weighted, total, out=np.zeros(len(total)), where=has_sound)
+    anchors = np.array([QColor(color).getRgb()[:3] for color in SPECTRUM_BAND_COLORS.values()])
+    channels = [np.interp(balance, BAND_BALANCE_POSITIONS, channel) for channel in anchors.T]
+    colors = np.rint(np.stack(channels, axis=1)).astype(np.uint8)
+    colors[~has_sound] = QColor(UNPLAYED_BAR_COLOR).getRgb()[:3]
+    return colors
+
+
+def sample_spectrum_columns(
+    spectrum: object, left: np.ndarray, right: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    """Return the overall peak and the blended color of each span of analyzed samples.
+
+    The edges are whole sample positions in rising order. Clipping keeps every span
+    inside the analysis with at least one sample. The analysis must hold at least one
+    sample.
+    """
+    count = len(spectrum.overall)
+    starts = np.clip(left, 0, count - 1).astype(np.int64)
+    ends = np.clip(right, starts + 1, count).astype(np.int64)
+    # Zoom repaints during playback. The window keeps each repaint off the full track.
+    window = slice(starts[0], ends[-1])
+    spans = np.stack((starts, ends), axis=1).ravel() - starts[0]
+    # The extra zero makes the end position of the last span a valid index. Every
+    # second result covers the gap between two spans.
+    low, mid, high, overall = (
+        np.maximum.reduceat(np.append(getattr(spectrum, name)[window], 0.0), spans)[::2]
+        for name in ("low", "mid", "high", "overall")
+    )
+    return overall, blend_band_colors(low, mid, high)
+
+
+def compute_overview_columns(
+    spectrum: object | None, envelope: list[float], duration_sec: float, width: int
+) -> OverviewColumns:
+    """Build one overview column per pixel across the full track.
+
+    Analyzed time takes its peaks and colors from the spectrum. Time without analysis
+    samples the fallback envelope and stays neutral.
+    """
+    levels = envelope or [FALLBACK_ENVELOPE_EMPTY]
+    bins = len(levels)
+    heights = np.interp((np.arange(width) + 0.5) * bins / width, np.arange(bins) + 0.5, levels)
+    neutral = np.array(QColor(UNPLAYED_BAR_COLOR).getRgb()[:3], dtype=np.uint8)
+    colors = np.tile(neutral, (width, 1))
+    if spectrum is not None and len(spectrum.overall) and spectrum.duration_sec > 0.0:
+        overlay_analyzed_columns(spectrum, duration_sec, heights, colors)
+    return OverviewColumns(heights, spread_column_peaks(heights), colors)
+
+
+def overlay_analyzed_columns(
+    spectrum: object, duration_sec: float, heights: np.ndarray, colors: np.ndarray
+) -> None:
+    """Replace the columns that start inside analyzed time, in place."""
+    count = len(spectrum.overall)
+    width = len(heights)
+    analyzed = max(float(spectrum.duration_sec), SPECTRUM_DURATION_EPSILON_SEC)
+    # An unknown track duration leaves the analyzed time as the full width.
+    samples_per_track = count * ((duration_sec or analyzed) / analyzed)
+    edges = np.floor(np.arange(width + 1) * samples_per_track / width)
+    covered = edges[:-1] < count
+    overall, blended = sample_spectrum_columns(spectrum, edges[:-1], edges[1:])
+    heights[covered] = overall[covered]
+    colors[covered] = blended[covered]
+
+
+def spread_column_peaks(heights: np.ndarray) -> np.ndarray:
+    """Return the highest neighboring column within the rim reach of each column."""
+    reach = OVERVIEW_RIM_REACH_COLUMNS
+    padded = np.pad(heights, reach, mode="edge")
+    return np.lib.stride_tricks.sliding_window_view(padded, 2 * reach + 1).max(axis=1)
+
+
+def paint_edged_line(painter: QPainter, x: int, height: int, width: int, color: str) -> None:
+    """Draw a vertical line between two background-colored edges."""
+    painter.fillRect(
+        x - LINE_EDGE_PX,
+        0,
+        width + 2 * LINE_EDGE_PX,
+        height,
+        QColor(WAVEFORM_BACKGROUND_COLOR),
+    )
+    painter.fillRect(x, 0, width, height, QColor(color))
+
+
 class WaveformOverviewBar(QWidget):
     """Interactive waveform bar displaying amplitude peaks and playhead position."""
 
@@ -269,6 +390,11 @@ class WaveformOverviewBar(QWidget):
         self._drag_window = (0.0, 0.0)
         self._last_seek_x = 0.0
         self._drop_highlight = False
+        self._columns: OverviewColumns | None = None
+        self._columns_sources: tuple[object | None, list[float]] = (None, self.envelope)
+        self._columns_scale = (0.0, 0)
+        self._overview_image: QImage | None = None
+        self._overview_image_source: OverviewColumns | None = None
         self.on_seek_ratio = None
         self.setMouseTracking(True)
         # Only a library row drag reaches the waveform. A file from the file
@@ -441,33 +567,91 @@ class WaveformOverviewBar(QWidget):
                 self._paint_drop_highlight(painter)
             painter.end()
             return
-        count = max(1, len(self.envelope))
-        bar_w = max(1.0, rect.width() / float(count))
-        mid_y = rect.height() * ZOOM_PLAYHEAD_CENTER_RATIO
-        for index, amp in enumerate(self.envelope):
-            half_h = max(
-                WAVEFORM_MIN_HALF_BAR_PX, amp * (rect.height() * WAVEFORM_HALF_HEIGHT_SCALE)
-            )
-            color = (
-                QColor(PLAYED_BAR_COLOR)
-                if (index / float(count)) <= self.playhead_ratio
-                else QColor(UNPLAYED_BAR_COLOR)
-            )
-            painter.fillRect(
-                int(index * bar_w),
-                int(mid_y - half_h),
-                max(1, int(bar_w - 1)),
-                int(half_h * WAVEFORM_FULL_HEIGHT_SCALE),
-                color,
-            )
-        play_x = int(self.playhead_ratio * rect.width())
-        painter.fillRect(play_x, 0, PLAYHEAD_WIDTH_PX, rect.height(), QColor(PLAYHEAD_COLOR))
+        painter.drawImage(0, 0, self._current_overview_image())
+        paint_edged_line(
+            painter,
+            int(self.playhead_ratio * rect.width()),
+            rect.height(),
+            OVERVIEW_PLAYHEAD_WIDTH_PX,
+            OVERVIEW_PLAYHEAD_COLOR,
+        )
         if self._drop_highlight:
             self._paint_drop_highlight(painter)
         painter.end()
 
+    def overview_columns(self) -> OverviewColumns:
+        """Return the columns for the current track and width, computed once for each.
+
+        A playhead move changes none of the inputs. The setters replace the envelope
+        list on every update, so object identity detects new data.
+        """
+        scale = (self.duration_sec, max(1, self.width()))
+        spectrum, envelope = self._columns_sources
+        same_data = spectrum is self.spectrum and envelope is self.envelope
+        if self._columns is None or not same_data or scale != self._columns_scale:
+            self._columns = compute_overview_columns(self.spectrum, self.envelope, *scale)
+            self._columns_sources = (self.spectrum, self.envelope)
+            self._columns_scale = scale
+        return self._columns
+
+    def _current_overview_image(self) -> QImage:
+        """Return the drawn overview for the current columns, height, and screen scale."""
+        columns = self.overview_columns()
+        ratio = self.devicePixelRatioF()
+        pixel_size = self.size() * ratio
+        image = self._overview_image
+        if (
+            image is None
+            or self._overview_image_source is not columns
+            or image.size() != pixel_size
+            or image.devicePixelRatio() != ratio
+        ):
+            image = QImage(pixel_size, QImage.Format.Format_ARGB32_Premultiplied)
+            image.setDevicePixelRatio(ratio)
+            image.fill(QColor(WAVEFORM_BACKGROUND_COLOR))
+            painter = QPainter(image)
+            self._draw_overview_columns(painter, columns)
+            self._draw_minute_markers(painter)
+            painter.end()
+            self._overview_image = image
+            self._overview_image_source = columns
+        return image
+
+    def _draw_overview_columns(self, painter: QPainter, columns: OverviewColumns) -> None:
+        """Draw a translucent rim and a solid core for each column around the center line."""
+        center = self.height() / WAVEFORM_CENTER_DIVISOR
+        scale = self.height() * WAVEFORM_HALF_HEIGHT_SCALE
+        cores = np.maximum(WAVEFORM_MIN_HALF_BAR_PX, columns.heights * scale)
+        rims = np.maximum(cores, columns.rims * scale) + OVERVIEW_RIM_EXTRA_PX
+        rows = zip(cores.tolist(), rims.tolist(), columns.colors.tolist(), strict=True)
+        for x, (core, rim, rgb) in enumerate(rows):
+            for half_height, alpha in ((rim, SPECTRUM_OVERLAY_ALPHA), (core, 255)):
+                painter.fillRect(
+                    x,
+                    int(center - half_height),
+                    1,
+                    int(half_height * WAVEFORM_FULL_HEIGHT_SCALE),
+                    QColor(*rgb, alpha),
+                )
+
+    def _draw_minute_markers(self, painter: QPainter) -> None:
+        """Draw one thin line at each full minute of track time."""
+        if self.duration_sec <= SECONDS_PER_MINUTE:
+            return
+        spacing = self.width() * SECONDS_PER_MINUTE / self.duration_sec
+        if spacing < MINUTE_MARKER_MIN_SPACING_PX:
+            return
+        has_edges = spacing >= MINUTE_MARKER_EDGE_SPACING_PX
+        color = QColor(MINUTE_MARKER_COLOR)
+        for minute in range(1, int(np.ceil(self.duration_sec / SECONDS_PER_MINUTE))):
+            x = int(minute * spacing)
+            if has_edges:
+                paint_edged_line(painter, x, self.height(), 1, MINUTE_MARKER_COLOR)
+            else:
+                painter.fillRect(x, 0, 1, self.height(), color)
+
     def _paint_zoom(self, painter: QPainter, width: int, height: int) -> None:
-        """Draw low, mid, and high spectrum peaks over the zoom time window."""
+        """Draw overall peaks in blended band colors over the zoom time window."""
         start, end = self.zoom_window()
         count = len(self.spectrum.overall)
         analyzed_duration = float(self.spectrum.duration_sec)
@@ -480,19 +664,24 @@ class WaveformOverviewBar(QWidget):
                 QColor(PLAYHEAD_COLOR),
             )
             return
-        colors = tuple(QColor(color) for color in SPECTRUM_BAND_COLORS.values())
-        for color in colors:
-            color.setAlpha(SPECTRUM_OVERLAY_ALPHA)
+        # The floor keeps a denormal duration from overflowing the sample indices.
+        bounded_duration = max(analyzed_duration, SPECTRUM_DURATION_EPSILON_SEC)
+        times = start + np.arange(width + 1) * (end - start) / max(width, 1)
+        edges = times * count / bounded_duration
+        overall, blended = sample_spectrum_columns(
+            self.spectrum, np.floor(edges[:-1]), np.ceil(edges[1:])
+        )
+        columns = tuple(zip(overall.tolist(), blended.tolist(), strict=True))
         dimensions = (width, height)
-        analysis = (start, end, count, analyzed_duration, colors)
+        analysis = (start, end, count, analyzed_duration, columns)
         for column in range(width):
             self._paint_zoom_column(painter, column, dimensions, analysis)
-        painter.fillRect(
+        paint_edged_line(
+            painter,
             int(width * ZOOM_PLAYHEAD_CENTER_RATIO),
-            0,
-            PLAYHEAD_WIDTH_PX,
             height,
-            QColor(PLAYHEAD_COLOR),
+            PLAYHEAD_WIDTH_PX,
+            PLAYHEAD_COLOR,
         )
 
     def _paint_zoom_column(
@@ -500,11 +689,14 @@ class WaveformOverviewBar(QWidget):
         painter: QPainter,
         column: int,
         dimensions: tuple[int, int],
-        analysis: tuple[float, float, int, float, tuple[QColor, ...]],
+        analysis: tuple[float, float, int, float, tuple[tuple[float, list[int]], ...]],
     ) -> None:
-        """Draw one spectrum column, skipping regions outside analyzed audio."""
+        """Draw one spectrum column, skipping regions outside analyzed audio.
+
+        The last analysis item holds the overall peak and the RGB color of each column.
+        """
         width, height = dimensions
-        start, end, count, analyzed_duration, colors = analysis
+        start, end, _count, analyzed_duration, columns = analysis
         time_start = start + column * (end - start) / max(width, 1)
         time_end = start + (column + 1) * (end - start) / max(width, 1)
         if self.duration_sec <= 0.0:
@@ -513,19 +705,12 @@ class WaveformOverviewBar(QWidget):
             if time_start >= analyzed_duration:
                 self._paint_zoom_fallback_column(painter, column, (time_start, time_end), height)
             return
-        # The floor keeps a denormal duration from overflowing the sample indices.
-        bounded_duration = max(analyzed_duration, SPECTRUM_DURATION_EPSILON_SEC)
-        sample_start = max(0, int(time_start * count / bounded_duration))
-        sample_end = min(
-            count,
-            max(sample_start + 1, int(np.ceil(time_end * count / bounded_duration))),
+        peak, rgb = columns[column]
+        half_height = max(WAVEFORM_MIN_HALF_BAR_PX, peak * height * WAVEFORM_HALF_HEIGHT_SCALE)
+        top = int((height - half_height * WAVEFORM_FULL_HEIGHT_SCALE) / WAVEFORM_CENTER_DIVISOR)
+        painter.fillRect(
+            column, top, 1, int(half_height * WAVEFORM_FULL_HEIGHT_SCALE), QColor(*rgb)
         )
-        for name, color in zip(("low", "mid", "high"), colors, strict=True):
-            values = getattr(self.spectrum, name)[sample_start:sample_end]
-            peak = float(values.max()) if len(values) else 0.0
-            half_height = max(WAVEFORM_MIN_HALF_BAR_PX, peak * height * WAVEFORM_HALF_HEIGHT_SCALE)
-            top = int((height - half_height * WAVEFORM_FULL_HEIGHT_SCALE) / WAVEFORM_CENTER_DIVISOR)
-            painter.fillRect(column, top, 1, int(half_height * WAVEFORM_FULL_HEIGHT_SCALE), color)
 
     def _paint_zoom_fallback_column(
         self,
