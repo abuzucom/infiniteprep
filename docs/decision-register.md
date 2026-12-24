@@ -622,6 +622,15 @@ issue 250 shades from red through orange and yellow to green.
 simulated protanopia and deuteranopia. No person with color blindness has
 checked the colors.
 
+## D502: WAVE-7 treble gain (2026-12-24)
+
+Treble peaks sit well below bass peaks in finished music. Without a gain, few
+columns reach the green end of the blend.
+
+| ID | Decision |
+| --- | --- |
+| D502 | The column color counts treble at 1.6 times its measured peak. The color shows a weighted band balance. Equal bass and treble peaks land 62 percent of the way from Low to High. The gain changes no column height (issue 250). |
+
 ## Open questions
 
 | Source | Question |
