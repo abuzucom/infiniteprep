@@ -57,6 +57,7 @@ PLAN_TREE_NAME: Final[str] = "Changes"
 SAVE_BLOCKED_TITLE: Final[str] = "Can't save yet"
 PREVIEW_PROGRESS_TITLE: Final[str] = "Checking files"
 PREVIEW_CANCELED_TEXT: Final[str] = "Check canceled. Choose Refresh to check the files again."
+PREVIEW_FAILED_TEXT: Final[str] = "Couldn't check the files. Choose Refresh to try again."
 
 
 def format_saved_count(saved: int, total: int) -> str:
@@ -161,11 +162,25 @@ class WritePlanDialog(QDialog):
     def refresh_preview(self) -> None:
         """Recompute FileWritePlans and populate the preview table.
 
-        A canceled preview shows no plan. An earlier plan could name rename options that
-        the dialog no longer shows.
+        A canceled or failed preview shows no plan. An earlier plan could name rename
+        options that the dialog no longer shows. An error of the check propagates.
         """
-        plans = self._build_plans()
-        self.current_plans = plans or []
+        try:
+            plans = self._build_plans()
+        except Exception:
+            self._show_plans([])
+            self._show_status(PREVIEW_FAILED_TEXT)
+            raise
+        self._show_plans(plans or [])
+        if plans is None:
+            self._show_status(PREVIEW_CANCELED_TEXT)
+            return
+        saved = count_plans(plans).will_change
+        self._show_status(format_saved_count(saved, len(plans)))
+
+    def _show_plans(self, plans: list[FileWritePlan]) -> None:
+        """Replace the plans, their rows, the summary badges, and the Save button text."""
+        self.current_plans = plans
         self.plan_tree.clear()
         for plan in self.current_plans:
             self.plan_tree.addTopLevelItem(self._build_plan_item(plan))
@@ -179,10 +194,6 @@ class WritePlanDialog(QDialog):
         self.skipped_badge.setText(skipped_text)
         self.skipped_badge.setVisible(counts.skipped > 0)
         self.apply_btn.setText(format_apply_label(counts))
-        if plans is None:
-            self._show_status(PREVIEW_CANCELED_TEXT)
-            return
-        self._show_status(format_saved_count(counts.will_change, len(self.current_plans)))
 
     def _build_plans(self) -> list[FileWritePlan] | None:
         """Build the plans on a worker thread. Return None after a cancel.

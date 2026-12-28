@@ -115,7 +115,7 @@ def test_window_waits_after_cancel(qtbot: Any) -> None:
 
     assert requests == [True]
     assert dialog.isVisible()
-    assert dialog.message_label.text() == CANCELLING_TEXT
+    assert dialog.message_label.text() == f"{CANCELLING_TEXT}\nFile 2 of 3:\nb.wav"
     dialog.finish()
     assert not dialog.isVisible()
 

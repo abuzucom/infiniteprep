@@ -16,7 +16,8 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - History names a missing backup and turns Restore off for that change.
 - The status sort orders No match, Conflicting matches, Needs review, and Approved.
 - The decision register records D503 to D512.
-- 12 new test files cover the fixes below.
+- The progress window announces its start and a cancel to screen readers. The current file stays visible after a cancel.
+- 14 new test files cover the fixes below.
 
 ### Changed
 
@@ -29,6 +30,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 
 - **Review changes** and the DJ library import hash audio files on a worker thread. The window froze until the last file before.
+- A failed check in **Review changes** clears the earlier plans and shows a message.
 - **Approve all matches** stores every approval in one transaction. An error stores no approval of that run.
 - The playlist pane, the playlist export, and the transcode check load all tracks in a fixed number of queries.
 - An M4A tag write with no change in size keeps the audio offsets and the tag data.
