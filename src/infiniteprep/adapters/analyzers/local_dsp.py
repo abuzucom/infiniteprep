@@ -252,7 +252,7 @@ def compute_compact_envelope(mono: np.ndarray, bins: int = ENVELOPE_BINS) -> lis
     abs_mono = np.abs(mono)
     chunks = np.array_split(abs_mono, bins)
     peaks = [float(np.max(chunk)) if chunk.size > 0 else 0.0 for chunk in chunks]
-    peak_max = max(peaks) if peaks else 0.0
+    peak_max = max(peaks)
     if peak_max <= 0.0:
         return [0.0] * bins
     return [round(peak / peak_max, 4) for peak in peaks]
@@ -279,8 +279,12 @@ def read_bounded_mono_pcm(
     frame_limit = _bounded_dsp_frames(sample_rate, int(info.channels), max_duration_sec)
     if info.frames > 0:
         frames_to_read = min(int(info.frames), frame_limit)
-        return _decode_mono_into_buffer(audio_reference, frames_to_read), sample_rate
-    return _decode_mono_chunks(audio_reference, frame_limit), sample_rate
+        mono = _decode_mono_into_buffer(audio_reference, frames_to_read)
+    else:
+        mono = _decode_mono_chunks(audio_reference, frame_limit)
+    if mono.size == 0:
+        raise ValueError("The file holds no audio that the decoder can read.")
+    return mono, sample_rate
 
 
 def _bounded_dsp_frames(sample_rate: int, channels: int, max_duration_sec: float) -> int:
@@ -307,7 +311,11 @@ def _mono_blocks(audio_reference: Path, frame_limit: int) -> Iterator[np.ndarray
         take = min(int(block.shape[0]), remaining)
         if take <= 0:
             return
-        yield np.mean(block[:take], axis=1)
+        mono = np.mean(block[:take], axis=1)
+        # NaN compares false with every limit, so it would pass each later signal check.
+        if not np.isfinite(mono).all():
+            raise ValueError("Audio contains nonfinite samples. Repair the track.")
+        yield mono
         remaining -= take
 
 

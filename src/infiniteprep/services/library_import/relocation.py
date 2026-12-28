@@ -171,8 +171,9 @@ class _HashCache:
             if not self._can_hash(stat_info.st_size):
                 return None
             digest = _digest_of_handle(opened.handle)
-            if not _handle_unchanged(opened, stat_info):
-                logger.warning("Relocation skipped one file that changed while it was read.")
+            # An empty text marks a failed read. The next reference tries again.
+            if not digest or not _handle_unchanged(opened, stat_info):
+                logger.warning("Relocation skipped one file that changed or failed while read.")
                 return None
             self._digests[key] = digest
             self._operations += 1

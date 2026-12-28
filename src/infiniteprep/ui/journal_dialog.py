@@ -178,11 +178,15 @@ class JournalDialog(QDialog):
         for row_index, row in enumerate(diff):
             for column_index, text in enumerate(row):
                 self.diff_table.setItem(row_index, column_index, QTableWidgetItem(text))
-        self.backup_label.setText(backup_state_text(record))
-        self.restore_btn.setEnabled(can_restore(record))
+        backup_exists = Path(record.backup_reference).is_file()
+        self.backup_label.setText(backup_state_text(record, backup_exists=backup_exists))
+        self.restore_btn.setEnabled(can_restore(record, backup_exists=backup_exists))
 
     def _restore_selected(self) -> None:
-        """Restore the selected write from its backup."""
+        """Restore the selected write from its backup.
+
+        A backup that went missing after the row opened makes the restore fail with a reason.
+        """
         record = self.selected_record()
         if record is not None and can_restore(record):
             self._restore_single(record.operation_id)

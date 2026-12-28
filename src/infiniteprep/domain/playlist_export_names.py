@@ -36,13 +36,19 @@ def sanitize_export_name(name: str) -> str:
     cleaned = name
     for character in ILLEGAL_NAME_CHARACTERS + CONTROL_CHARACTERS:
         cleaned = cleaned.replace(character, REPLACEMENT_CHARACTER)
-    cleaned = cleaned.rstrip(". ")
+    cleaned = _cut_name(cleaned)
     if not cleaned:
         return FALLBACK_NAME
     stem = cleaned.split(RESERVED_NAME_STEM_SEPARATOR, 1)[0].upper()
     if stem in WINDOWS_RESERVED_NAMES:
-        cleaned = f"_{cleaned}"
-    return truncate_to_byte_limit(cleaned, MAX_NAME_LENGTH)
+        # The prefix adds one byte, so the name needs the cut again.
+        return _cut_name(f"_{cleaned}")
+    return cleaned
+
+
+def _cut_name(name: str) -> str:
+    """Cut a name to the length limit, then drop the dots and spaces the cut leaves last."""
+    return truncate_to_byte_limit(name, MAX_NAME_LENGTH).rstrip(". ")
 
 
 def truncate_to_byte_limit(name: str, limit: int) -> str:

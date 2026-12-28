@@ -44,11 +44,23 @@ PCM_SAMPLE_BYTES: Final[dict[str, int]] = {"PCM_16": 2, "PCM_24": 3}
 OUTPUT_CONTAINER_OVERHEAD_BYTES: Final[int] = 64 * 1024
 SAMPLE_RATE_44K1: Final[int] = 44100
 SAMPLE_RATE_48K: Final[int] = 48000
+# Only MPEG-1 Layer III reaches 320 kbps, and it holds these sample rates.
+MP3_SAMPLE_RATES: Final[frozenset[int]] = frozenset({32_000, SAMPLE_RATE_44K1, SAMPLE_RATE_48K})
+# The 44.1 kHz family counts in multiples of this rate.
+CD_RATE_FAMILY_HZ: Final[int] = 11_025
+MAX_MP3_CHANNELS: Final[int] = 2
 # Headroom guard against inter-sample peaks during polyphase resampling
 RESAMPLE_HEADROOM: Final[float] = 0.999
 SIBLING_OUTPUT_TAG: Final[str] = "_XDJ"
 # Settings files written before 0.3.0 store the lossless auto preset under this value.
 LEGACY_LOSSLESS_AUTO_VALUE: Final[str] = "XDJ_RX3_LOSSLESS_AUTO"
+
+
+def _mp3_sample_rate(source_rate: int) -> int:
+    """Return the sample rate of a 320 kbps MP3 made from a source at source_rate."""
+    if source_rate in MP3_SAMPLE_RATES:
+        return source_rate
+    return SAMPLE_RATE_44K1 if source_rate % CD_RATE_FAMILY_HZ == 0 else SAMPLE_RATE_48K
 
 
 def write_resampled_audio(
@@ -57,8 +69,12 @@ def write_resampled_audio(
     """Resample source_path to target_rate block by block and write output_path.
 
     One block of input and output stays in memory at a time. Each block is clipped to the
-    headroom guard before the write, as the whole-file path did.
+    headroom guard before the write, as the whole-file path did. A source that decodes to no
+    frame raises ValueError, so an empty output never replaces a file.
     """
+    # libsndfile maps compression level 0 of a constant-bitrate MP3 to 320 kbps.
+    encoder = {"compression_level": 0.0, "bitrate_mode": "CONSTANT"} if file_format == "MP3" else {}
+    written_frames = 0
     with (
         sf.SoundFile(str(source_path)) as source,
         sf.SoundFile(
@@ -68,10 +84,14 @@ def write_resampled_audio(
             channels=source.channels,
             subtype=subtype,
             format=file_format,
+            **encoder,
         ) as sink,
     ):
         for block in iter_resampled_blocks(source, target_rate):
             sink.write(np.clip(block, -RESAMPLE_HEADROOM, RESAMPLE_HEADROOM))
+            written_frames += block.shape[0]
+    if written_frames == 0:
+        raise ValueError(f"'{source_path.name}' holds no audio that the decoder can read.")
 
 
 class TranscodeMode(StrEnum):
@@ -156,6 +176,11 @@ class SafeTranscoderAdapter:
         self._verify_audio_bounds(source_path)
         info = sf.info(str(source_path))
         target = self._resolve_target_params(asset, int(info.samplerate), preset)
+        if preset == TranscodePreset.MP3_320_CBR and int(info.channels) > MAX_MP3_CHANNELS:
+            raise ValueError(
+                f"'{source_path.name}' has {info.channels} channels. An MP3 holds at most two "
+                "channels. Pick a lossless format."
+            )
         self._refuse_untaggable_output(asset, info, target)
         target_sample_rate, target_subtype, target_extension, soundfile_format = target
 
@@ -286,6 +311,8 @@ class SafeTranscoderAdapter:
             return SAMPLE_RATE_44K1, "PCM_16", ".wav", "WAV"
         if preset == TranscodePreset.FORCE_WAV_48K_24B:
             return SAMPLE_RATE_48K, "PCM_24", ".wav", "WAV"
+        if preset == TranscodePreset.MP3_320_CBR:
+            return _mp3_sample_rate(source_sample_rate), "MPEG_LAYER_III", ".mp3", "MP3"
 
         target_sample_rate = (
             (SAMPLE_RATE_44K1 if (source_sample_rate % SAMPLE_RATE_44K1 == 0) else SAMPLE_RATE_48K)
@@ -389,7 +416,8 @@ class SafeTranscoderAdapter:
         """
         target_sample_rate, target_subtype, _target_extension, soundfile_format = target
         bytes_per_sample = PCM_SAMPLE_BYTES.get(target_subtype)
-        if soundfile_format == "FLAC" or bytes_per_sample is None or int(info.samplerate) <= 0:
+        # Only the PCM subtypes have a fixed sample size. An MP3 of legal length stays small.
+        if soundfile_format == "FLAC" or bytes_per_sample is None:
             return
         output_frames = math.ceil(int(info.frames) * target_sample_rate / int(info.samplerate))
         sample_bytes = output_frames * int(info.channels) * bytes_per_sample

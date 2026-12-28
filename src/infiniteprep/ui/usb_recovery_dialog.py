@@ -15,12 +15,13 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from infiniteprep.services.usb.models import DriveIdentity, PartitionInfo
+from infiniteprep.services.usb.models import DriveIdentity
 from infiniteprep.services.usb.recovery import (
     DEFAULT_RECOVERY_EXPIRY_DAYS,
     ReconnectChoice,
     UsbJournalEntry,
     UsbReconnectMatch,
+    find_matched_partition,
 )
 
 
@@ -69,24 +70,9 @@ def _describe_drive_identity(drive: DriveIdentity) -> str:
     return f"Drive: {vendor} {model} (Serial: {serial})"
 
 
-def _select_display_partition(
-    partitions: Sequence[PartitionInfo], entry: UsbJournalEntry
-) -> PartitionInfo | None:
-    """Return the most relevant partition record to summarize for the matched drive."""
-    for part in partitions:
-        if entry.volume_uuid and part.uuid == entry.volume_uuid:
-            return part
-    for part in partitions:
-        if entry.mount_point in part.mount_points:
-            return part
-    return partitions[0] if partitions else None
-
-
 def _describe_volume(match: UsbReconnectMatch) -> str:
     """Render matched volume label, UUID, and mount path as plain text."""
-    inspection = match.candidate.inspection
-    partitions = inspection.partitions if inspection is not None else ()
-    partition = _select_display_partition(partitions, match.entry)
+    partition = find_matched_partition(match)
     label = partition.label if partition is not None and partition.label else "Unlabeled"
     uuid = (
         partition.uuid
@@ -185,7 +171,6 @@ class UsbRecoveryDialog(QDialog):
         allowed = self.confirm_checkbox is None or self.confirm_checkbox.isChecked()
         self.resume_btn.setEnabled(allowed)
         self.restore_btn.setEnabled(allowed)
-        self.leave_unchanged_btn.setEnabled(True)
 
     def _select(self, choice: ReconnectChoice) -> None:
         """Record the selected recovery choice and accept the dialog."""

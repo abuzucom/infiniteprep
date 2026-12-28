@@ -631,6 +631,24 @@ columns reach the green end of the blend.
 | --- | --- |
 | D502 | The column color counts treble at 1.6 times its measured peak. The color shows a weighted band balance. Equal bass and treble peaks land 62 percent of the way from Low to High. The gain changes no column height (issue 250). |
 
+## D503 to D512: contradictory state fixes (2026-12-28)
+
+An audit of `src/infiniteprep/` found checks and states that contradicted each
+other. The decisions below settle the behavior.
+
+| ID | Decision |
+| --- | --- |
+| D503 | The `MP3_320_CBR` preset writes a real 320 kbps MP3. |
+| D504 | The status sort places No match, Conflicting matches, Needs review, and Approved after the earlier statuses. |
+| D505 | The write preview warns about ID3v2.4 frames that an ID3v2.3 write leaves out. |
+| D506 | Remove in the collection pane removes only the selected rows. Other copies of a repeated track stay. |
+| D507 | Crates and saved-search playlists offer no track moves. |
+| D508 | Mark as finished keeps Restore in History while the backup exists. History names a missing backup and turns Restore off. |
+| D509 | A new analysis keeps the review status of a file with approved values. |
+| D510 | An edit that changes a value on a saved file returns the file to ready to save or partly approved. |
+| D511 | A search or filter that hides the selected file clears the highlight. The detail panel keeps the file and its unsaved edits. The highlight returns with the file. |
+| D512 | The macOS `diskutil` keys stay unchanged until a check on a Mac confirms them. |
+
 ## Open questions
 
 | Source | Question |

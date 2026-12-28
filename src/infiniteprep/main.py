@@ -82,7 +82,7 @@ logger = logging.getLogger(__name__)
 
 def run_evaluation_sample(input_dir: Path) -> dict[str, Any]:
     """Run non-destructive pilot evaluation on input_dir and return metrics dictionary."""
-    if not input_dir.exists() or not input_dir.is_dir():
+    if not input_dir.is_dir():
         raise ValueError(f"Input directory does not exist: {input_dir}")
     hashes_before = {
         file_path: compute_sha256(file_path)

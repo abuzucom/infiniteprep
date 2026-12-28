@@ -18,9 +18,9 @@ POSIX_DIR_FD_SUPPORT = (
     hasattr(os, "O_NOFOLLOW")
     and hasattr(os, "O_DIRECTORY")
     and os.open in os.supports_dir_fd
-    and os.replace in os.supports_dir_fd
+    and os.rename in os.supports_dir_fd
     and os.unlink in os.supports_dir_fd
-    and os.lstat in os.supports_dir_fd
+    and os.stat in os.supports_dir_fd
 )
 WIN32_ONLY = pytest.mark.skipif(sys.platform != "win32", reason="Win32 API test.")
 

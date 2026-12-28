@@ -270,8 +270,12 @@ def usable_backup_path(db_path: Path, known_version: int) -> Path | None:
 
 
 def _library_moves(db_path: Path, kept: Path) -> list[tuple[Path, Path]]:
-    """Return the renames that move the library first, then each side file that exists."""
-    moves = [(db_path, kept)]
+    """Return the renames that move the library first, then each side file, where they exist.
+
+    A side file without a library also moves. SQLite would replay an old log onto the
+    restored library.
+    """
+    moves = [(db_path, kept)] if db_path.exists() else []
     for suffix in SIDE_FILE_SUFFIXES:
         side = _side_file(db_path, suffix)
         if side.exists():
@@ -295,7 +299,8 @@ def _swap_in_staged_copy(db_path: Path, kept: Path, staged: Path) -> Path | None
     A rename that fails moves every earlier file back. The library and its side files then
     keep the original names together. Returns None when no library file existed.
     """
-    moves = _library_moves(db_path, kept) if db_path.exists() else []
+    library_existed = db_path.exists()
+    moves = _library_moves(db_path, kept)
     done: list[tuple[Path, Path]] = []
     try:
         for source, target in moves:
@@ -306,7 +311,7 @@ def _swap_in_staged_copy(db_path: Path, kept: Path, staged: Path) -> Path | None
         for source, target in reversed(done):
             os.replace(target, source)
         raise
-    return kept if moves else None
+    return kept if library_existed else None
 
 
 def verified_backup_record(db_path: Path, *, known_version: int) -> tuple[int, dict[str, int]]:

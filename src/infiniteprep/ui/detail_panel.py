@@ -38,6 +38,7 @@ from infiniteprep.domain.enums import (
     format_canonical_key,
     parse_key_string,
 )
+from infiniteprep.domain.metadata_values import active_proposals
 from infiniteprep.domain.models import (
     KEY_DETECTION_MODE_FIELD,
     KEY_TENTATIVE_FIELD,
@@ -60,6 +61,7 @@ from infiniteprep.ui.detail_badges import (
     order_changed_first,
 )
 from infiniteprep.ui.issue_warnings import IssueWarnings
+from infiniteprep.ui.library_rows import analysis_warning_lines
 from infiniteprep.ui.stylesheet import ISSUE_TEXT_ROLE, TEXT_ROLE_PROPERTY
 from infiniteprep.ui.technical_details import technical_detail_rows
 from infiniteprep.ui.tokens import Palette
@@ -574,13 +576,13 @@ class DetailPanel(QWidget):
         A selection never stops playback. The player keeps its track, its position,
         and its play state until an explicit load (D407).
         """
+        asset = self.repo.get_file_by_id(file_id)
+        if asset is None:
+            return None
         if file_id != self.current_file_id:
             self._analysis_file_id = None
             self._analysis_path = None
         self.current_file_id = file_id
-        asset = self.repo.get_file_by_id(file_id)
-        if asset is None:
-            return None
 
         self.header_label.setText(
             format_header_text(
@@ -678,8 +680,12 @@ class DetailPanel(QWidget):
         return True
 
     def _load_audio(self, asset: FileAsset) -> None:
-        """Load the asset into the player and mark it as the loaded track."""
+        """Load the asset into the player and mark it as the loaded track.
+
+        The player clears its waveform on every load, so the next request analyzes again.
+        """
         self._loaded_audio_id = asset.id
+        self._analysis_file_id = None
         self.audio_player.load_file(Path(asset.current_path), fallback_duration_sec=asset.duration)
 
     def _load_audio_if_changed(self, asset: FileAsset) -> None:
@@ -856,8 +862,7 @@ class DetailPanel(QWidget):
         """Render XDJ-RX3 hardware warnings, pitch drift alerts, and rip diagnostics."""
         technical_tags = asset.original_tags.get("technical", {})
         warnings: list[str] = list(technical_tags.get("warnings", []))
-        for analysis in self.repo.list_analysis_results(asset.id):
-            warnings.extend(analysis.warnings)
+        warnings.extend(analysis_warning_lines(self.repo.list_analysis_results(asset.id)))
         self._issue_warnings.set_warnings(warnings, NO_WARNINGS_TEXT)
         self._populate_technical_details(asset, warnings)
 
@@ -874,7 +879,7 @@ class DetailPanel(QWidget):
         approved_map = self.repo.get_approved_fields_map(asset.id)
         proposals = self.repo.list_field_proposals(asset.id)
         by_field: dict[str, list[FieldProposal]] = {}
-        for proposal in proposals:
+        for proposal in active_proposals(proposals):
             by_field.setdefault(proposal.field_name, []).append(proposal)
         changed = {
             field: is_field_changed(
@@ -1150,7 +1155,9 @@ class DetailPanel(QWidget):
         """Programmatically accept the top proposal for field_name on the current file."""
         if self.current_file_id is None:
             return False
-        proposals = self.repo.list_field_proposals(self.current_file_id, field_name)
+        proposals = active_proposals(
+            self.repo.list_field_proposals(self.current_file_id, field_name)
+        )
         if not proposals:
             return False
         return self._on_accept_proposal(proposals[0].id)
@@ -1172,9 +1179,8 @@ class DetailPanel(QWidget):
         """
         self._acted_field = field_name
         try:
+            # The edit box caps the length, and the review service refuses a longer value.
             cleaned = value.strip()
-            if len(cleaned) > MAX_MANUAL_FIELD_LENGTH:
-                cleaned = cleaned[:MAX_MANUAL_FIELD_LENGTH]
             self.review_service.set_manual_field_value(file_id, field_name, cleaned, lock=True)
             self.select_file_asset(file_id)
             if self.on_change_callback is not None:

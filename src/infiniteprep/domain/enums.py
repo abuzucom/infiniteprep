@@ -244,8 +244,8 @@ def format_canonical_key(
     if not tonic or not mode:
         return "unknown"
     try:
-        pitch_class = PitchClass(tonic) if isinstance(tonic, str) else tonic
-        key_mode = KeyMode(mode) if isinstance(mode, str) else mode
+        pitch_class = PitchClass(tonic)
+        key_mode = KeyMode(mode)
     except ValueError:
         return f"{tonic} {mode}".strip()
 

@@ -23,6 +23,10 @@ STATUS_LABELS: Final[dict[OperationStatus, str]] = {
 BACKUP_READY_TEXT: Final[str] = (
     "A backup from before this change is ready. Restore puts the file back as it was."
 )
+BACKUP_MISSING_TEXT: Final[str] = (
+    "The backup of this change is missing, so Restore is off. "
+    "Reconnect the backup drive and open History again."
+)
 BACKUP_USED_TEXT: Final[str] = "This file is back as it was before the change."
 BACKUP_PENDING_TEXT: Final[str] = (
     "This change stopped partway. InfinitePrep asks you to restore or keep the file "
@@ -46,12 +50,12 @@ def history_status_label(status: str) -> str:
         return status
 
 
-def can_restore(record: ChangeRecord) -> bool:
+def can_restore(record: ChangeRecord, *, backup_exists: bool = True) -> bool:
     """Return True when the change finished and its backup can put the file back."""
-    return record.operation_status == OperationStatus.COMPLETED
+    return backup_exists and record.operation_status == OperationStatus.COMPLETED
 
 
-def backup_state_text(record: ChangeRecord) -> str:
+def backup_state_text(record: ChangeRecord, *, backup_exists: bool = True) -> str:
     """Return the sentence that says what the backup of one change can do now.
 
     The repository rejects an unknown status when it loads a record. A record built
@@ -62,7 +66,7 @@ def backup_state_text(record: ChangeRecord) -> str:
     except ValueError:
         return BACKUP_UNKNOWN_TEXT
     if status is OperationStatus.COMPLETED:
-        return BACKUP_READY_TEXT
+        return BACKUP_READY_TEXT if backup_exists else BACKUP_MISSING_TEXT
     if status in RESTORED_STATUSES:
         return BACKUP_USED_TEXT
     if status is OperationStatus.FAILED:

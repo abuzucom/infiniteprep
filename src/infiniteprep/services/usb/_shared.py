@@ -491,14 +491,18 @@ def read_bounded_json_file(file_path: Path, *, max_bytes: int = MAX_USB_JSON_BYT
 
 
 def supports_dir_fd_nofollow() -> bool:
-    """Return True when the platform supports dir_fd atomic operations with O_NOFOLLOW."""
+    """Return True when the platform supports dir_fd atomic operations with O_NOFOLLOW.
+
+    Python lists os.rename and os.stat in supports_dir_fd. os.replace and os.lstat share
+    that support, but the set never names them.
+    """
     return (
         hasattr(os, "O_NOFOLLOW")
         and hasattr(os, "O_DIRECTORY")
         and os.open in os.supports_dir_fd
-        and os.replace in os.supports_dir_fd
+        and os.rename in os.supports_dir_fd
         and os.unlink in os.supports_dir_fd
-        and os.lstat in os.supports_dir_fd
+        and os.stat in os.supports_dir_fd
     )
 
 

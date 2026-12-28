@@ -25,6 +25,9 @@ PATH_LABEL: Final[str] = "Path"
 OBSERVED_SUFFIX: Final[str] = " (observed)"
 VERSION_UNKNOWN_TEXT: Final[str] = "Unknown"
 EMPTY_LIST_TEXT: Final[str] = "No DJ library was found."
+UNREADABLE_FILE_TEXT: Final[str] = (
+    "InfinitePrep can't read this file as a DJ library. Choose another file."
+)
 EMPTY_CONFLICT_TEXT: Final[str] = "No value conflicts with the library."
 CHOOSE_FILE_BUTTON: Final[str] = "Choose file..."
 NEXT_BUTTON: Final[str] = "Next"

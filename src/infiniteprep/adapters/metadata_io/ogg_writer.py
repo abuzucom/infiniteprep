@@ -31,13 +31,11 @@ HEADER_SIZE: Final[int] = 27
 CRC_OFFSET: Final[int] = 22
 CRC_LENGTH: Final[int] = 4
 SEQUENCE_OFFSET: Final[int] = 18
-VERSION_OFFSET: Final[int] = 4
 FLAGS_OFFSET: Final[int] = 5
 GRANULE_OFFSET: Final[int] = 6
 SERIAL_OFFSET: Final[int] = 14
 LACING_OFFSET: Final[int] = 26
 MAX_SEGMENTS_PER_PAGE: Final[int] = 255
-MAX_PAGES: Final[int] = 100_000
 MAX_HEADER_PACKET: Final[int] = 64 * 1024 * 1024
 # The page header flags.
 FLAG_CONTINUED: Final[int] = 0x01
@@ -54,6 +52,9 @@ VORBIS_FRAMING_BIT: Final[bytes] = b"\x01"
 OGG_CRC_POLYNOMIAL: Final[int] = 0x04C11DB7
 UINT32_MASK: Final[int] = 0xFFFFFFFF
 UINT32_TOP_BIT: Final[int] = 0x80000000
+INCOMPLETE_HEADERS_ERROR: Final[str] = (
+    "The Ogg stream ended before its header packets were complete."
+)
 
 
 class OggWriteError(ValueError):
@@ -133,8 +134,6 @@ def _refuse_unwritable_stream(data: bytes, pages: Sequence[OggPage]) -> None:
     """Refuse a stream whose pages cannot be renumbered on their own."""
     if not pages:
         raise OggWriteError("The Ogg file holds no page.")
-    if len(pages) > MAX_PAGES:
-        raise OggWriteError(f"The Ogg file holds more than {MAX_PAGES} pages.")
     serial = pages[0].serial
     for index, page in enumerate(pages):
         if page.header_type & FLAG_EOS and index != len(pages) - 1:
@@ -144,10 +143,6 @@ def _refuse_unwritable_stream(data: bytes, pages: Sequence[OggPage]) -> None:
 
 def _validate_page(data: bytes, page: OggPage, index: int, serial: int) -> None:
     """Check one page header, its place in the stream, and its checksum."""
-    if data[page.start : page.start + 4] != OGG_MAGIC:
-        raise OggWriteError("The Ogg file holds a page without the capture pattern.")
-    if data[page.start + VERSION_OFFSET] != 0:
-        raise OggWriteError("The Ogg file holds a page with an unsupported version.")
     if page.header_type & ~FLAG_KNOWN:
         raise OggWriteError("The Ogg file holds a page with an unknown header flag.")
     if page.serial != serial:
@@ -204,17 +199,17 @@ def _split_pages(
             raise OggWriteError(
                 "The Ogg file holds a header packet that shares a page with an audio packet."
             )
+    if finished < header_packets:
+        raise OggWriteError(INCOMPLETE_HEADERS_ERROR)
     return header, audio
 
 
 def _page_carries_extra_bytes(page: OggPage, count: int) -> bool:
-    """Return whether a page holds bytes after the last packet that ends on it.
+    """Return whether a page holds bytes after the last of the count packets that end on it.
 
     Those bytes belong to a packet that starts on the page and continues onto the next one.
-    The writer cannot keep them when it rebuilds the header pages.
+    The writer cannot keep them when it rebuilds the header pages. count is at least one.
     """
-    if count == 0:
-        return False
     ends = [index for index, value in enumerate(page.lacing) if value < MAX_SEGMENTS_PER_PAGE]
     return ends[count - 1] < len(page.lacing) - 1
 
@@ -233,7 +228,7 @@ def _assemble_packets(data: bytes, pages: Sequence[OggPage], count: int) -> list
         packets.extend(finished)
         if len(packets) >= count:
             return packets[:count]
-    raise OggWriteError("The Ogg stream ended before its header packets were complete.")
+    raise OggWriteError(INCOMPLETE_HEADERS_ERROR)
 
 
 def _page_packets(data: bytes, page: OggPage, pending: bytearray) -> tuple[bytearray, list[bytes]]:

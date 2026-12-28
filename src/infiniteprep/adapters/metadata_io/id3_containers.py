@@ -144,6 +144,10 @@ def _count_tag_chunks(data: bytes, container: _Container) -> int:
 
 def _write_chunk_tag(data: bytes, tag: Id3Tag, container: _Container) -> bytes:
     """Rebuild a RIFF or FORM file with one tag chunk where the first one was, or at the end."""
+    if _form_end(data, container) < FORM_HEADER_SIZE:
+        raise AudioContainerError(
+            f"The {container.name} form size is too small for its form type; the file is damaged."
+        )
     layout = _parse_form(data, container)
     pieces: list[bytes] = []
     replaced = False

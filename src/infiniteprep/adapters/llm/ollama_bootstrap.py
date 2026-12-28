@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import http.client
 import json
 import platform
 import re
@@ -107,7 +108,7 @@ class OllamaBootstrapService:
         try:
             with urllib.request.urlopen(request, timeout=OLLAMA_TAGS_TIMEOUT_SEC) as response:
                 raw_bytes = response.read(MAX_TAGS_RESPONSE_BYTES + 1)
-        except OSError:
+        except (OSError, http.client.HTTPException):
             return []
         if len(raw_bytes) > MAX_TAGS_RESPONSE_BYTES:
             return []

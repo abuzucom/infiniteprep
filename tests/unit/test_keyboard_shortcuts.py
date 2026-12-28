@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -14,6 +15,7 @@ from infiniteprep.services.import_service import ImportService
 from infiniteprep.services.review_service import ReviewService
 from infiniteprep.ui import main_window as main_window_module
 from infiniteprep.ui.main_window import MainWindow
+from tests.fixtures.audio_factory import create_wav_fixture
 from tests.fixtures.call_recorder import CallRecorder
 from tests.fixtures.memory_settings import MemorySettingsManager
 
@@ -121,9 +123,11 @@ def test_settings_shortcut_opens_settings(qtbot: Any, monkeypatch: pytest.Monkey
     assert opened == [True]
 
 
-def test_play_pause_shortcuts_press_button(window: MainWindow) -> None:
+def test_play_pause_shortcuts_press_button(window: MainWindow, tmp_path: Path) -> None:
     """Ctrl+P and the media Play/Pause key both toggle the preview player."""
-    play_button = window.detail_panel.audio_player.play_btn
+    player = window.detail_panel.audio_player
+    player.load_file(create_wav_fixture(tmp_path / "track.wav"))
+    play_button = player.play_btn
 
     window.play_pause_shortcut.activated.emit()
     after_first = play_button.text()

@@ -18,9 +18,9 @@ POSIX_DIR_FD_SUPPORT = (
     hasattr(os, "O_NOFOLLOW")
     and hasattr(os, "O_DIRECTORY")
     and os.open in os.supports_dir_fd
-    and os.replace in os.supports_dir_fd
+    and os.rename in os.supports_dir_fd
     and os.unlink in os.supports_dir_fd
-    and os.lstat in os.supports_dir_fd
+    and os.stat in os.supports_dir_fd
 )
 MOUNT_ROOT_LINK_MESSAGE = "Mount root cannot be a symbolic link"
 MOUNT_ROOT_MISSING_MESSAGE = "Mount root is missing or not a directory"

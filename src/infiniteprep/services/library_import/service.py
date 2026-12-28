@@ -181,19 +181,21 @@ class LibraryImportService:
         """
         stored_values: dict[str, dict[str, str]] = {}
         file_ids: dict[str, str] = {}
+        # Two source paths can name one file. The database holds no pending row, so the plan
+        # keeps the row each path already got.
+        planned: dict[str, FileAsset] = {}
         for track in library.tracks:
             resolved = self._resolve_track(request, plan, track)
             if resolved is None:
                 plan.unresolved_paths.append(track.source_path)
                 continue
-            asset = resolved[1]
+            asset = planned.setdefault(resolved.current_path, resolved)
             file_ids[track.source_path] = asset.id
             stored_values[track.source_path] = {
                 name: field.approved_value
                 for name, field in self.repo.get_approved_fields_map(asset.id).items()
             }
-            if asset.id not in {item.id for item in plan.assets}:
-                plan.assets.append(asset)
+        plan.assets.extend(planned.values())
         return stored_values, file_ids
 
     def _resolve_track(
@@ -201,12 +203,12 @@ class LibraryImportService:
         request: LibraryImportRequest,
         plan: ImportPlan,
         track: ImportedTrack,
-    ) -> tuple[Path, FileAsset] | None:
-        """Return the path and the library row of one track, or None when unresolved.
+    ) -> FileAsset | None:
+        """Return the library row of one track, or None when unresolved.
 
         A track the library already holds keeps its row, so a second import
         merges into the same track. A track whose file moved gets a row at the
-        new path.
+        new path, or the row that path already has.
         """
         mapped = self._mapped_path(request, track.source_path)
         if mapped is None:
@@ -215,10 +217,15 @@ class LibraryImportService:
         if existing is None:
             return self._new_track(request, plan, mapped)
         if mapped.is_file():
-            return mapped, existing
+            plan.stored_asset_ids.add(existing.id)
+            return existing
         moved = self._relocated_path(request, plan, existing, mapped)
         if moved is None:
             return None
+        known = self.repo.get_file_by_path(str(moved))
+        if known is not None:
+            plan.stored_asset_ids.add(known.id)
+            return known
         return self._new_track(request, plan, moved, existing)
 
     def _new_track(
@@ -227,8 +234,8 @@ class LibraryImportService:
         plan: ImportPlan,
         path: Path,
         existing: FileAsset | None = None,
-    ) -> tuple[Path, FileAsset] | None:
-        """Return the path and a fresh library row for one audio file.
+    ) -> FileAsset | None:
+        """Return a fresh library row for one audio file.
 
         The path is checked against the root again right before the read, so
         a folder swapped for a link after the first check cannot carry the
@@ -237,9 +244,6 @@ class LibraryImportService:
         A track that moved keeps the row the app already holds, so the import
         leaves no second row for the same track.
         """
-        confirmed = resolve_inside_root(path, request.root)
-        if confirmed is None:
-            return None
         opened = open_inside_root(path, request.root)
         if opened is None:
             return None
@@ -253,7 +257,7 @@ class LibraryImportService:
             asset.original_path = existing.original_path
             asset.import_batch_id = existing.import_batch_id
             asset.source_group_id = existing.source_group_id
-        return opened.path, asset
+        return asset
 
     def _mapped_path(self, request: LibraryImportRequest, source_path: str) -> Path | None:
         """Return the path of a track on this computer, or None when it escapes.
@@ -278,7 +282,7 @@ class LibraryImportService:
         self,
         request: LibraryImportRequest,
         plan: ImportPlan,
-        existing: FileAsset | None,
+        existing: FileAsset,
         mapped: Path,
     ) -> Path | None:
         """Return the path a moved file now sits at, or None when none was found.
@@ -287,7 +291,7 @@ class LibraryImportService:
         when the track already sits in the library under that path. The found
         file must sit inside the root the DJ chose.
         """
-        if request.relocation_root is None or existing is None:
+        if request.relocation_root is None:
             return None
         reference = MissingReference(
             path=str(mapped),
@@ -373,7 +377,8 @@ def _root_problem(root: Path) -> str:
     import, because the files it names can sit outside the folder the DJ
     picked.
     """
-    if not str(root).strip():
+    # Path turns an empty text into ".", which has no parts.
+    if not root.parts or not str(root).strip():
         return "The import root is empty. Choose the folder the music lives in."
     if not root.is_absolute():
         return f"The import root {root} is not an absolute path."

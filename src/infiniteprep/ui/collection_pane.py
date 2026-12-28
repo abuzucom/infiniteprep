@@ -274,7 +274,7 @@ class CollectionPane(QDockWidget):
         kind = self.selected_kind()
         if item_id is None or kind not in (PLAYLIST_NODE, CRATE_NODE):
             self._set_repeat_state(False, False)
-            self._set_track_buttons_enabled(False)
+            self._set_track_buttons_enabled(False, movable=False)
             return
         collections = self._repository.collections
         file_ids = (
@@ -287,18 +287,27 @@ class CollectionPane(QDockWidget):
             item.setData(ITEM_ROLE_TRACK_ID, file_id)
             self.tracks.addItem(item)
         self._set_repeat_state(self._allow_repeats(item_id), kind == PLAYLIST_NODE)
-        self._set_track_buttons_enabled(True)
+        self._set_track_buttons_enabled(True, movable=self._has_manual_order(item_id, kind))
 
-    def _set_track_buttons_enabled(self, enabled: bool) -> None:
-        """Enable the track buttons only when a collection holds tracks."""
-        buttons = (
-            self.add_button,
-            self.remove_button,
-            self.move_up_button,
-            self.move_down_button,
-        )
-        for button in buttons:
-            button.setEnabled(enabled)
+    def _has_manual_order(self, item_id: str, kind: str) -> bool:
+        """Return whether a person sets the track order of the collection.
+
+        A crate has no order. A playlist that follows a saved search takes its order from
+        the search.
+        """
+        if kind != PLAYLIST_NODE:
+            return False
+        entries = self._repository.collections.saved_search_entries()
+        return all(entry.id != item_id for entry in entries)
+
+    def _set_track_buttons_enabled(self, enabled: bool, *, movable: bool) -> None:
+        """Enable the add and remove buttons, and offer moves only for a manual order."""
+        self.add_button.setEnabled(enabled)
+        self.remove_button.setEnabled(enabled)
+        self.move_up_button.setEnabled(movable)
+        self.move_down_button.setEnabled(movable)
+        modes = QListWidget.DragDropMode
+        self.tracks.setDragDropMode(modes.InternalMove if movable else modes.NoDragDrop)
 
     def _track_label(self, file_id: str) -> str:
         """Return the label of one track in the track list."""
@@ -361,26 +370,26 @@ class CollectionPane(QDockWidget):
         self.set_status(f"Added {len(file_ids)} track(s).")
 
     def remove_selected_tracks(self) -> None:
-        """Remove the selected tracks from the selected collection."""
+        """Remove the selected rows from the selected collection.
+
+        A playlist can repeat a track, so an unselected copy of a removed track stays.
+        """
         item_id = self.selected_id()
         kind = self.selected_kind()
         if item_id is None or kind not in (PLAYLIST_NODE, CRATE_NODE):
             return
-        removed = self._selected_track_ids()
+        removed = {index.row() for index in self.tracks.selectedIndexes()}
         if not removed:
             return
+        remaining = [
+            file_id for row, file_id in enumerate(self._listed_track_ids()) if row not in removed
+        ]
         collections = self._repository.collections
         try:
             if kind == PLAYLIST_NODE:
-                remaining = [
-                    file_id
-                    for file_id in collections.playlist_tracks(item_id)
-                    if file_id not in removed
-                ]
                 collections.set_playlist_tracks(item_id, remaining)
             else:
-                remaining = collections.crate_tracks(item_id) - removed
-                collections.set_crate_tracks(item_id, remaining)
+                collections.set_crate_tracks(item_id, set(remaining))
         except ValueError as error:
             self._show_warning(str(error))
             return
@@ -388,9 +397,13 @@ class CollectionPane(QDockWidget):
         self.set_status(f"Removed {len(removed)} track(s).")
 
     def move_selected_track(self, offset: int) -> None:
-        """Move the selected track up or down in the list and save the order."""
+        """Move the selected track up or down in the list and save the order.
+
+        The keyboard shortcuts call this too, so a collection without a manual order
+        ignores the move here.
+        """
         rows = self.tracks.selectedIndexes()
-        if not rows:
+        if not rows or not self.move_up_button.isEnabled():
             return
         row = rows[0].row()
         target = row + offset
@@ -400,32 +413,24 @@ class CollectionPane(QDockWidget):
         self.tracks.insertItem(target, item)
         item.setSelected(True)
         self.tracks.setCurrentItem(item)
-        self._save_track_order()
-        self.set_status(f"Moved a track to position {target + 1}.")
+        saved = self._save_track_order()
+        if saved:
+            self.set_status(f"Moved a track to position {target + 1}.")
 
-    def _selected_track_ids(self) -> set[str]:
-        """Return the identifiers of the selected tracks."""
-        removed: set[str] = set()
-        for index in self.tracks.selectedIndexes():
-            item = self.tracks.item(index.row())
-            value = item.data(ITEM_ROLE_TRACK_ID)
-            if isinstance(value, str):
-                removed.add(value)
-        return removed
-
-    def _save_track_order(self) -> None:
-        """Save the order of the track list for the selected playlist."""
+    def _save_track_order(self) -> bool:
+        """Save the order of the track list, and return whether the library took it."""
         item_id = self.selected_id()
         if item_id is None or self.selected_kind() != PLAYLIST_NODE:
-            return
+            return False
         file_ids = self._listed_track_ids()
         try:
             self._repository.collections.set_playlist_tracks(item_id, file_ids)
         except ValueError as error:
             self._show_warning(str(error))
             self._load_tracks()
-            return
+            return False
         self.set_status("Saved the new order.")
+        return True
 
     def _listed_track_ids(self) -> list[str]:
         """Return the identifiers of the tracks in the list, in the list order."""

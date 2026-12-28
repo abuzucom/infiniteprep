@@ -39,6 +39,8 @@ RPM_33_3: Final[float] = 33.333
 RPM_45: Final[float] = 45.0
 RPM_RATIO_TOLERANCE: Final[float] = 0.06
 DEFAULT_ANALYSIS_CONFIDENCE: Final[float] = 0.85
+# The fields an audio analyzer can state.
+ANALYSIS_FIELDS: Final[frozenset[str]] = frozenset({FieldName.BPM.value, FieldName.KEY.value})
 
 
 def detect_vinyl_pitch_drift(
@@ -111,14 +113,17 @@ class ReconciliationService:
             self._check_and_attach_pitch_drift(asset, candidate, analyses)
 
         analysis_proposals: list[FieldProposal] = []
-        for analysis in self._latest_analysis_per_analyzer(analyses):
+        latest = self._latest_analysis_per_analyzer(analyses)
+        for analysis in latest:
             analysis_proposals.extend(self._proposals_from_analysis(asset.id, analysis))
         generated.extend(analysis_proposals)
 
         kept = self._apply_source_priority(asset.id, generated)
         for proposal in kept:
             self.repo.upsert_field_proposal(proposal)
-        self._supersede_stale_analysis_proposals(asset.id, analysis_proposals)
+        self._reactivate_restated_proposals(asset.id, kept)
+        analyzers = {analysis.analyzer_name for analysis in latest}
+        self._supersede_stale_analysis_proposals(asset.id, analysis_proposals, analyzers)
         self._supersede_lower_priority_proposals(asset.id, kept)
 
         self._update_review_status_after_reconcile(asset.id, kept)
@@ -135,23 +140,36 @@ class ReconciliationService:
             latest.setdefault(analysis.analyzer_name, analysis)
         return list(latest.values())
 
+    def _reactivate_restated_proposals(self, file_id: str, kept: list[FieldProposal]) -> None:
+        """Mark the superseded proposals that this run states again as pending.
+
+        A stored row keeps its status through the upsert. A value that returns after another
+        value replaced it would stay superseded. A rejected or accepted row keeps its status.
+        """
+        kept_keys = {self._proposal_key(proposal) for proposal in kept}
+        for stored in self.repo.list_field_proposals(file_id):
+            if stored.review_status != ProposalReviewStatus.SUPERSEDED:
+                continue
+            if self._proposal_key(stored) in kept_keys:
+                self.repo.update_proposal_status(stored.id, ProposalReviewStatus.PENDING)
+
     def _supersede_stale_analysis_proposals(
-        self, file_id: str, current: list[FieldProposal]
+        self, file_id: str, current: list[FieldProposal], analyzers: set[str]
     ) -> None:
         """Mark the pending proposals an analyzer no longer states as superseded.
 
-        A re-analysis can change the BPM or the key. The earlier value stays in the table
-        under its own row. It must not compete with the current value of the same analyzer.
+        A re-analysis can change the BPM or the key, or find none. The earlier value stays in
+        the table under its own row. It must not compete with the current result of the same
+        analyzer. analyzers names every analyzer with a current result.
         """
         # A row stored before this run keeps its own ID, so the unique key identifies it.
         current_keys = {self._proposal_key(proposal) for proposal in current}
-        fields_by_provider = {(proposal.provider, proposal.field_name) for proposal in current}
         for stored in self.repo.list_field_proposals(file_id):
             if stored.review_status != ProposalReviewStatus.PENDING:
                 continue
             if self._proposal_key(stored) in current_keys:
                 continue
-            if (stored.provider, stored.field_name) in fields_by_provider:
+            if stored.provider in analyzers and stored.field_name in ANALYSIS_FIELDS:
                 self.repo.update_proposal_status(stored.id, ProposalReviewStatus.SUPERSEDED)
 
     @staticmethod
@@ -242,10 +260,7 @@ class ReconciliationService:
                 owner_fields.add(field_name)
                 continue
             provider = str(approved_field.provider_attribution.get("provider", ""))
-            if priority_rank(field_name, provider) is None:
-                continue
-            current = winners.get(field_name)
-            if current is None or outranks(field_name, provider, current):
+            if priority_rank(field_name, provider) is not None:
                 winners[field_name] = provider
         for proposal in kept:
             if priority_rank(proposal.field_name, proposal.provider) is None:

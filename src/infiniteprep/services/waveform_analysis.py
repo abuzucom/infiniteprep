@@ -13,6 +13,7 @@ import stat
 import threading
 import uuid
 import zipfile
+import zlib
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -30,6 +31,8 @@ from infiniteprep.ui.audio_player import (
 
 ANALYZER_VERSION = 1
 COLUMNS_PER_SECOND = 150
+# A column count is a multiple of 1 / sample rate. Seven digits keep every such step.
+COLUMN_COUNT_DIGITS = 7
 FILTER_ORDER = 4
 LOW_CUTOFF_HZ = 200
 HIGH_CUTOFF_HZ = 3000
@@ -37,6 +40,15 @@ MIN_SAMPLE_RATE_HZ = HIGH_CUTOFF_HZ * 2
 DEFAULT_CACHE_BYTES = 256 * 1024 * 1024
 HASH_BLOCK_BYTES = 1024 * 1024
 FIELDS = ("low", "mid", "high", "overall")
+CACHE_READ_ERRORS = (
+    OSError,
+    ValueError,
+    TypeError,
+    KeyError,
+    EOFError,
+    zipfile.BadZipFile,
+    zlib.error,
+)
 CACHE_NAME = re.compile(r"spectrum-[0-9a-f]{64}\.npz")
 logger = logging.getLogger(__name__)
 _CACHE_UPDATE_LOCK = threading.Lock()
@@ -173,13 +185,15 @@ def _load_cache(path: Path) -> SpectrumWaveform | None:
             arrays = [archive[name] for name in FIELDS]
             if not 0 <= duration <= MAX_PREVIEW_DURATION_SEC:
                 return None
-            count = math.ceil(duration * COLUMNS_PER_SECOND)
+            # The stored duration is a rounded quotient. The rounding removes its float error,
+            # so a whole column count does not become the next one.
+            count = math.ceil(round(duration * COLUMNS_PER_SECOND, COLUMN_COUNT_DIGITS))
             if any(array.shape != (count,) for array in arrays):
                 return None
             if any(not np.isfinite(array).all() or (array < 0).any() for array in arrays):
                 return None
             return SpectrumWaveform(*arrays, duration)
-    except (OSError, ValueError, TypeError, KeyError, EOFError, zipfile.BadZipFile):
+    except CACHE_READ_ERRORS:
         return None
 
 

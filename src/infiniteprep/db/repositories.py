@@ -588,7 +588,7 @@ class Repository:
             "WHERE analyzer_name = ? AND analyzer_version != ? AND stale = 0",
             (analyzer_name, current_version),
         )
-        changed = cursor.rowcount if cursor.rowcount > 0 else 0
+        changed = cursor.rowcount
         self._commit(conn)
         return changed
 

@@ -88,6 +88,7 @@ class StuckFileWatcher(QObject):
         self.quit_now_button = box.addButton(QUIT_NOW_TEXT, QMessageBox.ButtonRole.DestructiveRole)
         box.addButton(KEEP_WAITING_TEXT, QMessageBox.ButtonRole.RejectRole)
         box.buttonClicked.connect(self._on_stuck_choice)
+        box.finished.connect(self._on_stuck_box_finished)
         self.stuck_box = box
         box.open()
 
@@ -100,6 +101,19 @@ class StuckFileWatcher(QObject):
             logger.warning("%s: Quit Now ends the process.", self.prompt.title)
             self._exit_process(self._exit_code)
             return
+        if self._is_running():
+            self.timer.start()
+
+    @Slot(int)
+    def _on_stuck_box_finished(self, _result: int) -> None:
+        """Wait another full limit after a close that clicked no button.
+
+        A title-bar close emits no buttonClicked. A button click and stop both clear
+        stuck_box first, so this slot leaves those alone.
+        """
+        if self.stuck_box is None:
+            return
+        self._close_stuck_box()
         if self._is_running():
             self.timer.start()
 

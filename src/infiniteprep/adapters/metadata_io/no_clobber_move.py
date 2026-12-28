@@ -74,10 +74,17 @@ def discard_if_same_file(
 
 
 def _is_expected_file(path: Path, identity: FileIdentity, expected_sha256: str | None) -> bool:
-    """Return True when path has identity and, if given, the expected SHA-256 digest."""
-    if file_identity(path) != identity:
+    """Return True when path has identity and, if given, the expected SHA-256 digest.
+
+    A file that the check cannot read counts as another file, so the caller moves it back.
+    """
+    try:
+        if file_identity(path) != identity:
+            return False
+        return expected_sha256 is None or compute_sha256(path) == expected_sha256
+    except OSError as exc:
+        logger.warning("Kept %s after a failed check (%s).", path.name, type(exc).__name__)
         return False
-    return expected_sha256 is None or compute_sha256(path) == expected_sha256
 
 
 def move_to_new_path(source: Path, destination: Path) -> None:

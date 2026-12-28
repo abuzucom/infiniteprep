@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Final
@@ -18,6 +19,8 @@ from infiniteprep.services.playlist_exporter import PlaylistExporter
 PLAYLIST_SUFFIX: Final[str] = ".m3u8"
 # A crate holds no order, so the tree export leaves it out and names it in the report.
 CRATE_REASON: Final[str] = "a crate has no order to export"
+# The export never writes through a link, so it leaves the playlist out.
+LINK_REASON: Final[str] = "a link in the export folder has the same name"
 # The suffix that separates two names that would otherwise collide.
 COLLISION_SUFFIX: Final[str] = " ({index})"
 # The bytes a suffix takes from the name it follows.
@@ -55,6 +58,15 @@ class _FolderNode:
     children: list[_FolderNode] = field(default_factory=list)
 
 
+def _name_key(name: str) -> str:
+    """Return the key two names share when a file system can treat them as one name.
+
+    Windows and the usual macOS and USB volumes ignore case. macOS also ignores the Unicode
+    composition of a name.
+    """
+    return unicodedata.normalize("NFC", name).casefold()
+
+
 class _NameTaker:
     """Give every name in one folder a name that no sibling took."""
 
@@ -65,8 +77,8 @@ class _NameTaker:
 
     def take(self, name: str) -> tuple[str, bool]:
         """Return the name to write and whether it differs from the first choice."""
-        if name not in self._taken:
-            self._taken.add(name)
+        if _name_key(name) not in self._taken:
+            self._taken.add(_name_key(name))
             return name, False
         index = 2
         while True:
@@ -75,8 +87,8 @@ class _NameTaker:
                 name, MAX_NAME_LENGTH - SUFFIX_BYTES - self._reserved_bytes
             )
             candidate = f"{base}{suffix}"
-            if candidate not in self._taken:
-                self._taken.add(candidate)
+            if _name_key(candidate) not in self._taken:
+                self._taken.add(_name_key(candidate))
                 return candidate, True
             index += 1
 
@@ -116,14 +128,12 @@ class PlaylistTreeExporter:
             else:
                 self._skipped.append((collection.name, CRATE_REASON))
         for folder in collections.list_folders(parent_id):
-            child = self._build_child(folder, parent_path, taker)
-            if child is not None:
-                node.children.append(child)
+            node.children.append(self._build_child(folder, parent_path, taker))
         return node
 
     def _build_child(
         self, folder: CollectionFolder, parent_path: Path, taker: _NameTaker
-    ) -> _FolderNode | None:
+    ) -> _FolderNode:
         """Return the node of one child folder and the name it takes on disk."""
         written_name = taker.take(sanitize_export_name(folder.name))[0]
         if written_name != folder.name:
@@ -152,8 +162,12 @@ class PlaylistTreeExporter:
         )
         base, renamed = taker.take(base)
         written_name = f"{base}{PLAYLIST_SUFFIX}"
-        target = (root / folder_path / written_name).resolve()
-        if not target.is_relative_to(root):
+        # Only the folder resolves here. Resolving the file name would follow a link at that
+        # name before the link check can see it.
+        folder = (root / folder_path).resolve()
+        target = folder / written_name
+        if not folder.is_relative_to(root) or target.is_symlink():
+            self._skipped.append((playlist.name, LINK_REASON))
             return None
         file_ids = self._repository.collections.playlist_tracks(playlist.id)
         written = self._playlist_exporter.export_m3u8_report(file_ids, target, relative_paths=True)

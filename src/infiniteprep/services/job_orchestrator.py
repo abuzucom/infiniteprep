@@ -24,6 +24,7 @@ from infiniteprep.domain.ports import (
     MetadataSearchQuery,
 )
 from infiniteprep.services.analysis_pool import AnalysisOutcome, AnalysisPool
+from infiniteprep.services.review_service import approved_review_status
 
 logger = logging.getLogger(__name__)
 
@@ -47,6 +48,10 @@ CancelCheck = Callable[[], bool]
 ProgressCallback = Callable[[int, int, str], None]
 # The message a requested file gets when the library holds no record of it.
 MISSING_FILE_MESSAGE: Final[str] = "The file is no longer in the library."
+# A file in one of these statuses has no review stage that an analysis could keep.
+STATUSES_WITHOUT_STAGE: Final[frozenset[ReviewStatus]] = frozenset(
+    {ReviewStatus.UNPROCESSED, ReviewStatus.ERROR}
+)
 
 
 @dataclass
@@ -346,6 +351,7 @@ class JobOrchestrator:
             if asset is None:
                 self._record_missing_file(file_id, summary)
                 if stop_on_failure:
+                    pool.cancel()
                     summary.stopped_early = True
                     return summary
                 continue
@@ -356,6 +362,7 @@ class JobOrchestrator:
             error = self._identify_asset(asset)
             outcome = pool.next_outcome(should_cancel)
             if outcome.cancelled:
+                self.repo.update_file_status(asset.id, task_status=TaskStatus.IDLE)
                 summary.stopped_early = True
                 return summary
             if error is None:
@@ -442,10 +449,24 @@ class JobOrchestrator:
         """Store the analysis result that a worker process returned."""
         result.file_id = asset.id
         self._run_job(asset, JOB_AUDIO_ANALYSIS, lambda: self.repo.upsert_analysis_result(result))
+        self._mark_analyzed(asset.id)
+
+    def _mark_analyzed(self, file_id: str) -> None:
+        """Store the status of a file whose analysis ended.
+
+        An analysis changes no approved value. A file with approved values then keeps its
+        stage. A failed or new file with approved values takes the stage they give.
+        """
+        review_status: ReviewStatus | None = ReviewStatus.PROPOSED
+        approved = self.repo.get_approved_fields_map(file_id)
+        if approved:
+            stored = self.repo.get_file_by_id(file_id)
+            needs_stage = stored is not None and stored.review_status in STATUSES_WITHOUT_STAGE
+            review_status = approved_review_status(approved) if needs_stage else None
         self.repo.update_file_status(
-            asset.id,
+            file_id,
             task_status=TaskStatus.COMPLETED,
-            review_status=ReviewStatus.PROPOSED,
+            review_status=review_status,
             clear_error=True,
         )
 
@@ -504,13 +525,7 @@ class JobOrchestrator:
         self._run_job(asset, JOB_FINGERPRINT, lambda: self._run_fingerprint_step(asset, audio_path))
         self._run_job(asset, JOB_CATALOG_LOOKUP, lambda: self._run_catalog_step(asset))
         self._run_job(asset, JOB_AUDIO_ANALYSIS, lambda: self._run_analysis_step(asset, audio_path))
-
-        self.repo.update_file_status(
-            asset.id,
-            task_status=TaskStatus.COMPLETED,
-            review_status=ReviewStatus.PROPOSED,
-            clear_error=True,
-        )
+        self._mark_analyzed(asset.id)
 
     def _run_job(self, asset: FileAsset, job_type: str, step: Callable[[], object]) -> None:
         """Run one job step and record processing, then completed or failed, in the jobs table.

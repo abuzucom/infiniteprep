@@ -15,9 +15,9 @@ POSIX_DIR_FD_SUPPORT = (
     hasattr(os, "O_NOFOLLOW")
     and hasattr(os, "O_DIRECTORY")
     and os.open in os.supports_dir_fd
-    and os.replace in os.supports_dir_fd
+    and os.rename in os.supports_dir_fd
     and os.unlink in os.supports_dir_fd
-    and os.lstat in os.supports_dir_fd
+    and os.stat in os.supports_dir_fd
 )
 
 
@@ -251,10 +251,8 @@ def test_confined_metadata_context_reports_missing(
         assert opened is None
     with manifest._open_confined_meta_dir(mount_root, create=True) as opened:
         assert opened is not None
-        meta_dir, descriptor = opened
+        meta_dir, _descriptor = opened
         assert meta_dir == mount_root / manifest.USB_METADATA_DIR_NAME
-        if descriptor is not None:
-            os.close(descriptor)
 
 
 @pytest.mark.skipif(not POSIX_DIR_FD_SUPPORT, reason="This platform lacks POSIX dir_fd support.")
