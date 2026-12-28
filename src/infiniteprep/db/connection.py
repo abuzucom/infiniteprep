@@ -73,6 +73,17 @@ class DatabaseManager:
                 raise
         return self._local.conn
 
+    def read_change_state(self) -> tuple[int, int]:
+        """Return counters that move when the library changes.
+
+        data_version moves with a commit of another connection. total_changes moves with
+        a row that this connection writes. Both counters belong to the connection of the
+        calling thread, so compare only values of one thread.
+        """
+        conn = self.connect()
+        [data_version] = conn.execute("PRAGMA data_version;").fetchone()
+        return data_version, conn.total_changes
+
     def initialize(self) -> None:
         """Bring the library to the latest schema version on this thread's connection (D349).
 

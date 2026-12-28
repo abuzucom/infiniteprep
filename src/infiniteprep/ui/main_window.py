@@ -992,22 +992,32 @@ class MainWindow(QMainWindow, LibraryRows):
             return
         self.search_error.clear()
         self.search_error.hide()
+        # The state is read before the rows. A commit in between then causes a reload at the
+        # next sort instead of an outdated table.
+        self._loaded_change_state = self.repo.db.read_change_state()
         all_files = self.repo.list_files()
         snapshot = load_library_snapshot(self.repo)
         self._show_library_counts(all_files)
         self._show_filter_counts(all_files, snapshot)
-        rows, records = self._collect_visible_rows(all_files, snapshot, search_text, query)
+        self._loaded_rows, records = self._collect_visible_rows(
+            all_files, snapshot, search_text, query
+        )
+        self._loaded_hints = build_match_hints(search_text, records)
+        self._show_sorted_rows()
+        self._show_search_state(len(self._loaded_rows), len(all_files))
+        self._sync_detail_panel_with_selection()
+
+    def _show_sorted_rows(self) -> None:
+        """Write the loaded rows into the table in the current sort order."""
         ordered = sort_rows(
-            rows,
+            self._loaded_rows,
             column=self._sort_column,
             descending=self._sort_descending,
             placement=self._unsorted_placement,
             notation=self.current_key_notation,
         )
         self.visible_file_ids = [row.file_id for row in ordered]
-        self._fill_file_table(ordered, build_match_hints(search_text, records))
-        self._show_search_state(len(ordered), len(all_files))
-        self._sync_detail_panel_with_selection()
+        self._fill_file_table(ordered, self._loaded_hints)
 
     def _collect_visible_rows(
         self,
@@ -1154,6 +1164,10 @@ class MainWindow(QMainWindow, LibraryRows):
         )
         self._selected_file_id: str | None = None
         self._refreshing_table = False
+        # The rows of the last refresh, so a sort needs no library read.
+        self._loaded_rows: list[LibraryRow] = []
+        self._loaded_hints = MatchHints()
+        self._loaded_change_state: tuple[int, int] | None = None
         self._unsorted_placement: str = self._read_unsorted_placement()
 
     def _read_unsorted_placement(self) -> str:
@@ -1216,14 +1230,23 @@ class MainWindow(QMainWindow, LibraryRows):
         self._apply_sort()
 
     def _apply_sort(self) -> None:
-        """Show the sort state on the header and the sort controls, then repaint."""
+        """Show the sort state on the header and the sort controls, then repaint.
+
+        A sort changes only the order, so it reuses the loaded rows. A restore from History
+        and a finished analysis change the library without a refresh. The sort reloads then,
+        and for typed search text that still waits for its pause.
+        """
         self.file_table.horizontalHeader().setSortIndicator(self._sort_column, self._sort_order())
         self.sort_column_combo.blockSignals(True)
         self.sort_column_combo.setCurrentIndex(self._sort_column)
         self.sort_column_combo.blockSignals(False)
         self.sort_direction_btn.setText(self._sort_direction_text())
         self._save_sort_choice()
-        self.refresh_file_table()
+        library_changed = self.repo.db.read_change_state() != self._loaded_change_state
+        if library_changed or self._search_timer.isActive():
+            self.refresh_file_table()
+            return
+        self._show_sorted_rows()
 
     def _sort_order(self) -> Qt.SortOrder:
         """Return the header sort order of the current direction."""

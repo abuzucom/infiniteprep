@@ -5,7 +5,7 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.106.0] (2026-12-28)
+## [0.107.4] (2026-12-28)
 
 ### Added
 
@@ -14,7 +14,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - History names a missing backup and turns Restore off for that change.
 - The status sort orders No match, Conflicting matches, Needs review, and Approved.
 - The decision register records D503 to D512.
-- Nine new test files cover the fixes below.
+- Ten new test files cover the fixes below.
 
 ### Changed
 
@@ -22,10 +22,11 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Crates and saved-search playlists turn off track moves, drag reorder, and the move shortcuts.
 - A search or filter that hides the selected file keeps the file and its unsaved edits in the detail panel.
 - The README names the current button labels, the analysis worker processes, and the queued transcode.
-- The version advances from 0.105.7 to 0.106.0 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+- The version advances from 0.105.7 to 0.107.4 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
 
 ### Fixed
 
+- A sort of the library table reorders the loaded rows. It reads the library again only after a change.
 - An M4A tag write with no change in size keeps the audio offsets and the tag data.
 - Analysis refuses empty audio and samples that are not finite numbers.
 - Provider responses, stored settings, and credentials pass a shape check before use.
