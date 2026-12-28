@@ -22,7 +22,10 @@ FAILED_STATUS = "Couldn't check the files. Choose Refresh to try again."
 
 
 def test_failed_refresh_clears_plans(
-    qtbot: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    qtbot: Any,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     """A read error during Refresh drops the earlier plans, and Save writes nothing."""
     repository = Repository(DatabaseManager(":memory:"))
@@ -40,9 +43,9 @@ def test_failed_refresh_clears_plans(
         raise PermissionError("The file is locked.")
 
     monkeypatch.setattr(tag_adapter, "preview", fail_to_read)
-    with pytest.raises(PermissionError):
-        dialog.refresh_preview()
+    dialog.refresh_preview()
 
+    assert "PermissionError: The file is locked." in caplog.text
     assert dialog.current_plans == []
     assert dialog.plan_tree.topLevelItemCount() == 0
     assert dialog.apply_btn.text() == "Save changes"
