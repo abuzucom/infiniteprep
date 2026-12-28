@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from typing import Final
 
@@ -40,6 +41,8 @@ from infiniteprep.ui.write_preview_model import (
     plan_will_write,
     should_expand_rows,
 )
+
+logger = logging.getLogger(__name__)
 
 WRITE_PLAN_DIALOG_WIDTH: Final[int] = 980
 WRITE_PLAN_DIALOG_HEIGHT: Final[int] = 560
@@ -163,14 +166,16 @@ class WritePlanDialog(QDialog):
         """Recompute FileWritePlans and populate the preview table.
 
         A canceled or failed preview shows no plan. An earlier plan could name rename
-        options that the dialog no longer shows. An error of the check propagates.
+        options that the dialog no longer shows. An error of the check goes to the log,
+        because the constructor runs the first check and an error there opens no window.
         """
         try:
             plans = self._build_plans()
         except Exception:
+            logger.exception("Write preview failed.")
             self._show_plans([])
             self._show_status(PREVIEW_FAILED_TEXT)
-            raise
+            return
         self._show_plans(plans or [])
         if plans is None:
             self._show_status(PREVIEW_CANCELED_TEXT)
