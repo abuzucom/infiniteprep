@@ -26,6 +26,7 @@ from infiniteprep.adapters.metadata_io.no_clobber_move import (
     file_identity,
 )
 from infiniteprep.db.repositories import Repository
+from infiniteprep.domain.cancellation import CancelCheck, ProgressCallback, report_step
 from infiniteprep.domain.enums import OperationStatus, ReviewStatus
 from infiniteprep.domain.models import ChangeRecord, utc_now_iso
 from infiniteprep.domain.ports import FileWritePlan
@@ -88,14 +89,23 @@ class WriteService:
         file_ids: list[str],
         rename_template: str | None = None,
         enable_rename: bool = False,
+        *,
+        progress: ProgressCallback | None = None,
+        should_cancel: CancelCheck | None = None,
     ) -> list[FileWritePlan]:
-        """Build FileWritePlans for a batch of files and check cross-batch rename collisions."""
+        """Build FileWritePlans for a batch of files and check cross-batch rename collisions.
+
+        Each plan hashes its whole file, so a large batch takes minutes. progress receives
+        (file number, total, path) before each file. A true should_cancel raises
+        OperationCancelledError before the next file.
+        """
         plans: list[FileWritePlan] = []
         seen_destinations: set[Path] = set()
-        for file_id in file_ids:
+        for number, file_id in enumerate(file_ids, start=1):
             asset = self.repo.get_file_by_id(file_id)
             if asset is None:
                 continue
+            report_step(progress, should_cancel, number, len(file_ids), asset.current_path)
             approved = self.repo.get_approved_fields_map(file_id)
             plan = self.tag_adapter.preview(
                 file_asset=asset,

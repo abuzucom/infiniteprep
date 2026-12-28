@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from infiniteprep.db.repositories import Repository
+from infiniteprep.domain.cancellation import CancelCheck, ProgressCallback, report_step
 from infiniteprep.domain.enums import TaskStatus
 from infiniteprep.domain.models import (
     FileAsset,
@@ -117,11 +118,21 @@ class LibraryImportService:
             format_id = detect_format(request.source_path)
         return import_library(request.source_path, self.registry, format_id)
 
-    def build_plan(self, request: LibraryImportRequest) -> LibraryImportResult:
+    def build_plan(
+        self,
+        request: LibraryImportRequest,
+        *,
+        progress: ProgressCallback | None = None,
+        should_cancel: CancelCheck | None = None,
+    ) -> LibraryImportResult:
         """Read the library and hold every pending change of the import.
 
         Nothing reaches the database. The caller commits the plan when the DJ
         accepts it, and drops it when the DJ cancels.
+
+        Each new track hashes its whole file, so a large library takes minutes.
+        progress receives (track number, total, path) before each track. A true
+        should_cancel raises OperationCancelledError before the next track.
 
         A root that cannot hold an import stops the run before the plan
         starts. The result names the problem and holds no change.
@@ -137,7 +148,9 @@ class LibraryImportService:
         plan.path_mappings = _path_mappings(request, plan.library_id)
         record = plan.library_record
         mappings = plan.path_mappings
-        stored_values, file_ids = self._resolve_tracks(request, library, plan)
+        stored_values, file_ids = self._resolve_tracks(
+            request, library, plan, progress=progress, should_cancel=should_cancel
+        )
         outcome = merge_library(
             MergeContext(
                 library=library,
@@ -171,6 +184,9 @@ class LibraryImportService:
         request: LibraryImportRequest,
         library: SourceLibrary,
         plan: ImportPlan,
+        *,
+        progress: ProgressCallback | None = None,
+        should_cancel: CancelCheck | None = None,
     ) -> tuple[dict[str, dict[str, str]], dict[str, str]]:
         """Return the stored values and the file identifiers of every track.
 
@@ -184,7 +200,8 @@ class LibraryImportService:
         # Two source paths can name one file. The database holds no pending row, so the plan
         # keeps the row each path already got.
         planned: dict[str, FileAsset] = {}
-        for track in library.tracks:
+        for number, track in enumerate(library.tracks, start=1):
+            report_step(progress, should_cancel, number, len(library.tracks), track.source_path)
             resolved = self._resolve_track(request, plan, track)
             if resolved is None:
                 plan.unresolved_paths.append(track.source_path)

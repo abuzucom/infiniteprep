@@ -30,6 +30,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from infiniteprep.domain.cancellation import CancelCheck, ProgressCallback
 from infiniteprep.services.library_import.format_detection import detect_format
 from infiniteprep.services.library_import.importer import NoImporterError, production_registry
 from infiniteprep.services.library_import.locations import format_display_name
@@ -37,6 +38,7 @@ from infiniteprep.services.library_import.locator import LocatedLibrary, read_li
 from infiniteprep.services.library_import.path_mapping import PathMapping
 from infiniteprep.services.library_import.service import LibraryImportResult
 from infiniteprep.ui.action_handlers import show_plain_message
+from infiniteprep.ui.background_task import run_with_progress
 from infiniteprep.ui.library_import_model import (
     ADD_MAPPING_BUTTON,
     BACK_BUTTON,
@@ -51,6 +53,7 @@ from infiniteprep.ui.library_import_model import (
     NEXT_BUTTON,
     PATH_LABEL,
     PENDING_LABEL,
+    READING_TRACKS_TITLE,
     REMOVE_MAPPING_BUTTON,
     ROOT_LABEL,
     ROOT_PLACEHOLDER,
@@ -77,6 +80,10 @@ COLUMN_TARGET: Final[int] = 1
 
 
 PlanBuilder = Callable[[LocatedLibrary, list[PathMapping], str], LibraryImportResult]
+# A plan builder that runs on a worker thread, reports each track, and stops on a cancel.
+CancellablePlanBuilder = Callable[
+    [LocatedLibrary, list[PathMapping], str, CancelCheck, ProgressCallback], LibraryImportResult
+]
 
 
 class LibraryImportDialog(QDialog):
@@ -94,6 +101,9 @@ class LibraryImportDialog(QDialog):
         parent: QWidget | None = None,
         readable_formats: Iterable[str] | None = None,
         plan_builder: PlanBuilder | None = None,
+        *,
+        cancellable_plan_builder: CancellablePlanBuilder | None = None,
+        close_connection: Callable[[], object] | None = None,
     ) -> None:
         """Build the dialog from the libraries the locator found.
 
@@ -102,6 +112,10 @@ class LibraryImportDialog(QDialog):
         import the app cannot carry out. The formats of the production
         registry are the ones the app can read, so a caller that names none
         gets the formats the app holds a reader for.
+
+        plan_builder runs on the calling thread. cancellable_plan_builder takes
+        its place and runs on a worker thread behind a progress window.
+        close_connection then closes the database connection of that thread.
         """
         super().__init__(parent)
         self.setWindowTitle(WINDOW_TITLE)
@@ -113,6 +127,8 @@ class LibraryImportDialog(QDialog):
             else set(production_registry().format_ids())
         )
         self._plan_builder = plan_builder
+        self._cancellable_plan_builder = cancellable_plan_builder
+        self._close_connection = close_connection
         self._pending_result: LibraryImportResult | None = None
         self._shown: list[LocatedLibrary] = []
         self._chosen: LocatedLibrary | None = None
@@ -323,7 +339,10 @@ class LibraryImportDialog(QDialog):
         if current == STEP_FIND:
             self.steps.setCurrentIndex(STEP_MAP)
         elif current == STEP_MAP:
-            if self._plan_builder is not None and not self._build_review_plan():
+            has_builder = (
+                self._plan_builder is not None or self._cancellable_plan_builder is not None
+            )
+            if has_builder and not self._build_review_plan():
                 return
             self.steps.setCurrentIndex(STEP_REVIEW)
         self._apply_step_state(self.steps.currentIndex())
@@ -341,11 +360,12 @@ class LibraryImportDialog(QDialog):
                 self, QMessageBox.Icon.Warning, WINDOW_TITLE, "Choose a music root folder first."
             )
             return False
-        assert self._plan_builder is not None
         try:
-            result = self._plan_builder(self._chosen, self.saved_mappings(), root_text)
+            result = self._create_plan(self._chosen, root_text)
         except NoImporterError as exc:
             show_plain_message(self, QMessageBox.Icon.Warning, WINDOW_TITLE, str(exc))
+            return False
+        if result is None:
             return False
         if result.error:
             show_plain_message(self, QMessageBox.Icon.Warning, WINDOW_TITLE, result.error)
@@ -360,6 +380,26 @@ class LibraryImportDialog(QDialog):
         self.set_unresolved(list(result.unresolved_paths))
         self._pending_result = result
         return True
+
+    def _create_plan(self, library: LocatedLibrary, root_text: str) -> LibraryImportResult | None:
+        """Return the pending plan, or None after a cancel.
+
+        The plan hashes every new track, so the cancellable builder runs on a worker
+        thread. The mappings are read here, on the UI thread.
+        """
+        mappings = self.saved_mappings()
+        builder = self._cancellable_plan_builder
+        if builder is None:
+            assert self._plan_builder is not None
+            return self._plan_builder(library, mappings, root_text)
+        return run_with_progress(
+            self,
+            READING_TRACKS_TITLE,
+            lambda should_cancel, progress: builder(
+                library, mappings, root_text, should_cancel, progress
+            ),
+            self._close_connection,
+        )
 
     def _go_back(self) -> None:
         """Move to the previous step and discard any unapplied review plan."""
