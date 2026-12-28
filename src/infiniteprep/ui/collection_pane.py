@@ -28,7 +28,7 @@ from PySide6.QtWidgets import (
 )
 
 from infiniteprep.db.repositories import Repository
-from infiniteprep.domain.models import CollectionKind
+from infiniteprep.domain.models import CollectionKind, FileAsset
 from infiniteprep.domain.playlist_export_names import sanitize_export_name
 from infiniteprep.services.playlist_exporter import PlaylistExporter, PlaylistExportResult
 from infiniteprep.services.playlist_tree_exporter import PlaylistTreeExporter, TreeExportResult
@@ -282,8 +282,9 @@ class CollectionPane(QDockWidget):
             if kind == PLAYLIST_NODE
             else sorted(collections.crate_tracks(item_id))
         )
+        assets = self._repository.files_by_id(file_ids)
         for file_id in file_ids:
-            item = QListWidgetItem(self._track_label(file_id))
+            item = QListWidgetItem(self._track_label(file_id, assets.get(file_id)))
             item.setData(ITEM_ROLE_TRACK_ID, file_id)
             self.tracks.addItem(item)
         self._set_repeat_state(self._allow_repeats(item_id), kind == PLAYLIST_NODE)
@@ -309,9 +310,9 @@ class CollectionPane(QDockWidget):
         modes = QListWidget.DragDropMode
         self.tracks.setDragDropMode(modes.InternalMove if movable else modes.NoDragDrop)
 
-    def _track_label(self, file_id: str) -> str:
+    @staticmethod
+    def _track_label(file_id: str, asset: FileAsset | None) -> str:
         """Return the label of one track in the track list."""
-        asset = self._repository.get_file_by_id(file_id)
         if asset is None:
             return file_id
         tags = asset.original_tags.get("standard_tags", {})

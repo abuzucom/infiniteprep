@@ -17,6 +17,7 @@ from infiniteprep.adapters.transcoder.safe_transcoder import (
 )
 from infiniteprep.config.settings import SettingsManager
 from infiniteprep.db.repositories import Repository
+from infiniteprep.domain.models import AnalysisResult
 from infiniteprep.services.job_orchestrator import BatchKind, QueuedBatch
 from infiniteprep.services.playlist_exporter import UNSAFE_PATH_CHARACTERS, PlaylistExporter
 from infiniteprep.services.transcode_batch import (
@@ -69,12 +70,10 @@ def ask_plain_question(parent: QWidget | None, title: str, text: str) -> bool:
     return box.exec() == QMessageBox.StandardButton.Yes
 
 
-def _collect_file_fake_lossless_warnings(repo: Repository, file_id: str) -> list[str]:
-    """Return formatted fake-lossless warnings for a single file_id."""
-    asset = repo.get_file_by_id(file_id)
-    name = Path(asset.current_path).name if asset is not None else file_id
+def _format_fake_lossless_warnings(name: str, analyses: list[AnalysisResult]) -> list[str]:
+    """Return the fake-lossless warnings of one file, each with the file name."""
     notices: list[str] = []
-    for analysis in repo.list_analysis_results(file_id):
+    for analysis in analyses:
         if analysis.analyzer_name == "fake_lossless":
             notices.extend(f"{name}: {warning}" for warning in analysis.warnings)
     return notices
@@ -82,9 +81,13 @@ def _collect_file_fake_lossless_warnings(repo: Repository, file_id: str) -> list
 
 def collect_transcode_preflight_warnings(repo: Repository, file_ids: list[str]) -> list[str]:
     """Return non-blocking fake-lossless or analysis warnings for queued transcode files."""
+    assets = repo.files_by_id(file_ids)
+    analyses = repo.analysis_results_by_file(file_ids)
     notices: list[str] = []
     for file_id in file_ids:
-        notices.extend(_collect_file_fake_lossless_warnings(repo, file_id))
+        asset = assets.get(file_id)
+        name = Path(asset.current_path).name if asset is not None else file_id
+        notices.extend(_format_fake_lossless_warnings(name, analyses.get(file_id, [])))
     return notices
 
 
