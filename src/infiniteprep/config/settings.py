@@ -113,20 +113,12 @@ def _is_disallowed_ip(ip_text: str) -> bool:
     )
 
 
-def _looks_like_ip_or_numeric_host(host: str) -> bool:
-    """Return True if host is an IP literal or numeric/hex/octal encoded IP."""
-    try:
-        ipaddress.ip_address(host)
-        return True
-    except ValueError:
-        return host.isdigit() or host.startswith("0x") or host.startswith("0.")
-
-
 def _validate_resolved_dns_ips(host: str, port: int) -> tuple[bool, str | None]:
     """Resolve host via DNS and reject if any resolved IP is private, loopback, or reserved."""
     try:
         infos = socket.getaddrinfo(host, port, proto=socket.IPPROTO_TCP)
-    except OSError as exc:
+    except (OSError, UnicodeError) as exc:
+        # A host label past 63 characters fails its encoding before any lookup.
         return False, f"DNS resolution failed for '{host}': {exc}"
     if not infos:
         return False, f"No DNS records resolved for '{host}'."
@@ -141,7 +133,7 @@ def _validate_https_host(host: str, port: int, *, resolve_dns: bool) -> tuple[bo
     """Verify an HTTPS hostname is not a metadata host, private/loopback IP, or DNS rebind."""
     if host in BLOCKED_METADATA_HOSTS or host.endswith((".internal", ".local")):
         return False, f"Blocked internal or metadata hostname '{host}'."
-    if _looks_like_ip_or_numeric_host(host) and _is_disallowed_ip(host):
+    if _is_disallowed_ip(host):
         return False, f"Blocked non-public or reserved IP address '{host}'."
     if host.isdigit() or host.startswith("0x") or host.startswith("0."):
         return False, f"Blocked numeric or ambiguous IP encoding '{host}'."
@@ -171,7 +163,11 @@ def _validate_http_local_host(
 
 def validate_endpoint_url(url: str, *, resolve_dns: bool = False) -> tuple[bool, str | None]:
     """Validate an HTTP(S) endpoint URL against SSRF rules (localhost HTTP or public HTTPS)."""
-    parsed = urlparse(url.strip())
+    try:
+        parsed = urlparse(url.strip())
+        port = parsed.port
+    except ValueError as exc:
+        return False, f"Endpoint URL is malformed: {exc}"
     scheme = parsed.scheme.lower()
     host = (parsed.hostname or "").lower().rstrip(".")
     if not scheme or not host:
@@ -179,10 +175,10 @@ def validate_endpoint_url(url: str, *, resolve_dns: bool = False) -> tuple[bool,
     if parsed.username is not None or parsed.password is not None:
         return False, "Endpoint URL must not contain embedded credentials."
     if scheme == "http":
-        return _validate_http_local_host(host, parsed.port or 80, resolve_dns=resolve_dns)
+        return _validate_http_local_host(host, port or 80, resolve_dns=resolve_dns)
     if scheme != "https":
         return False, f"Unsupported URL scheme '{scheme}'; only http (local) or https allowed."
-    return _validate_https_host(host, parsed.port or 443, resolve_dns=resolve_dns)
+    return _validate_https_host(host, port or 443, resolve_dns=resolve_dns)
 
 
 @dataclass
@@ -364,7 +360,7 @@ class SettingsManager:
             return AppSettings()
         try:
             raw = json.loads(self.settings_path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError, TypeError, ValueError) as exc:
+        except (OSError, ValueError) as exc:
             logger.warning("Failed to parse settings file %s: %s", self.settings_path, exc)
             return AppSettings()
         if not isinstance(raw, dict):

@@ -78,9 +78,7 @@ class CredentialStore:
             self._memory.pop(key_name, None)
             return
         try:
-            keyring.delete_password(SERVICE_NAME, key_name)
-        except PasswordDeleteError:
-            logger.info("Credential '%s' was not present in OS keyring during delete.", key_name)
+            self._delete_from_keyring(key_name)
         except (KeyringError, OSError, RuntimeError) as exc:
             logger.warning(
                 "OS keyring failed while deleting credential '%s': %s",
@@ -90,6 +88,20 @@ class CredentialStore:
             raise CredentialStoreError(
                 f"Failed to delete credential '{key_name}' from OS keyring."
             ) from exc
+
+    @staticmethod
+    def _delete_from_keyring(key_name: str) -> None:
+        """Delete a key, and accept a failed delete only when no key is stored.
+
+        Some backends raise PasswordDeleteError for a refused delete too. A read tells an
+        absent key from a key that is still stored.
+        """
+        try:
+            keyring.delete_password(SERVICE_NAME, key_name)
+        except PasswordDeleteError:
+            if keyring.get_password(SERVICE_NAME, key_name) is not None:
+                raise
+            logger.info("Credential '%s' was not present in OS keyring during delete.", key_name)
 
     def clear_memory(self) -> None:
         """Explicitly clear any secrets held in the in-memory test backend."""

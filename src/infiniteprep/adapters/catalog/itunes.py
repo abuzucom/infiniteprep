@@ -23,6 +23,7 @@ from infiniteprep.adapters.http_json import (
     cached_lookup,
     fetch_json,
 )
+from infiniteprep.adapters.provider_fields import provider_number
 from infiniteprep.db.repositories import Repository
 from infiniteprep.domain.enums import EntityType
 from infiniteprep.domain.models import CandidateMatch, ReleaseDetails
@@ -138,11 +139,8 @@ def _identifier(value: Any) -> str:
 
 def _duration_seconds(value: Any) -> float | None:
     """Return the duration in seconds, or None when the value is not a number."""
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    if not math.isfinite(float(value)) or value <= 0:
-        return None
-    return float(value) / 1000.0
+    milliseconds = provider_number(value)
+    return milliseconds / 1000.0 if milliseconds else None
 
 
 def _release_instant(release_date: str) -> datetime | None:
@@ -232,7 +230,7 @@ class ItunesSearchAdapter:
         if row is None:
             return []
         score = self._row_score(row, query)
-        return [self._candidate_from_row(row, query, file_id, score)]
+        return [self._candidate_from_row(row, file_id, score)]
 
     def fetch(
         self, entity_id: str, entity_type: EntityType = EntityType.RELEASE, file_id: str = ""
@@ -259,9 +257,13 @@ class ItunesSearchAdapter:
         )
 
     def _search_term(self, query: MetadataSearchQuery) -> str:
-        """Return the search term built from the artist and the title."""
-        parts = [part.strip() for part in (query.artist, query.title) if part and part.strip()]
-        return " ".join(parts)
+        """Return the search term built from the artist and the title.
+
+        A row must match both fields. A query without one of them matches no row, so it
+        returns an empty term.
+        """
+        artist, title = (query.artist or "").strip(), (query.title or "").strip()
+        return f"{artist} {title}" if artist and title else ""
 
     def _cache_key(self, params: dict[str, str]) -> str:
         """Return the cache key for one request.
@@ -321,7 +323,6 @@ class ItunesSearchAdapter:
     def _candidate_from_row(
         self,
         row: dict[str, Any],
-        query: MetadataSearchQuery,
         file_id: str,
         score: float,
     ) -> CandidateMatch:
@@ -336,8 +337,8 @@ class ItunesSearchAdapter:
             provider=self.provider_name,
             provider_entity_id=track_id,
             entity_type=EntityType.RELEASE,
-            artist=_text(row.get("artistName")) or (query.artist or ""),
-            title=_text(row.get("trackName")) or (query.title or ""),
+            artist=_text(row.get("artistName")),
+            title=_text(row.get("trackName")),
             duration=_duration_seconds(row.get("trackTimeMillis")),
             release_details=ReleaseDetails(
                 release_title=_text(row.get("collectionName")) or None,

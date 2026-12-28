@@ -6,6 +6,7 @@ of the request pacing. A fix to one copy reached that adapter only.
 
 from __future__ import annotations
 
+import http.client
 import json
 import logging
 import threading
@@ -22,8 +23,13 @@ MAX_API_RESPONSE_BYTES: Final[int] = 5_242_880  # 5 MiB cap per API response
 DEFAULT_REQUEST_TIMEOUT_SEC: Final[float] = 15.0
 # A lookup that fails on the network or returns malformed JSON fails that lookup only.
 # URLError, HTTPError, and socket timeouts are OSError subclasses. A JSON decode error
-# and an oversized response are ValueError.
-LOOKUP_ERRORS: Final[tuple[type[Exception], ...]] = (OSError, ValueError)
+# and an oversized response are ValueError. A garbage status line and a cut chunked body
+# are HTTPException.
+LOOKUP_ERRORS: Final[tuple[type[Exception], ...]] = (
+    OSError,
+    ValueError,
+    http.client.HTTPException,
+)
 
 logger = logging.getLogger(__name__)
 # Percent-encoding turns ":" inside a part into "%3A", so the separator stays unique.

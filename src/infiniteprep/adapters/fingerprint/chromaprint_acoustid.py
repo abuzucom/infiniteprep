@@ -128,8 +128,12 @@ class ChromaprintAcoustIDAdapter:
             check=True,
             shell=False,
         )
-        parsed = json.loads(completed.stdout)
-        return float(parsed.get("duration", 0.0)), str(parsed.get("fingerprint", ""))
+        parsed = provider_dict(json.loads(completed.stdout))
+        duration = provider_number(parsed.get("duration"))
+        fingerprint = parsed.get("fingerprint")
+        if duration is None or not isinstance(fingerprint, str) or not fingerprint:
+            raise ValueError("fpcalc returned no duration or no fingerprint")
+        return duration, fingerprint
 
     def _lookup_acoustid_cached(self, duration: float, fingerprint: str) -> dict[str, Any]:
         """Query AcoustID with SQLite provider_cache backing."""
