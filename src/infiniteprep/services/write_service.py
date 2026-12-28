@@ -291,11 +291,21 @@ class WriteService:
         self.repo.upsert_change_record(pending)
 
     def _restore_after_failure(self, pending: ChangeRecord) -> OperationStatus:
-        """Swap the verified backup back in, or report FAILED when no backup was taken."""
+        """Swap the verified backup back in, or report FAILED when no backup was taken.
+
+        Another program can save the source while the write runs. The rollback then would
+        discard that version, so a source that differs from the backup is copied first.
+        """
         backup_path = Path(pending.backup_reference)
         if not backup_path.is_file() or compute_sha256(backup_path) != pending.pre_write_hash:
             # The adapter verifies the backup before it writes, so the file is still untouched.
             return OperationStatus.FAILED
+        source = Path(pending.previous_path)
+        if source.is_file() and compute_sha256(source) != pending.pre_write_hash:
+            self._preserve_files_before_restore(pending, source, source)
+            pending.error_message = (
+                f"{pending.error_message}; the replaced version is saved in the backup folder"
+            )
         self._restore_into_place(backup_path, pending)
         return OperationStatus.ROLLED_BACK
 
@@ -518,20 +528,31 @@ class WriteService:
             raise ValueError("Path traversal '..' is not permitted in ChangeRecord restore paths.")
         previous_path = raw_previous.resolve()
         current_path = raw_current.resolve()
-        asset = self.repo.get_file_by_id(record.file_id)
-        default_root = (
-            Path(asset.original_path).resolve().parent
-            if asset is not None
-            else previous_path.parent
+        chosen_root = allowed_library_root or self.allowed_library_root
+        roots = (
+            [chosen_root.resolve()]
+            if chosen_root is not None
+            else self._default_restore_roots(record, previous_path)
         )
-        effective_root = (
-            allowed_library_root or self.allowed_library_root or default_root
-        ).resolve()
-        if not previous_path.is_relative_to(effective_root) or not current_path.is_relative_to(
-            effective_root
+        if not any(
+            previous_path.is_relative_to(root) and current_path.is_relative_to(root)
+            for root in roots
         ):
+            names = ", ".join(f"'{root}'" for root in roots)
             raise ValueError(
                 f"Restore paths '{previous_path}' / '{current_path}' escape allowed library root "
-                f"'{effective_root}'."
+                f"{names}."
             )
         return previous_path, current_path
+
+    def _default_restore_roots(self, record: ChangeRecord, previous_path: Path) -> list[Path]:
+        """Return the folders a restore may write to when no library root is set.
+
+        A library import can point a file at a new folder and keep its original path. The
+        folder the library row names now then counts next to the original folder.
+        """
+        asset = self.repo.get_file_by_id(record.file_id)
+        if asset is None:
+            return [previous_path.parent]
+        paths = (asset.original_path, asset.current_path)
+        return list(dict.fromkeys(Path(path).resolve().parent for path in paths))

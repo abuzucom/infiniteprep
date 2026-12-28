@@ -29,11 +29,12 @@ FILE_NAME_FORMATS: Final[dict[str, FormatId]] = {
     "exportlibrary.db": FormatId.REKORDBOX_USB,
 }
 
-# The markers that name the format in the header of a file.
+# The markers that name the format in the header of a file. An XML declaration names no
+# format, because every XML library can start with one.
 HEADER_MARKERS: Final[tuple[tuple[bytes, FormatId], ...]] = (
-    (b"<HEAD", FormatId.TRAKTOR),
-    (b"<?xml", FormatId.TRAKTOR),
     (b"<DJ_PLAYLISTS", FormatId.REKORDBOX),
+    (b"<NML", FormatId.TRAKTOR),
+    (b"<HEAD", FormatId.TRAKTOR),
     (b"SQLite format 3", FormatId.MIXXX),
 )
 

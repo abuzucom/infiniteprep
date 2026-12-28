@@ -55,8 +55,6 @@ ANALYSIS_TIMEOUT_MESSAGE: Final[str] = (
 # Seconds one file may take in a worker. The analyzer reads at most 30 minutes of audio,
 # so a healthy file ends in seconds. The limit ends a file whose decoder hangs.
 ANALYSIS_TIMEOUT_SECONDS: Final[float] = 3600.0
-# A file runs at most twice. The second run is the retry after a worker died.
-MAX_TASK_ATTEMPTS: Final[int] = 2
 
 
 class PoolCancelled(Exception):
@@ -90,7 +88,8 @@ class _Task:
     file_id: str
     path: Path
     future: Future | None = None
-    attempts: int = 0
+    # The executor that holds the future. A crash or a timeout can replace the pool's executor.
+    executor: ProcessPoolExecutor | None = None
     error: str | None = None
 
 
@@ -161,8 +160,8 @@ class AnalysisPool:
             result = self._await_result(task, should_cancel)
         except PoolCancelled:
             return self._cancelled_outcome(task)
-        except BrokenExecutor as error:
-            return self._recover_outcome(task, should_cancel, error)
+        except BrokenExecutor:
+            return self._recover_outcome(task, should_cancel)
         except AnalysisTimedOut:
             return self._timed_out_outcome(task)
         except Exception as error:
@@ -196,15 +195,17 @@ class AnalysisPool:
         self,
         task: _Task,
         should_cancel: Callable[[], bool] | None,
-        error: BrokenExecutor,
     ) -> AnalysisOutcome:
         """Rebuild the pool after a crash and return the outcome of the next file."""
+        if task.executor is not self._executor:
+            # The pool already replaced the executor of this task. The task moves to the
+            # current executor, so the files that run there keep running.
+            self._start(task)
+            return self._head_outcome(task, should_cancel)
         try:
             self._recover_from_crash(should_cancel)
         except PoolCancelled:
             return self._cancelled_outcome(task)
-        if not self._ready:
-            raise RuntimeError("The analysis pool lost the outcome of a task.") from error
         return self._ready.popleft()
 
     def cancel(self) -> None:
@@ -229,19 +230,27 @@ class AnalysisPool:
         self.close()
 
     def _start(self, task: _Task) -> None:
-        """Send one task to the pool."""
-        executor = self._executor
-        if executor is None:
-            executor = self._new_executor(self._max_workers)
-        task.attempts += 1
+        """Send one task to the pool.
+
+        A worker that dies between two files breaks the executor without a task to report
+        it. The submit then fails, so a new executor takes the task.
+        """
         try:
-            task.future = executor.submit(
-                analyze_track, str(task.path), task.file_id, self._analyzer_factory
-            )
+            try:
+                self._submit_to_executor(task)
+            except BrokenExecutor:
+                self._shutdown_executor()
+                self._submit_to_executor(task)
         except Exception as error:
             logger.exception("The analysis pool could not start %s.", task.path)
-            task.future = None
             task.error = f"{type(error).__name__}: {error}"
+
+    def _submit_to_executor(self, task: _Task) -> None:
+        """Submit one task to the current executor, starting one when none runs."""
+        task.executor = self._executor or self._new_executor(self._max_workers)
+        task.future = task.executor.submit(
+            analyze_track, str(task.path), task.file_id, self._analyzer_factory
+        )
 
     def _await_result(
         self, task: _Task, should_cancel: Callable[[], bool] | None
@@ -309,44 +318,27 @@ class AnalysisPool:
     def _run_alone(
         self, task: _Task, should_cancel: Callable[[], bool] | None = None
     ) -> AnalysisOutcome:
-        """Run one file on a single worker, then retry it once when the worker dies."""
-        outcome, crashed = self._run_task(task, should_cancel)
-        if not crashed or task.attempts >= MAX_TASK_ATTEMPTS:
-            return outcome
-        logger.warning("The analysis worker died on %s. The file runs again.", task.path)
-        outcome, _crashed = self._run_task(task, should_cancel)
-        return outcome
-
-    def _run_task(
-        self, task: _Task, should_cancel: Callable[[], bool] | None = None
-    ) -> tuple[AnalysisOutcome, bool]:
-        """Run one task on a fresh pool. Return the outcome and whether the worker died."""
+        """Run one file on a single worker of its own. A worker that dies fails the file."""
         executor = self._new_executor(1)
-        task.attempts += 1
         try:
             future = executor.submit(
                 analyze_track, str(task.path), task.file_id, self._analyzer_factory
             )
             result = self._wait_for(future, task, should_cancel)
         except BrokenExecutor:
-            return AnalysisOutcome(
-                file_id=task.file_id, path=task.path, error=WORKER_CRASH_MESSAGE
-            ), True
+            return AnalysisOutcome(task.file_id, task.path, error=WORKER_CRASH_MESSAGE)
         except PoolCancelled:
             # A cancel request ends the pool. It is not a failure of one file.
             raise
         except AnalysisTimedOut:
             # The worker hung. The pool rebuilds and the file ends as failed.
-            self._shutdown_executor()
-            return AnalysisOutcome(
-                file_id=task.file_id, path=task.path, error=ANALYSIS_TIMEOUT_MESSAGE
-            ), False
+            return AnalysisOutcome(task.file_id, task.path, error=ANALYSIS_TIMEOUT_MESSAGE)
         except Exception as error:
             logger.exception("The analysis of %s failed in the worker.", task.path)
             message = f"{type(error).__name__}: {error}"
-            return AnalysisOutcome(file_id=task.file_id, path=task.path, error=message), False
+            return AnalysisOutcome(task.file_id, task.path, error=message)
         else:
-            return AnalysisOutcome(file_id=task.file_id, path=task.path, result=result), False
+            return AnalysisOutcome(task.file_id, task.path, result=result)
         finally:
             self._shutdown_executor()
 

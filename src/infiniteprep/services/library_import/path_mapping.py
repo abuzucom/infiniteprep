@@ -71,8 +71,6 @@ def detect_path_style(path_text: str) -> PathStyle:
         return PathStyle.TRAKTOR_VOLUME
     if _has_windows_drive(path_text):
         return PathStyle.WINDOWS
-    if path_text.startswith("\\") or path_text.startswith("/"):
-        return PathStyle.POSIX
     return PathStyle.POSIX
 
 

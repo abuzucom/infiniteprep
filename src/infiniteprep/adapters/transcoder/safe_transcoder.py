@@ -416,7 +416,7 @@ class SafeTranscoderAdapter:
         """
         target_sample_rate, target_subtype, _target_extension, soundfile_format = target
         bytes_per_sample = PCM_SAMPLE_BYTES.get(target_subtype)
-        # Only the PCM subtypes have a fixed sample size. An MP3 stays small within the length limit.
+        # Only the PCM subtypes have a fixed sample size. An MP3 of legal length stays small.
         if soundfile_format == "FLAC" or bytes_per_sample is None:
             return
         output_frames = math.ceil(int(info.frames) * target_sample_rate / int(info.samplerate))

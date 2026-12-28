@@ -33,6 +33,9 @@ class ImportPlan:
     library_id: str = field(default_factory=lambda: str(uuid.uuid4()))
     source_group_id: str = field(default_factory=lambda: str(uuid.uuid4()))
     assets: list[FileAsset] = field(default_factory=list)
+    # The assets whose library row the import leaves as it is. The commit writes no copy of
+    # these rows, because a copy would undo a change made while the import waited.
+    stored_asset_ids: set[str] = field(default_factory=set)
     approved_fields: list[ApprovedField] = field(default_factory=list)
     field_proposals: list[FieldProposal] = field(default_factory=list)
     conflicts: list[FieldConflict] = field(default_factory=list)
@@ -91,7 +94,8 @@ class ImportPlan:
             for group in self.source_groups:
                 repository.upsert_source_group(group)
             for asset in self.assets:
-                repository.upsert_file_asset(asset)
+                if asset.id not in self.stored_asset_ids:
+                    repository.upsert_file_asset(asset)
             approved, proposals = self._revalidate(repository)
             for item in approved:
                 repository.upsert_approved_field(item)

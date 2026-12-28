@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from typing import Final
 
 from infiniteprep.db.repositories import Repository
@@ -24,6 +25,12 @@ CORE_IDENTITY_FIELDS: Final[frozenset[str]] = frozenset(
 )
 MAX_MANUAL_FIELD_LENGTH: Final[int] = 500
 DEFAULT_BULK_APPROVE_MIN_SCORE: Final[float] = 0.85
+
+
+def approved_review_status(approved_fields: Collection[str]) -> ReviewStatus:
+    """Return the review status that a set of approved field names gives a file."""
+    has_core = CORE_IDENTITY_FIELDS.issubset(approved_fields)
+    return ReviewStatus.READY_TO_WRITE if has_core else ReviewStatus.PARTIALLY_APPROVED
 
 
 class ReviewService:
@@ -56,10 +63,22 @@ class ReviewService:
                 "proposal_id": proposal.id,
             },
         )
+        changed = self._changes_value(existing, approved)
         self.repo.upsert_approved_field(approved, respect_existing_lock=True)
         self.repo.update_proposal_status(proposal.id, ProposalReviewStatus.ACCEPTED)
-        self._refresh_file_review_status(proposal.file_id)
+        self._refresh_file_review_status(proposal.file_id, values_changed=changed)
         return True
+
+    def _changes_value(self, existing: ApprovedField | None, approved: ApprovedField) -> bool:
+        """Return whether an approval changes the value that a save would write.
+
+        A field without an approved value keeps the text of the file's own tag.
+        """
+        if existing is not None:
+            return existing.approved_value != approved.approved_value
+        asset = self.repo.get_file_by_id(approved.file_id)
+        tags = asset.original_tags.get("standard_tags", {}) if asset is not None else {}
+        return str(tags.get(approved.field_name, "")) != approved.approved_value
 
     def reject_proposal(self, proposal_id: str) -> bool:
         """Mark a FieldProposal as REJECTED."""
@@ -93,8 +112,9 @@ class ReviewService:
             locked=lock,
             provider_attribution={"provider": "user_manual"},
         )
+        changed = self._changes_value(self.repo.get_approved_field(file_id, field_name), approved)
         saved = self.repo.upsert_approved_field(approved, respect_existing_lock=False)
-        self._refresh_file_review_status(file_id)
+        self._refresh_file_review_status(file_id, values_changed=changed)
         return saved
 
     def set_field_lock(self, file_id: str, field_name: str, locked: bool) -> None:
@@ -172,9 +192,10 @@ class ReviewService:
         ]
         updated_files = 0
         for asset in files:
-            if self._apply_shared_release_fields(asset.id, candidate, shared_fields):
+            changes = self._apply_shared_release_fields(asset.id, candidate, shared_fields)
+            if changes:
                 updated_files += 1
-                self._refresh_file_review_status(asset.id)
+                self._refresh_file_review_status(asset.id, values_changed=any(changes))
         return updated_files
 
     def _apply_shared_release_fields(
@@ -182,9 +203,12 @@ class ReviewService:
         file_id: str,
         candidate: CandidateMatch,
         shared_fields: list[tuple[str, str | None]],
-    ) -> bool:
-        """Write non-empty release fields onto unlocked fields of a single file."""
-        wrote_any = False
+    ) -> list[bool]:
+        """Write non-empty release fields onto unlocked fields of a single file.
+
+        The result holds one entry per written field, true when the value changed.
+        """
+        changes: list[bool] = []
         for field_name, value in shared_fields:
             if not value:
                 continue
@@ -204,23 +228,20 @@ class ReviewService:
                     "group_propagation": True,
                 },
             )
+            changes.append(self._changes_value(existing, approved))
             self.repo.upsert_approved_field(approved, respect_existing_lock=True)
-            wrote_any = True
-        return wrote_any
+        return changes
 
-    def _refresh_file_review_status(self, file_id: str) -> None:
-        """Recompute ReviewStatus for a FileAsset based on proposals and approved fields."""
+    def _refresh_file_review_status(self, file_id: str, *, values_changed: bool = False) -> None:
+        """Recompute ReviewStatus for a file that holds a proposal or an approved field.
+
+        A saved file keeps its status until an approved value changes.
+        """
         asset = self.repo.get_file_by_id(file_id)
-        if asset is None or asset.review_status == ReviewStatus.WRITTEN:
+        if asset is None:
+            return
+        if asset.review_status == ReviewStatus.WRITTEN and not values_changed:
             return
         approved_map = self.repo.get_approved_fields_map(file_id)
-        proposals = self.repo.list_field_proposals(file_id)
-        if not approved_map and not proposals:
-            return
-        if not approved_map:
-            # The return above leaves proposals present whenever no field is approved.
-            self.repo.update_file_status(file_id, review_status=ReviewStatus.PROPOSED)
-            return
-        has_core = CORE_IDENTITY_FIELDS.issubset(approved_map.keys())
-        new_status = ReviewStatus.READY_TO_WRITE if has_core else ReviewStatus.PARTIALLY_APPROVED
+        new_status = approved_review_status(approved_map) if approved_map else ReviewStatus.PROPOSED
         self.repo.update_file_status(file_id, review_status=new_status)

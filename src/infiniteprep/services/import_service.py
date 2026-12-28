@@ -83,7 +83,7 @@ class _ImportRun:
 def _scan_single_directory_children(
     current_dir: Path,
     depth: int,
-    discovered: list[Path],
+    discovered: dict[Path, None],
     queue: deque[tuple[Path, int]],
     *,
     max_depth: int,
@@ -113,7 +113,7 @@ def _scan_single_directory_children(
 def _classify_child(
     child: Path,
     depth: int,
-    discovered: list[Path],
+    discovered: dict[Path, None],
     queue: deque[tuple[Path, int]],
     *,
     max_depth: int,
@@ -123,7 +123,7 @@ def _classify_child(
         return
     resolved_child = child.resolve()
     if resolved_child.is_file():
-        discovered.append(resolved_child)
+        discovered.setdefault(resolved_child)
         return
     if resolved_child.is_dir() and depth + 1 <= max_depth:
         queue.append((resolved_child, depth + 1))
@@ -135,7 +135,8 @@ def discover_files_bounded(
     max_files: int = MAX_DISCOVERED_FILES,
 ) -> list[Path]:
     """Iteratively discover non-symlink files up to max_depth and max_files."""
-    discovered: list[Path] = []
+    # The keys keep the order of discovery and hold each file once.
+    discovered: dict[Path, None] = {}
     visited_dirs: set[Path] = set()
     queue: deque[tuple[Path, int]] = deque()
 
@@ -147,7 +148,8 @@ def discover_files_bounded(
             continue
         resolved = candidate.resolve()
         if resolved.is_file():
-            discovered.append(resolved)
+            # A selection can name a folder and a file inside it. Each file counts once.
+            discovered.setdefault(resolved)
         elif resolved.is_dir():
             queue.append((resolved, 0))
 
@@ -165,8 +167,7 @@ def discover_files_bounded(
             max_files=max_files,
         )
 
-    # A selection can name a folder and a file inside it. Each file imports once.
-    return list(dict.fromkeys(discovered))
+    return list(discovered)
 
 
 class ImportService:

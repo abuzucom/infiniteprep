@@ -45,6 +45,8 @@ SCAN_FOLDER_NAMES: Final[tuple[str, ...]] = (
     ".mixxx",
     ".var/app/org.mixxx.Mixxx",
 )
+XML_DECLARATION_START: Final[str] = "<?xml"
+XML_DECLARATION_END: Final[str] = "?>"
 # A version attribute in the header of a library file.
 VERSION_PATTERN: Final[re.Pattern[str]] = re.compile(r'version\s*=\s*"([^"]{1,32})"', re.IGNORECASE)
 
@@ -224,7 +226,10 @@ def read_library_version(file_path: Path) -> str | None:
     except OSError:
         logger.warning("Locator skipped one file after an unreadable header.")
         return None
-    match = VERSION_PATTERN.search(header.decode("utf-8", errors="replace"))
+    text = header.decode("utf-8-sig", errors="replace")
+    # The version in an XML declaration is the XML version.
+    start = text.find(XML_DECLARATION_END) if text.startswith(XML_DECLARATION_START) else 0
+    match = VERSION_PATTERN.search(text, max(0, start))
     return match.group(1) if match else None
 
 
