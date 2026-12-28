@@ -229,7 +229,7 @@ def _read_flac_layout(data: bytes) -> tuple[list[tuple[int, int, int]], int]:
     if data[start : start + len(FLAC_MAGIC)] != FLAC_MAGIC:
         raise AudioPropertiesError("Data is not a FLAC stream; check the file type.")
     blocks, audio_offset = _walk_flac_blocks(data, start + len(FLAC_MAGIC))
-    if not blocks or blocks[0][0] != FLAC_STREAMINFO or blocks[0][2] < FLAC_STREAMINFO_SIZE:
+    if blocks[0][0] != FLAC_STREAMINFO or blocks[0][2] < FLAC_STREAMINFO_SIZE:
         raise AudioPropertiesError("The FLAC stream does not start with STREAMINFO.")
     return blocks, audio_offset
 
@@ -369,7 +369,8 @@ def _decode_streaminfo(info: bytes, audio_bytes: int) -> AudioProperties:
     packed = struct.unpack(">Q", info[STREAMINFO_PACKED])[0]
     rate = packed >> STREAMINFO_RATE_SHIFT
     total = packed & STREAMINFO_TOTAL_MASK
-    duration = total / rate if rate else None
+    # A sample count of zero means the encoder did not state the length.
+    duration = total / rate if rate and total else None
     bitrate = int(audio_bytes * BITS_PER_BYTE / duration) if duration else None
     channels = ((packed >> STREAMINFO_CHANNELS_SHIFT) & STREAMINFO_CHANNELS_MASK) + 1
     bits = ((packed >> STREAMINFO_BITS_SHIFT) & STREAMINFO_BITS_MASK) + 1

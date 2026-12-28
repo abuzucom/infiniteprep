@@ -50,6 +50,7 @@ from infiniteprep.adapters.metadata_io.id3_containers import (
 from infiniteprep.adapters.metadata_io.id3v2 import (
     COMPRESSED_V22_TAG_NOTE,
     LANGUAGE_FRAMES,
+    V24_ONLY_FRAMES,
     Id3FormatError,
     Id3Frame,
     Id3Tag,
@@ -68,10 +69,16 @@ from infiniteprep.adapters.metadata_io.mp4_reader import read_mp4
 from infiniteprep.adapters.metadata_io.mp4_writer import (
     Mp4WriteError,
     check_m4a_writable,
+    normalize_number_pair,
     write_m4a_tags,
 )
 from infiniteprep.adapters.metadata_io.no_clobber_move import move_to_new_path
-from infiniteprep.adapters.metadata_io.ogg_reader import OggMetadata, read_ogg, read_ogg_from_handle
+from infiniteprep.adapters.metadata_io.ogg_reader import (
+    OggMetadata,
+    read_ogg,
+    read_ogg_comment,
+    read_ogg_from_handle,
+)
 from infiniteprep.adapters.metadata_io.ogg_writer import (
     OggWriteError,
     check_ogg_writable,
@@ -365,14 +372,15 @@ def build_riff_list_info_chunk(
 
 
 def _riff_chunk_spans(
-    data: bytes, start: int, *, stop_at_damage: bool = False
+    data: bytes, start: int, *, end: int | None = None, stop_at_damage: bool = False
 ) -> list[tuple[bytes, int, int, int]]:
     """Return (ID, payload start, payload end, chunk end) for each RIFF chunk from start.
 
-    A chunk whose size passes the end of data raises ValueError. With stop_at_damage the
-    walk ends there and returns the chunks before the damage.
+    The walk stops at end, or at the end of data without one. A chunk whose size passes that
+    point raises ValueError. With stop_at_damage the walk ends there and returns the chunks
+    before the damage.
     """
-    walk = _riff_walk.walk_form_chunks(data, start, len(data), "<I")
+    walk = _riff_walk.walk_form_chunks(data, start, len(data) if end is None else end, "<I")
     spans = walk.spans
     if walk.damage is not None:
         if stop_at_damage:
@@ -387,17 +395,21 @@ def _is_list_info(data: bytes, chunk_id: bytes, payload_start: int) -> bool:
     return chunk_id == b"LIST" and data[payload_start : payload_start + RIFF_FOURCC_SIZE] == b"INFO"
 
 
-def _replace_first_riff_list_info_chunk(raw_bytes: bytes, tags_to_write: dict[str, str]) -> bytes:
+def _replace_first_riff_list_info_chunk(
+    raw_bytes: bytes, form_end: int, tags_to_write: dict[str, str]
+) -> bytes:
     """Return the WAV bytes with one merged LIST-INFO chunk at the first one's position.
 
-    A file without a LIST-INFO chunk gets the merged chunk at the end. A later LIST-INFO chunk
-    merges into the first and leaves, so every other chunk keeps its order.
+    A file without a LIST-INFO chunk gets the merged chunk at the end of the form. A later
+    LIST-INFO chunk merges into the first and leaves, so every other chunk keeps its order.
+    The bytes from form_end on belong to no chunk. They stay after the form.
     """
-    merged = build_riff_list_info_chunk(tags_to_write, _existing_riff_info_subchunks(raw_bytes))
+    existing = _existing_riff_info_subchunks(raw_bytes, form_end)
+    merged = build_riff_list_info_chunk(tags_to_write, existing)
     kept_chunks: list[bytes] = []
     replaced = False
     for chunk_id, payload_start, _payload_end, chunk_end in _riff_chunk_spans(
-        raw_bytes, RIFF_FORM_HEADER_SIZE
+        raw_bytes, RIFF_FORM_HEADER_SIZE, end=form_end
     ):
         if not _is_list_info(raw_bytes, chunk_id, payload_start):
             kept_chunks.append(raw_bytes[payload_start - RIFF_CHUNK_HEADER_SIZE : chunk_end])
@@ -407,14 +419,15 @@ def _replace_first_riff_list_info_chunk(raw_bytes: bytes, tags_to_write: dict[st
     if not replaced:
         kept_chunks.append(merged)
     wave_payload = b"WAVE" + b"".join(kept_chunks)
-    return b"RIFF" + struct.pack("<I", len(wave_payload)) + wave_payload
+    form_size = struct.pack("<I", len(wave_payload))
+    return b"RIFF" + form_size + wave_payload + raw_bytes[form_end:]
 
 
-def _existing_riff_info_subchunks(raw_bytes: bytes) -> dict[bytes, bytes]:
-    """Return the payload of each stored LIST-INFO subchunk, keyed by subchunk ID."""
+def _existing_riff_info_subchunks(raw_bytes: bytes, form_end: int) -> dict[bytes, bytes]:
+    """Return the payload of each LIST-INFO subchunk of the form, keyed by subchunk ID."""
     payloads: dict[bytes, bytes] = {}
     for chunk_id, payload_start, payload_end, _chunk_end in _riff_chunk_spans(
-        raw_bytes, RIFF_FORM_HEADER_SIZE
+        raw_bytes, RIFF_FORM_HEADER_SIZE, end=form_end
     ):
         if not _is_list_info(raw_bytes, chunk_id, payload_start):
             continue
@@ -441,10 +454,10 @@ def synchronize_wav_list_info_chunk(file_path: Path, tags_to_write: dict[str, st
     raw_bytes = file_path.read_bytes()
     if len(raw_bytes) < 12 or raw_bytes[:4] != b"RIFF" or raw_bytes[8:12] != b"WAVE":
         return
-    riff_size = struct.unpack("<I", raw_bytes[4:8])[0]
-    if riff_size + 8 > len(raw_bytes):
+    form_end = RIFF_CHUNK_HEADER_SIZE + struct.unpack("<I", raw_bytes[4:8])[0]
+    if form_end > len(raw_bytes):
         raise ValueError("Malformed WAV file: RIFF header size exceeds file bounds.")
-    file_path.write_bytes(_replace_first_riff_list_info_chunk(raw_bytes, tags_to_write))
+    file_path.write_bytes(_replace_first_riff_list_info_chunk(raw_bytes, form_end, tags_to_write))
 
 
 # Each codec raises a ValueError subclass on damage. Slicing a short buffer can raise
@@ -659,8 +672,14 @@ DUPLICATE_TAG_CHUNK_NOTE: Final[str] = "a second ID3 chunk"
 
 
 def _id3_dropped(tag: Id3Tag | None) -> tuple[str, ...]:
-    """Return the frames an ID3 rewrite cannot carry over."""
-    return tag.dropped_frames if tag is not None else ()
+    """Return the frames an ID3 rewrite cannot carry over.
+
+    The parser drops some frames. The v2.3 render leaves out the frames only v2.4 defines.
+    """
+    if tag is None:
+        return ()
+    v24_only = (frame.frame_id for frame in tag.frames if frame.frame_id in V24_ONLY_FRAMES)
+    return (*tag.dropped_frames, *dict.fromkeys(v24_only))
 
 
 def _flac_dropped(data: bytes) -> tuple[str, ...]:
@@ -691,18 +710,20 @@ def _aiff_dropped(data: bytes) -> tuple[str, ...]:
     return _chunk_tag_dropped(data, read_aiff_tag, count_aiff_tag_chunks)
 
 
-# Each writer rebuilds the tag from the parsed frames, so a frame the parser drops is lost.
+# Each writer rebuilds the tag from the parsed fields, so an entry the parser drops is lost.
+# The M4A writer keeps every item it does not write, so it has no reader here.
 # A second WAV or AIFF tag chunk is dropped whole, so its report names the chunk.
 DROPPED_TAG_READERS: Final[dict[AudioFormat, Callable[[bytes], tuple[str, ...]]]] = {
     AudioFormat.MP3: lambda data: _id3_dropped(read_mp3_tag(data)),
     AudioFormat.WAV: _wav_dropped,
     AudioFormat.AIFF: _aiff_dropped,
     AudioFormat.FLAC: _flac_dropped,
+    AudioFormat.OGG: lambda data: read_ogg_comment(data).dropped_entries,
 }
 
 
 def read_dropped_tag_data(file_path: Path, audio_format: AudioFormat) -> tuple[str, ...]:
-    """Return the tag data a rewrite of file_path would lose. Unwritable formats return ()."""
+    """Return the tag data a rewrite of file_path would lose. Other formats return ()."""
     reader = DROPPED_TAG_READERS.get(audio_format)
     if reader is None:
         return ()
@@ -749,13 +770,19 @@ def _expected_read_back(field_name: str, value: str, audio_format: AudioFormat) 
 
 
 def _expected_m4a_read_back(field_name: str, value: str) -> str:
-    """Return the value an M4A field reads back as."""
-    if field_name != FieldName.BPM:
-        return value
+    """Return the value an M4A field reads back as.
+
+    The tempo, track, and disc atoms hold integers. A track number such as 03 then reads back
+    as 3.
+    """
     try:
-        return str(round_bpm_to_integer(value))
+        if field_name == FieldName.BPM:
+            return str(round_bpm_to_integer(value))
+        if field_name in (FieldName.TRACK_NUMBER, FieldName.DISC_NUMBER):
+            return normalize_number_pair(value)
     except ValueError:
         return value
+    return value
 
 
 def _stored_fields(audio_format: AudioFormat) -> frozenset[str]:
@@ -1383,7 +1410,7 @@ class MetadataTagAdapter:
         """Check the copy parses, keeps its audio properties, and reads back each written tag."""
         after = self.read_metadata(staged)
         problems: list[str] = []
-        if after.duration is None:
+        if after.duration is None and baseline.duration is not None:
             problems.append("the audio no longer parses")
         if (after.sample_rate, after.channels) != (baseline.sample_rate, baseline.channels):
             problems.append("the sample rate or channel count changed")

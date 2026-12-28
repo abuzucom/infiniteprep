@@ -171,6 +171,8 @@ def _validate_continuation(flags: int, has_pending: bool) -> None:
     is_continued = bool(flags & 0x01)
     if is_continued and not has_pending:
         raise OggFormatError("Continuation flag set without pending packet fragment.")
+    if has_pending and not is_continued:
+        raise OggFormatError("Continuation flag missing after a pending packet fragment.")
 
 
 def _assemble_stream_headers(data: bytes) -> tuple[int, list[bytes]]:
@@ -234,7 +236,7 @@ def _find_last_granule(data: bytes, target_serial: int) -> int:
 
 def _parse_vorbis_id(packet: bytes) -> tuple[int, int, int]:
     """Parse channels, sample rate, and nominal bitrate from a Vorbis ID packet."""
-    if len(packet) < 30 or not packet.startswith(VORBIS_ID_MAGIC):
+    if len(packet) < 30:
         raise OggFormatError("Invalid Vorbis identification header packet.")
     version = struct.unpack_from("<I", packet, 7)[0]
     if version != 0:
@@ -251,7 +253,7 @@ def _parse_vorbis_id(packet: bytes) -> tuple[int, int, int]:
 
 def _parse_opus_head(packet: bytes) -> tuple[int, int, int]:
     """Parse channels, pre-skip, and input sample rate from an OpusHead packet."""
-    if len(packet) < 19 or not packet.startswith(OPUS_HEAD_MAGIC):
+    if len(packet) < 19:
         raise OggFormatError("Invalid OpusHead identification header packet.")
     channels = packet[9]
     if channels == 0:
@@ -337,6 +339,12 @@ def _read_ogg_data(raw: bytes | mmap.mmap) -> OggMetadata:
     duration = _calculate_duration(info[0], granule, info[2], info[4])
     bitrate = _calculate_bitrate(info[3], duration, len(raw))
     return OggMetadata(info[0], info[1], info[2], duration, bitrate, comment)
+
+
+def read_ogg_comment(data: bytes | mmap.mmap) -> VorbisComment:
+    """Return the comment of Ogg data. The read touches only the header pages."""
+    _serial, packets = _assemble_stream_headers(data)
+    return _parse_comment_packet(_parse_codec_info(packets[0])[0], packets[1])
 
 
 def read_ogg_metadata(source: bytes | Path | str) -> OggMetadata:

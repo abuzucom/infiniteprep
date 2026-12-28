@@ -367,17 +367,16 @@ def _full_atom_text(data: bytes, atom: _Atom | None) -> str:
 
 
 def _decode_data(key: str, body: bytes) -> str:
-    """Decode one data atom body by its type indicator."""
-    if len(body) < DATA_HEADER_SIZE:
-        raise Mp4FormatError(f"A data atom in {key!r} is truncated; the file is damaged.")
+    """Decode one data atom body by its type indicator.
+
+    The caller already refused a truncated body and summarized a picture.
+    """
     type_code = struct.unpack(">I", body[:UINT32_SIZE])[0] & DATA_TYPE_MASK
     payload = body[DATA_HEADER_SIZE:]
     if type_code == TEXT_UTF8:
         return payload.decode("utf-8", errors="replace")
     if type_code == TEXT_UTF16:
         return payload.decode("utf-16-be", errors="replace")
-    if type_code in IMAGE_TYPES:
-        return f"<cover {IMAGE_TYPES[type_code]} {len(payload)} bytes>"
     if type_code in (SIGNED_INT, UNSIGNED_INT) and 0 < len(payload) <= MAX_INTEGER_PAYLOAD_BYTES:
         return str(int.from_bytes(payload, "big", signed=type_code == SIGNED_INT))
     if key in PAIR_KEYS and len(payload) >= PAIR_FIELDS_END:

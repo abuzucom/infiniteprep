@@ -37,6 +37,8 @@ TAG_FLAG_EXTENDED: Final[int] = 0x40
 TAG_FLAG_FOOTER: Final[int] = 0x10
 # The dropped_frames entry for a v2.2 tag whose whole body the parser cannot read.
 COMPRESSED_V22_TAG_NOTE: Final[str] = "compressed ID3v2.2 tag"
+# The dropped_frames entry for bytes that are neither a frame nor padding.
+UNREADABLE_TAG_DATA_NOTE: Final[str] = "unreadable data after the last frame"
 
 # Format flags of the second frame flag byte, by major version.
 V23_COMPRESSED, V23_ENCRYPTED, V23_GROUPED = 0x80, 0x40, 0x20
@@ -185,8 +187,12 @@ def _extended_header_length(body: bytes, major: int) -> int:
     if len(body) < COMPRESSED_SIZE_BYTES:
         raise Id3FormatError("Extended header is truncated; the tag is damaged.")
     if major == V24:
-        return decode_synchsafe(body[:4])
-    return COMPRESSED_SIZE_BYTES + struct.unpack(">I", body[:4])[0]
+        length = decode_synchsafe(body[:4])
+    else:
+        length = COMPRESSED_SIZE_BYTES + struct.unpack(">I", body[:4])[0]
+    if length > len(body):
+        raise Id3FormatError("Extended header runs past the end of the tag; the tag is damaged.")
+    return length
 
 
 def _parse_frames(
@@ -204,6 +210,9 @@ def _parse_frames(
     while offset + header_size <= len(body):
         frame_id = body[offset : offset + id_length]
         if FRAME_ID_RE.fullmatch(frame_id) is None:
+            # Padding holds zeros only. Any other byte is tag data that a rewrite loses.
+            if body[offset:].strip(b"\x00"):
+                dropped.append(UNREADABLE_TAG_DATA_NOTE)
             break
         size, flags = _frame_size_and_flags(body[offset : offset + header_size], major)
         start = offset + header_size
@@ -596,7 +605,8 @@ def v23_date_text(value: str) -> str:
 def _to_v23_encoding(frame: Id3Frame) -> Id3Frame:
     """Re-encode text that uses an encoding v2.3 lacks, and join multiple text values."""
     frame_id = frame.frame_id
-    if not frame.body:
+    # A text frame that names an undefined encoding has no codec, so it keeps its bytes.
+    if not frame.body or (frame_id.startswith("T") and frame.body[0] not in CODECS):
         return frame
     if frame_id == "TXXX":
         description, values = decode_txxx(frame)
@@ -627,7 +637,7 @@ def _split_language_frame(body: bytes) -> tuple[str, int, str, bytes]:
 def _reencode_language_frame(body: bytes) -> bytes:
     """Re-encode a COMM or USLT body from UTF-8 or UTF-16BE to UTF-16 with a BOM."""
     language, encoding, description, rest = _split_language_frame(body)
-    text = _decode_string(rest.rstrip(b"\x00") if encoding in (LATIN1, UTF8) else rest, encoding)
+    text = _decode_string(rest.rstrip(b"\x00") if encoding == UTF8 else rest, encoding)
     return (
         bytes((UTF16,)) + language.encode("latin-1") + encode_utf16(description) + b"\x00\x00"
         + encode_utf16(text.rstrip("\x00"))

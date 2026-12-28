@@ -28,7 +28,6 @@ UINT16_SIZE: Final[int] = 2
 UINT32_SIZE: Final[int] = 4
 UINT64_SIZE: Final[int] = 8
 UINT32_MAX: Final[int] = 0xFFFFFFFF
-UINT64_MAX: Final[int] = 0xFFFFFFFFFFFFFFFF
 # A walk reads at most this many atoms, so a damaged file cannot exhaust memory.
 MAX_ATOMS: Final[int] = 100_000
 # A container tree deeper than this is refused. The limit keeps a crafted file from
@@ -380,7 +379,7 @@ def _rebuild_moov(
             )
         else:
             parts.append(_rebuild_atom(file, child, layout, depth=1))
-    if not has_udta and target is None:
+    if not has_udta:
         parts.append(_render_atom(UDTA, _render_meta(written, dropped)))
     body = b"".join(parts)
     if len(body) > MAX_MOVIE_BYTES:
@@ -401,19 +400,13 @@ def _with_new_meta(
 
 
 def _find_target_meta(file: _File, children: list[_Atom]) -> int | None:
-    """Return the start offset of the first meta atom in the movie, or None.
+    """Return the start offset of the meta atom that holds the tags, or None.
 
-    The writer stores the written items in that one meta atom. Every other meta atom keeps
-    the items it already holds.
+    The reader reads the first meta atom of the first user data atom only. The writer stores
+    the written items there. Every other meta atom keeps the items it already holds.
     """
-    for child in children:
-        if child.atom_type == META:
-            return child.start
-        if child.atom_type == UDTA:
-            found = _first_meta_start(file, child)
-            if found is not None:
-                return found
-    return None
+    first_udta = next((child for child in children if child.atom_type == UDTA), None)
+    return None if first_udta is None else _first_meta_start(file, first_udta)
 
 
 def _first_meta_start(file: _File, udta: _Atom) -> int | None:
@@ -461,7 +454,7 @@ def _rebuild_meta(
     A meta atom other than the target one keeps its bytes, so a movie with more than one
     meta atom holds the written items once.
     """
-    if target is not None and meta.start != target:
+    if meta.start != target:
         return file.data[meta.start : meta.end]
     start = _meta_children_start(file, meta)
     parts: list[bytes] = []
@@ -619,18 +612,15 @@ def _free_change(file: _File, delta: int) -> int:
 
 def _assemble(file: _File, updated_moov: bytes, layout: _Layout) -> bytes:
     """Return the file bytes with the rebuilt movie atom and the resized free atom."""
+    # The atoms cover the whole file without a gap.
     parts: list[bytes] = []
-    cursor = 0
     for index, atom in enumerate(file.atoms):
-        parts.append(file.data[cursor : atom.start])
         if index == file.moov_index:
             parts.append(updated_moov)
         elif index == file.free_index:
             parts.append(_resized_free(file, layout.sizes[index] - atom.size))
         else:
             parts.append(file.data[atom.start : atom.end])
-        cursor = atom.end
-    parts.append(file.data[cursor:])
     return b"".join(parts)
 
 
@@ -638,7 +628,8 @@ def _resized_free(file: _File, change: int) -> bytes:
     """Return the free atom with its body resized by change bytes."""
     free = file.atoms[file.free_index]
     body = file.data[free.body_start : free.end]
-    resized = body + bytes(change) if change > 0 else body[:change]
+    # The end index counts from the start of the body. A zero change then keeps the whole body.
+    resized = body + bytes(change) if change > 0 else body[: len(body) + change]
     return _render_atom(FREE, resized, header_size=free.body_start - free.start)
 
 
@@ -654,18 +645,15 @@ def _written_items(tags_to_write: Mapping[str, str]) -> tuple[list[tuple[str, by
             raise Mp4WriteError(
                 f"the {field} value is larger than the {MAX_TAG_VALUE_BYTES} byte limit"
             )
-        item = _render_field(field, value)
-        if item is None:
-            continue
-        key, body = item
+        key, body = _render_field(field, value)
         written.append((_canonical_key(key), body))
         if key == MP4_TEXT_ATOMS[FieldName.GENRE.value]:
             dropped.add(MP4_LEGACY_GENRE_ATOM)
     return written, dropped
 
 
-def _render_field(field: str, value: str) -> tuple[str, bytes] | None:
-    """Return the key and the bytes of the item that holds one field value."""
+def _render_field(field: str, value: str) -> tuple[str, bytes]:
+    """Return the key and the bytes of the item that holds one MP4_WRITTEN_FIELDS value."""
     text_atom = MP4_TEXT_ATOMS.get(field)
     if text_atom is not None:
         return text_atom, _render_text_item(text_atom, value)
@@ -677,9 +665,7 @@ def _render_field(field: str, value: str) -> tuple[str, bytes] | None:
         return MP4_TEMPO_ATOM, _render_tempo_item(value)
     if field == FieldName.TRACK_NUMBER.value:
         return MP4_TRACK_ATOM, _render_pair_item(MP4_TRACK_ATOM, value)
-    if field == FieldName.DISC_NUMBER.value:
-        return MP4_DISC_ATOM, _render_pair_item(MP4_DISC_ATOM, value)
-    return None
+    return MP4_DISC_ATOM, _render_pair_item(MP4_DISC_ATOM, value)
 
 
 def _render_text_item(key: str, value: str) -> bytes:
@@ -718,6 +704,12 @@ def _render_pair_item(key: str, value: str) -> bytes:
     else:
         payload = struct.pack(">HHH", 0, number, total)
     return _render_atom(key, _render_data(DATA_TYPE_BINARY, payload))
+
+
+def normalize_number_pair(value: str) -> str:
+    """Return the text a track or disc number reads back as from its atom."""
+    number, total = _parse_number_pair(value)
+    return f"{number}/{total}" if total else str(number)
 
 
 def _parse_number_pair(value: str) -> tuple[int, int]:
@@ -823,8 +815,6 @@ def _render_atom(atom_type: str, *parts: bytes, header_size: int = ATOM_HEADER_S
     name = atom_type.encode("latin-1")
     if header_size == LARGE_ATOM_HEADER_SIZE:
         size = LARGE_ATOM_HEADER_SIZE + len(body)
-        if size > UINT64_MAX:
-            raise Mp4WriteError(f"the {atom_type!r} atom is too large to render")
         return struct.pack(">I", LARGE_SIZE_MARKER) + name + struct.pack(">Q", size) + body
     size = ATOM_HEADER_SIZE + len(body)
     if size > UINT32_MAX:
