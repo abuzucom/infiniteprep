@@ -16,7 +16,8 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - History names a missing backup and turns Restore off for that change.
 - The status sort orders No match, Conflicting matches, Needs review, and Approved.
 - The decision register records D503 to D512.
-- 12 new test files cover the fixes below.
+- The progress window announces its start and a cancel to screen readers. The current file stays visible after a cancel.
+- 13 new test files cover the fixes below.
 
 ### Changed
 
