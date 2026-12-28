@@ -59,6 +59,11 @@ TRANSCODE_STUCK_PROMPT: Final[StuckPrompt] = StuckPrompt(
     "transcode continue.",
     ANALYZE_STUCK_TIMEOUT_MS,
 )
+DEFAULT_STUCK_PROMPTS: Final[dict[BatchKind, StuckPrompt]] = {
+    BatchKind.ANALYZE: ANALYZE_STUCK_PROMPT,
+    BatchKind.WRITE: WRITE_STUCK_PROMPT,
+    BatchKind.TRANSCODE: TRANSCODE_STUCK_PROMPT,
+}
 MAX_LISTED_FAILURES: Final[int] = 10
 STATE_TEXT: Final[dict[BatchState, str]] = {
     BatchState.WAITING: "Waiting",
@@ -67,6 +72,18 @@ STATE_TEXT: Final[dict[BatchState, str]] = {
     BatchState.FAILED: "Failed",
     BatchState.CANCELLED: "Cancelled",
 }
+
+
+def count_finished_files(progress: ProgressReport) -> ProgressReport:
+    """Return a report that turns the number of the starting file into finished files.
+
+    The batch services report file N before that file runs, so N minus one files are done.
+    """
+
+    def report_finished(file_number: int, total: int, path: str) -> None:
+        progress(max(0, file_number - 1), total, path)
+
+    return report_finished
 
 
 def _result_counts(result: object) -> str:
@@ -200,11 +217,7 @@ class BatchQueueController(QObject):
         self._close_connection = close_connection
         self._thread: QThread | None = None
         self._worker: BatchWorker | None = None
-        self._stuck_prompts = stuck_prompts or {
-            BatchKind.ANALYZE: ANALYZE_STUCK_PROMPT,
-            BatchKind.WRITE: WRITE_STUCK_PROMPT,
-            BatchKind.TRANSCODE: TRANSCODE_STUCK_PROMPT,
-        }
+        self._stuck_prompts = {**DEFAULT_STUCK_PROMPTS, **(stuck_prompts or {})}
         self.stuck_watcher = StuckFileWatcher(
             prompt_parent,
             ANALYZE_STUCK_PROMPT,
@@ -299,8 +312,8 @@ class BatchQueueController(QObject):
         self._worker.progress.connect(self._on_worker_progress)
         self._worker.finished.connect(self._on_worker_finished)
         self._worker.failed.connect(self._on_worker_failed)
-        self._thread.start()
         self.stuck_watcher.use_prompt(self._stuck_prompts[batch.kind])
+        self._thread.start()
         self.stuck_watcher.start()
         return True
 
@@ -322,9 +335,9 @@ class BatchQueueController(QObject):
         self.progress_changed.emit(running)
 
     @Slot(int, int, str)
-    def _on_import_progress(self, done: int, total: int, path: str) -> None:
-        """Show the progress of the running import."""
-        self._show_progress(True, done, total, path)
+    def _on_import_progress(self, file_number: int, total: int, path: str) -> None:
+        """Show the finished files of the running import."""
+        self._show_progress(True, max(0, file_number - 1), total, path)
 
     @Slot(int, int, str)
     def _on_worker_progress(self, done: int, total: int, path: str) -> None:

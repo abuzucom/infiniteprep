@@ -51,7 +51,7 @@ def test_idle_worker_death_is_recovered(tmp_path: Path) -> None:
         assert pool.next_outcome().result is not None
 
 
-def test_old_pool_break_keeps_new_pool(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_pool_break_keeps_new_pool(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A task of a replaced pool runs in the new pool, which stays up."""
     monkeypatch.setattr(analysis_pool, "ANALYSIS_TIMEOUT_SECONDS", 1.0)
     monkeypatch.setattr(analysis_pool, "resolve_worker_count", lambda _count=None: 2)

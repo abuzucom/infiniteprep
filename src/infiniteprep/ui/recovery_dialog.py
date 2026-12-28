@@ -36,7 +36,7 @@ RECOVERY_INTRO: Final[str] = (
 )
 MARK_FINISHED_QUESTION: Final[str] = (
     "Keep {file} as it is now?\n\n"
-    "The file may be half-written. Its backup can no longer restore it after this."
+    "The file may be half-written. History can still restore it while its backup exists."
 )
 
 
@@ -122,8 +122,8 @@ class RecoveryDialog(QDialog):
     def mark_finished(self, operation_id: str) -> None:
         """Ask first, then keep the current file for one interrupted write.
 
-        Keeping a half-written file ends the backup restore path for that write, so it
-        waits for a Yes. No is the default.
+        Keeping a half-written file removes the write from this dialog, so it waits for a
+        Yes. No is the default. History can still restore the write from its backup.
         """
         record = next(
             (

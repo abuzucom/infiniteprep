@@ -26,6 +26,7 @@ from infiniteprep.services.usb._shared import (
 from infiniteprep.services.usb.manifest import (
     ExportScope,
     UsbExportManifest,
+    read_completed_manifest,
     read_in_progress_manifest,
     remove_in_progress_manifest,
     write_completed_manifest,
@@ -339,6 +340,35 @@ def _match_entry_against_inspection(
     return None
 
 
+def find_matched_partition(match: UsbReconnectMatch) -> PartitionInfo | None:
+    """Return the partition that matched the journal entry, or None when none matches now."""
+    inspection = match.candidate.inspection
+    if inspection is None:
+        return None
+    for partition in inspection.partitions:
+        if _match_entry_partition(match.entry, inspection.drive, partition) is not None:
+            return partition
+    return None
+
+
+def _is_export_finished(entry: UsbJournalEntry, inspection: DriveInspection) -> bool:
+    """Return whether the drive proves that the export of a pending entry finished.
+
+    A finished export publishes its completed manifest before the journal drops the entry.
+    A failed journal save then leaves the entry behind.
+    """
+    for partition in inspection.partitions:
+        for mount_text in partition.mount_points:
+            try:
+                completed = read_completed_manifest(Path(mount_text))
+            except (OSError, ValueError) as exc:
+                logger.warning("Skipping unreadable USB manifest: %s", type(exc).__name__)
+                continue
+            if completed is not None and completed.export_id == entry.export_id:
+                return not _has_matching_in_progress_marker(partition.mount_points, entry.export_id)
+    return False
+
+
 def _parse_utc_timestamp(value: str) -> datetime:
     """Parse an ISO-8601 UTC timestamp string into a UTC-aware datetime."""
     return parse_utc_datetime(value, "started_at_utc")
@@ -571,7 +601,7 @@ class UsbRecoveryJournalStore:
             if entry.last_recovery_action in _RESOLVED_RECOVERY_ACTIONS:
                 continue
             matched = _match_entry_against_inspection(entry, candidate.inspection)
-            if matched is not None:
+            if matched is not None and not _is_export_finished(entry, candidate.inspection):
                 requires_confirm, reason = matched
                 return UsbReconnectMatch(
                     entry=entry,

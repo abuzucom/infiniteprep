@@ -258,12 +258,20 @@ def extract_waveform_envelope(
         return [FALLBACK_ENVELOPE_ERROR] * bins
     if not raw_peaks:
         return [FALLBACK_ENVELOPE_EMPTY] * bins
+    if not np.all(np.isfinite(raw_peaks)):
+        logger.warning("Waveform of %s holds samples that are not finite numbers.", file_path)
+        return [FALLBACK_ENVELOPE_ERROR] * bins
+    return _normalize_peaks(raw_peaks, bins)
+
+
+def _normalize_peaks(raw_peaks: list[float], bins: int) -> list[float]:
+    """Resample finite block peaks to the bin count and scale the highest peak to one."""
     resampled_peaks = np.interp(
-        np.linspace(0.0, max(0, len(raw_peaks) - 1), bins),
+        np.linspace(0.0, len(raw_peaks) - 1, bins),
         np.arange(len(raw_peaks), dtype=np.float64),
         np.array(raw_peaks, dtype=np.float64),
     )
-    max_peak = float(np.max(resampled_peaks)) if resampled_peaks.size > 0 else 0.0
+    max_peak = float(np.max(resampled_peaks))
     if max_peak <= 0.0:
         return [FALLBACK_ENVELOPE_SILENT] * bins
     return [round(float(peak) / max_peak, ENVELOPE_ROUND_DIGITS) for peak in resampled_peaks]
@@ -691,19 +699,19 @@ class WaveformOverviewBar(QWidget):
         dimensions: tuple[int, int],
         analysis: tuple[float, float, int, float, tuple[tuple[float, list[int]], ...]],
     ) -> None:
-        """Draw one spectrum column, skipping regions outside analyzed audio.
+        """Draw one spectrum column, skipping the time before and after the track.
 
+        A column past the analysis cap shows the overview while the track continues.
         The last analysis item holds the overall peak and the RGB color of each column.
         """
         width, height = dimensions
         start, end, _count, analyzed_duration, columns = analysis
         time_start = start + column * (end - start) / max(width, 1)
         time_end = start + (column + 1) * (end - start) / max(width, 1)
-        if self.duration_sec <= 0.0:
+        if time_end <= 0.0 or time_start >= self.duration_sec:
             return
-        if time_end <= 0.0 or time_start >= analyzed_duration:
-            if time_start >= analyzed_duration:
-                self._paint_zoom_fallback_column(painter, column, (time_start, time_end), height)
+        if time_start >= analyzed_duration:
+            self._paint_zoom_fallback_column(painter, column, (time_start, time_end), height)
             return
         peak, rgb = columns[column]
         half_height = max(WAVEFORM_MIN_HALF_BAR_PX, peak * height * WAVEFORM_HALF_HEIGHT_SCALE)
@@ -1242,6 +1250,8 @@ class AudioPreviewWidget(QWidget):
 
     def start_playback(self) -> None:
         """Start the loaded track and keep the button label in step."""
+        if self.current_file_path is None:
+            return
         if self.player is not None:
             self.player.play()
         self.play_btn.setText("Pause")
@@ -1259,7 +1269,9 @@ class AudioPreviewWidget(QWidget):
         self.toggle_play_pause()
 
     def toggle_play_pause(self) -> None:
-        """Toggle between playing and paused states."""
+        """Toggle between playing and paused states. Without a track there is nothing to play."""
+        if self.current_file_path is None:
+            return
         if self.player is None:
             is_playing = self.play_btn.text() == "Pause"
             self.play_btn.setText("Play" if is_playing else "Pause")

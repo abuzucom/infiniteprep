@@ -225,6 +225,10 @@ def _qt_material_extra(palette: Palette, text_size: str) -> dict[str, str]:
     }
 
 
+# The comment starts the app section of a theme. A sheet straight from qt-material has none.
+APP_SHEET_MARKER: Final[str] = "/* InfinitePrep app section */"
+
+
 def _apply_project_theme(
     module: ModuleType, app: QApplication, resolved: str, text_size: str
 ) -> None:
@@ -232,8 +236,9 @@ def _apply_project_theme(
 
     The light theme file holds its line and surface colors in their final roles, so
     the qt-material invert_secondary swap stays off for both themes. qt-material
-    returns without a style sheet when it cannot read the theme file. The app sheet
-    then stays off too, so no partial theme sits over the native style.
+    leaves the style sheet as it is when it cannot read the theme file. An empty sheet
+    or a sheet with the marker of an earlier theme then raises ValueError, so the caller
+    reports the failure.
     """
     palette = THEME_PALETTES[resolved]
     module.apply_stylesheet(
@@ -243,9 +248,10 @@ def _apply_project_theme(
         extra=_qt_material_extra(palette, text_size),
     )
     material_sheet = app.styleSheet()
-    if not material_sheet:
-        return
-    app.setStyleSheet(f"{material_sheet}\n{build_style_sheet(palette, text_size)}")
+    if not material_sheet or APP_SHEET_MARKER in material_sheet:
+        raise ValueError("the theme file could not be read")
+    app_sheet = build_style_sheet(palette, text_size)
+    app.setStyleSheet(f"{material_sheet}\n{APP_SHEET_MARKER}\n{app_sheet}")
 
 
 def apply_application_theme(

@@ -78,6 +78,10 @@ REVIEW_STATUS_ORDER: Final[tuple[str, ...]] = (
     ReviewStatus.READY_TO_WRITE.value,
     ReviewStatus.WRITTEN.value,
     ReviewStatus.ERROR.value,
+    ReviewStatus.NO_MATCH.value,
+    ReviewStatus.CONFLICTING_CANDIDATES.value,
+    ReviewStatus.READY_FOR_REVIEW.value,
+    ReviewStatus.APPROVED.value,
 )
 
 BLANK_TEXTS: Final[frozenset[str]] = frozenset({"", "-"})

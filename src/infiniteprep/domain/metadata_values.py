@@ -12,6 +12,15 @@ INACTIVE_PROPOSAL_STATUSES: Final[frozenset[ProposalReviewStatus]] = frozenset(
 )
 
 
+def active_proposals(proposals: Iterable[FieldProposal]) -> list[FieldProposal]:
+    """Return the proposals that are neither rejected nor superseded, in the given order."""
+    return [
+        proposal
+        for proposal in proposals
+        if proposal.review_status not in INACTIVE_PROPOSAL_STATUSES
+    ]
+
+
 def top_proposal_values(proposals: Iterable[FieldProposal]) -> dict[str, str]:
     """Return the first active proposed value of each field.
 
@@ -19,9 +28,7 @@ def top_proposal_values(proposals: Iterable[FieldProposal]) -> dict[str, str]:
     proposals are skipped.
     """
     values: dict[str, str] = {}
-    for proposal in proposals:
-        if proposal.review_status in INACTIVE_PROPOSAL_STATUSES:
-            continue
+    for proposal in active_proposals(proposals):
         values.setdefault(proposal.field_name, proposal.proposed_value)
     return values
 

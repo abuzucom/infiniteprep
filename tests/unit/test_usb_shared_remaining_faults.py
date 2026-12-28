@@ -151,7 +151,7 @@ def test_verify_fd_identity_rejects_a(
         shared.verify_fd_identity_and_parent(1, Path("target"), Path("parent"))
 
 
-def test_verify_fd_identity_rejects_an(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_verify_fd_identity_rejects_an(tmp_path: Path) -> None:
     """The descriptor identity check refuses a target outside the expected parent."""
     target_dir = tmp_path / "target"
     expected_dir = tmp_path / "expected"
@@ -159,11 +159,9 @@ def test_verify_fd_identity_rejects_an(tmp_path: Path, monkeypatch: pytest.Monke
     expected_dir.mkdir()
     target = target_dir / "file.json"
     target.write_text("{}", encoding="utf-8")
-    monkeypatch.setattr(shared.os, "fstat", lambda _fd: regular_stat())
-    monkeypatch.setattr(shared.os, "lstat", lambda _path: regular_stat())
 
-    with pytest.raises(ValueError, match="outside the mount root"):
-        shared.verify_fd_identity_and_parent(1, target, expected_dir)
+    with target.open("rb") as handle, pytest.raises(ValueError, match="outside the mount root"):
+        shared.verify_fd_identity_and_parent(handle.fileno(), target, expected_dir)
 
 
 def test_read_bounded_fd_rejects_a(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -83,6 +83,7 @@ from infiniteprep.ui.batch_queue import (
     BatchRun,
     CancelCheck,
     ProgressReport,
+    count_finished_files,
     format_batch_result,
     format_batch_row,
 )
@@ -1243,10 +1244,15 @@ class MainWindow(QMainWindow, LibraryRows):
         settings_manager.save(settings)
 
     def _restore_selected_file(self) -> None:
-        """Keep the selected file selected after the table repaints."""
+        """Keep the selected file selected after the table repaints.
+
+        The table selects by position. A hidden file therefore clears the selection, so
+        the highlight never lands on another file. The panel keeps the hidden file.
+        """
         if not self._selected_file_id:
             return
         if self._selected_file_id not in self.visible_file_ids:
+            self.file_table.clearSelection()
             return
         row_index = self.visible_file_ids.index(self._selected_file_id)
         self.file_table.selectRow(row_index)
@@ -1342,8 +1348,8 @@ class MainWindow(QMainWindow, LibraryRows):
         self.detail_panel.clear_selection()
 
     def _sync_detail_panel_with_selection(self) -> None:
-        """Show the selected file in the detail panel after a refresh."""
-        file_id = self._selected_row_file_id()
+        """Show the selected file, visible or hidden, in the detail panel after a refresh."""
+        file_id = self._selected_row_file_id() or self._selected_file_id
         if file_id is None:
             return
         self._selected_file_id = file_id
@@ -1470,8 +1476,15 @@ class MainWindow(QMainWindow, LibraryRows):
         return True
 
     def queue_batch(self, kind: BatchKind, label: str, run: BatchRun) -> QueuedBatch:
-        """Add a library-changing batch to the queue. run executes on a worker thread."""
-        return self.batch_queue.enqueue_job(kind, label, run)
+        """Add a library-changing batch to the queue. run executes on a worker thread.
+
+        run reports the number of each file before that file starts.
+        """
+        return self.batch_queue.enqueue_job(
+            kind,
+            label,
+            lambda should_cancel, progress: run(should_cancel, count_finished_files(progress)),
+        )
 
     def _on_batch_finished(self, batch: QueuedBatch) -> None:
         """Show the changes of a finished batch and announce its result."""
@@ -1559,22 +1572,23 @@ class MainWindow(QMainWindow, LibraryRows):
 
         Keep Working leaves the window open and the queue running. Cancel and Exit
         cancels the queue, and the window closes once the running batch stops. Later
-        close requests during that wait ask nothing.
+        close requests during that wait ask nothing. The queue can empty while the prompt
+        is open. The window then closes at once, since no later signal would close it.
         """
-        if not self.batch_queue.is_busy():
-            self._save_close_state()
-            # A child widget gets no closeEvent of its own. Closing the panel cancels
-            # its analysis so no late result writes after the window closes.
-            self.detail_panel.close()
-            super().closeEvent(event)
-            return
-        event.ignore()
-        if self._close_after_queue:
-            return
-        if self.ask_close_during_import() != CLOSE_CANCEL:
-            return
-        self._close_after_queue = True
-        self.batch_queue.cancel_all()
+        if self.batch_queue.is_busy():
+            event.ignore()
+            if self._close_after_queue or self.ask_close_during_import() != CLOSE_CANCEL:
+                return
+            if self.batch_queue.is_busy():
+                self._close_after_queue = True
+                self.batch_queue.cancel_all()
+                return
+            event.accept()
+        self._save_close_state()
+        # A child widget gets no closeEvent of its own. Closing the panel cancels
+        # its analysis so no late result writes after the window closes.
+        self.detail_panel.close()
+        super().closeEvent(event)
 
     def _trigger_analyze_all(self) -> None:
         """Queue identification and analysis of the visible files.

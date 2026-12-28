@@ -56,6 +56,7 @@ from infiniteprep.ui.library_import_model import (
     ROOT_PLACEHOLDER,
     SOURCE_PREFIX_LABEL,
     TARGET_PREFIX_LABEL,
+    UNREADABLE_FILE_TEXT,
     UNRESOLVED_LABEL,
     VERSION_LABEL,
     WINDOW_TITLE,
@@ -283,17 +284,19 @@ class LibraryImportDialog(QDialog):
         """Let the DJ name a library file by hand.
 
         The chosen file becomes a located library, so the import reads the
-        file the DJ picked.
+        file the DJ picked. A file without a reader joins no list and picks no library.
         """
         chosen, _filter = QFileDialog.getOpenFileName(self, WINDOW_TITLE)
         if not chosen:
             return
         manual = _manual_library(Path(chosen))
+        if not self._can_read(manual):
+            self.found_list.setCurrentRow(-1)
+            self.found_details.setText(UNREADABLE_FILE_TEXT)
+            return
         self._libraries = [*self._libraries, manual]
         self.found_list.clear()
-        self._shown = [library for library in self._libraries if self._can_read(library)]
-        for library in self._shown:
-            self.found_list.addItem(library.file_path.name)
+        self._fill_found_list()
         self.found_list.setCurrentRow(len(self._shown) - 1)
 
     def _add_mapping(self) -> None:
