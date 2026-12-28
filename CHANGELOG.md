@@ -14,7 +14,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - History names a missing backup and turns Restore off for that change.
 - The status sort orders No match, Conflicting matches, Needs review, and Approved.
 - The decision register records D503 to D512.
-- Ten new test files cover the fixes below.
+- 11 new test files cover the fixes below.
 
 ### Changed
 
@@ -27,6 +27,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 
 - A sort of the library table reorders the loaded rows. It reads the library again only after a change.
+- The library table and the detail panel show a restore as soon as **History** closes.
 - An M4A tag write with no change in size keeps the audio offsets and the tag data.
 - Analysis refuses empty audio and samples that are not finite numbers.
 - Provider responses, stored settings, and credentials pass a shape check before use.

@@ -1232,9 +1232,9 @@ class MainWindow(QMainWindow, LibraryRows):
     def _apply_sort(self) -> None:
         """Show the sort state on the header and the sort controls, then repaint.
 
-        A sort changes only the order, so it reuses the loaded rows. A restore from History
-        and a finished analysis change the library without a refresh. The sort reloads then,
-        and for typed search text that still waits for its pause.
+        A sort changes only the order, so it reuses the loaded rows. A finished analysis
+        changes the library without a refresh. The sort reloads then, and for typed search
+        text that still waits for its pause.
         """
         self.file_table.horizontalHeader().setSortIndicator(self._sort_column, self._sort_order())
         self.sort_column_combo.blockSignals(True)
@@ -1242,11 +1242,14 @@ class MainWindow(QMainWindow, LibraryRows):
         self.sort_column_combo.blockSignals(False)
         self.sort_direction_btn.setText(self._sort_direction_text())
         self._save_sort_choice()
-        library_changed = self.repo.db.read_change_state() != self._loaded_change_state
-        if library_changed or self._search_timer.isActive():
+        if self._has_library_changed() or self._search_timer.isActive():
             self.refresh_file_table()
             return
         self._show_sorted_rows()
+
+    def _has_library_changed(self) -> bool:
+        """Return True after a stored change that the table does not show yet."""
+        return self.repo.db.read_change_state() != self._loaded_change_state
 
     def _sort_order(self) -> Qt.SortOrder:
         """Return the header sort order of the current direction."""
@@ -1686,9 +1689,16 @@ class MainWindow(QMainWindow, LibraryRows):
         self.on_export_playlist(list(self.visible_file_ids), destination)
 
     def _trigger_open_journal(self) -> None:
-        """Open change journal and restore dialog if callback is registered."""
-        if self.on_open_journal_dialog is not None:
-            self.on_open_journal_dialog()
+        """Open the History dialog if its callback is registered, then show any restore.
+
+        A restore changes the name, the tags, and the status of a file. A visit without a
+        restore needs no reload.
+        """
+        if self.on_open_journal_dialog is None:
+            return
+        self.on_open_journal_dialog()
+        if self._has_library_changed():
+            self.refresh_file_table()
 
     def _trigger_open_settings(self) -> None:
         """Open provider and setup settings dialog if callback is registered."""
