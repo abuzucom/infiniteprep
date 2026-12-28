@@ -9,7 +9,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- **Review changes** and the DJ library import show a progress window with **Cancel** while they check audio files.
+- **Review changes** and the DJ library import show a progress window with **Cancel** during the audio file checks.
 - `build_batch_preview` and `build_plan` accept optional `progress` and `should_cancel` arguments.
 - The `MP3_320_CBR` preset writes a 320 kbps MP3. The preset wrote a lossless file before.
 - The write preview warns about ID3v2.4 frames, unreadable ID3 data, and Ogg comments that a write leaves out.
