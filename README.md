@@ -221,7 +221,7 @@ On first launch the application creates these per-user locations through
 
 ### 6. Configure settings and credentials
 
-Click **Settings & Providers**. The dialog holds one tab per area:
+Click **Settings**. The dialog holds one tab per area:
 
 - **General** holds the UI theme and written tag formats. Key tags default to Camelot.
   Open Key and Standard are also available. Camelot and Open Key can use a leading zero.
@@ -327,25 +327,25 @@ between launches.
    the queue and covers every visible row. `LocalDspAnalyzer` computes BPM,
    key, the waveform overview, and rip warnings. Reconciliation turns the
    results into field proposals.
-   - **Batch queue.** Imports, Identify & Analyze, and Apply Safe Writes run
-     one at a time on a worker thread. Later batches wait in order. The
-     **Batch Queue** dock at the bottom lists each batch with its progress.
-   - **Move Up**, **Move Down**, and drag and drop reorder waiting batches.
-   - **Cancel Batch** removes a waiting batch. A running Analyze or write
+   - **Batch queue.** Imports, analysis, transcodes, and writes run one batch
+     at a time on a worker thread. Later batches wait in order. The batch
+     queue at the bottom lists each batch with its finished files.
+   - **Move up**, **Move down**, and drag and drop reorder waiting batches.
+   - **Cancel** removes a waiting batch. A running Analyze or write
      batch stops after the current file and keeps the finished files. A
      running import rolls back.
-   - A failed file never stops a batch by default. Check **Stop an Analyze
-     or write batch at its first failed file** in **Settings & Providers**
-     to change that. Imports ignore the setting.
-   - A finished batch stays in the dock. **View Result** opens its report.
-   - One file that runs too long raises a **Quit Now** or **Keep Waiting**
-     prompt. The limit is 5 minutes per file for analysis and 2 minutes for
-     imports and writes. After a Quit Now during a write, **Recover
-     Interrupted Writes** offers the interrupted file at the next launch.
+   - A failed file never stops a batch by default. Check **Stop when a file
+     fails** in **Settings** to change that. Imports ignore the setting.
+   - A finished batch stays in the queue. **See results** opens its report.
+   - One file that runs too long raises a **Quit now** or **Keep waiting**
+     prompt. The limit is 5 minutes per file for analysis and transcodes and
+     2 minutes for imports and writes. After a **Quit now** during a write,
+     **Recover Interrupted Writes** offers the interrupted file at the next
+     launch.
    - While a batch runs or waits, transcode, journal restore, Bulk Approve,
      field edits, and data deletion stay disabled.
-   - Closing the window during a batch offers **Keep Working** or **Cancel
-     and Exit**. Waiting batches do not survive an exit.
+   - Closing the window during a batch offers **Keep working** or **Quit
+     now**. Waiting batches do not survive an exit.
 4. **Pick the key notation.** The **Key Notation** menu above the table
    switches the table and detail panel between Standard, Camelot, and Open
    Key.
@@ -366,11 +366,10 @@ between launches.
 7. **Preview and apply.** Click **Apply**, stage 4. The dialog lists
    each destination file, the tag changes, the preserved custom frames, the
    backup path, and a safety status.
-   - Check **Rename files using template** to rename on write. The default
-     template is `{artist} - {title} ({mix_name})`. Click **Refresh
-     Preview** after an edit.
-   - A `BLOCKED` row names its validation errors or filename collisions.
-   - **Apply Safe Writes** queues only the `READY` rows as one write batch.
+   - Check **Rename files** to rename on write. The default template is
+     `{artist} - {title} ({mix_name})`. Click **Refresh** after an edit.
+   - A **Skipped** row names its validation errors or filename collisions.
+   - **Save changes** queues only the **Ready** rows as one write batch.
      The batch applies the previewed plans when its turn comes. Each write first
      records an in-progress journal entry, then takes a verified backup.
      Each write keeps its own backup, named with its operation id.
@@ -383,15 +382,15 @@ between launches.
      finished** keeps the file as it is. The app blocks new writes until the
      dialog lists no rows. A dialog closed early leaves the block in place
      until the next launch.
-8. **Restore.** Click **History** at the right end of the bar. Each completed
-   write shows
-   a **Restore Backup** button. A confirmation names the file first. The
-   restore verifies the backup and returns the original file.
+8. **Restore.** Click **History** at the right end of the bar and pick a
+   change. **Restore** is on while the backup of that change exists. A
+   confirmation names the file first. The restore verifies the backup and
+   returns the original file.
    - A file edited after the write gets a second confirmation.
    - The restore copies the current file to `backups/` before replacing it.
 9. **Transcode to XDJ.** Click **Transcode** at the right end of the bar to
    convert the
-   visible rows with the mode and preset from **Settings & Providers**. A
+   visible rows with the mode and preset from **Settings**. A
    confirmation names the file count, mode, and preset.
    - `sibling_export` writes a `<name>_XDJ` copy next to each original.
    - `in_place_backed_up` replaces each original. Each replacement first
@@ -404,8 +403,8 @@ between launches.
     - By default each track path is relative to the playlist folder. Copy
       the playlist and the music together, and the crate still loads.
     - A track on another Windows drive keeps its absolute path.
-    - Uncheck **Write paths relative to the playlist** in **Settings &
-      Providers** to write absolute paths.
+    - Uncheck **Write paths relative to the playlist** in **Settings** to
+      write absolute paths.
     - The export leaves out a track with a control character in its path.
       The result dialog names that track.
 
@@ -425,18 +424,18 @@ command writes no report.
 
 Identification:
 
-- The desktop launcher and `evaluate-sample` use the offline mock fingerprint
-  and catalog adapters. Proposals for artist, title, label, and release
-  fields come from those deterministic mock candidates.
+- The desktop app has no identification provider. Analysis fills no artist,
+  title, label, or release proposals from a catalog.
+- `evaluate-sample` uses the offline mock fingerprint and catalog adapters. Its
+  proposals for those fields come from deterministic mock candidates.
 - Saved credentials and provider settings do not change the identification
   results.
 
 Analysis:
 
-- Analysis runs one file at a time on a single worker thread. No process
-  pool exists.
-- The batch queue lives in memory. Transcode to XDJ runs outside the queue
-  and blocks the window.
+- An Analyze batch runs BPM and key analysis on worker processes. The
+  **Analysis** section in **Settings** sets the number of processes.
+- The batch queue lives in memory. An exit drops every waiting batch.
 - Key detection reads only the first 30 seconds of each track by default. The
   **Analysis** tab offers a full-track mode. That mode reads up to 30 minutes
   of a track at 48 kHz or below. A file above 48 kHz yields a shorter span.
@@ -463,15 +462,13 @@ Writing and export:
   code reads either setting.
 - Export covers M3U8 playlists only. No cue, beat grid, or library export to
   rekordbox, Serato, Traktor, or XDJ/CDJ USB media exists.
-- The `MP3_320_CBR` preset produces the same output as
-  `XDJ_LOSSLESS_AUTO`.
-- An in-place transcode of an OGG or M4A file writes a WAV and removes the
-  original. The table keeps the old path for that file.
+- The `MP3_320_CBR` preset writes a 320 kbps MP3. It refuses a track with more
+  than two channels.
+- An in-place transcode of an OGG or M4A file writes a file in the format of
+  the preset and removes the original. The verified backup keeps the original.
 
 Interface:
 
-- Saving one field rebuilds every field editor. Unsaved text in other rows is
-  lost.
 - The audio preview has no tempo control, key lock, or loop.
 
 ## Roadmap

@@ -5,6 +5,45 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.106.0] (2026-12-28)
+
+### Added
+
+- The `MP3_320_CBR` preset writes a 320 kbps MP3. The preset wrote a lossless file before.
+- The write preview warns about ID3v2.4 frames, unreadable ID3 data, and Ogg comments that a write leaves out.
+- History names a missing backup and turns Restore off for that change.
+- The status sort orders No match, Conflicting matches, Needs review, and Approved.
+- The decision register records D503 to D512.
+- Nine new test files cover the fixes below.
+
+### Changed
+
+- Queued batches and imports count finished files. The first of three files shows "0 of 3".
+- Crates and saved-search playlists turn off track moves, drag reorder, and the move shortcuts.
+- A search or filter that hides the selected file keeps the file and its unsaved edits in the detail panel.
+- The README names the current button labels, the analysis worker processes, and the queued transcode.
+- The version advances from 0.105.7 to 0.106.0 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+
+### Fixed
+
+- An M4A tag write with no change in size keeps the audio offsets and the tag data.
+- Analysis refuses empty audio and samples that are not finite numbers.
+- Provider responses, stored settings, and credentials pass a shape check before use.
+- A canceled or repeated analysis leaves the review status correct. A broken analysis pool starts again.
+- An edit to a saved file marks the file as ready to save or partly approved.
+- A rollback copies a newer file to the backup folder first.
+- A library import with several entries for one file updates that file once.
+- USB file checks refuse a target that changes during the check. A finished export no longer counts as interrupted.
+- The USB recovery dialog describes the partition that matched.
+- Remove in the collection pane keeps the unselected copies of a repeated track.
+- The detail panel skips rejected and replaced suggestions and reports an outdated analysis.
+- **Quit now** closes the window when the last batch ends behind the prompt.
+- A stuck-file prompt closed by its title bar appears again after the next limit.
+- An unreadable library file gives a reason and selects no other library.
+- A theme file that cannot load reports the failure.
+- Zoom draws nothing past the end of a track. **Play** keeps its label without a loaded track.
+- Two tests no longer depend on a replaced `os.lstat` or an empty player.
+
 ## [0.105.7] (2026-12-24)
 
 ### Added
