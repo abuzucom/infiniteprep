@@ -19,11 +19,17 @@ from infiniteprep.adapters.metadata_io.metadata_tag_adapter import (
     MetadataTagAdapter,
     approved_values_to_write,
     copy_to_new_verified_file,
+    list_tag_mismatches,
     operation_backup_path,
     portable_backup_name,
 )
 from infiniteprep.adapters.metadata_io.no_clobber_move import move_to_new_path
 from infiniteprep.adapters.transcoder.block_resampler import iter_resampled_blocks
+from infiniteprep.adapters.transcoder.output_check import (
+    RESAMPLE_HEADROOM,
+    OutputCheckError,
+    check_output_audio,
+)
 from infiniteprep.db.repositories import Repository
 from infiniteprep.domain.enums import AudioFormat, OperationStatus
 from infiniteprep.domain.models import ChangeRecord, FileAsset, utc_now_iso
@@ -49,8 +55,6 @@ MP3_SAMPLE_RATES: Final[frozenset[int]] = frozenset({32_000, SAMPLE_RATE_44K1, S
 # The 44.1 kHz family counts in multiples of this rate.
 CD_RATE_FAMILY_HZ: Final[int] = 11_025
 MAX_MP3_CHANNELS: Final[int] = 2
-# Headroom guard against inter-sample peaks during polyphase resampling
-RESAMPLE_HEADROOM: Final[float] = 0.999
 SIBLING_OUTPUT_TAG: Final[str] = "_XDJ"
 # Settings files written before 0.3.0 store the lossless auto preset under this value.
 LEGACY_LOSSLESS_AUTO_VALUE: Final[str] = "XDJ_RX3_LOSSLESS_AUTO"
@@ -230,17 +234,24 @@ class SafeTranscoderAdapter:
             write_resampled_audio(
                 source_path, temporary_output, target_sample_rate, target_subtype, soundfile_format
             )
-            self._apply_effective_tags_to_output(asset, temporary_output)
+            written_tags = self._apply_effective_tags_to_output(asset, temporary_output)
+            self._check_output(
+                source_path, temporary_output, target_sample_rate, target_subtype, written_tags
+            )
             post_hash = compute_sha256(temporary_output)
             if out_path == source_path:
                 temporary_output.replace(out_path)
             else:
                 # The name check ran before the encode. A file can appear there meanwhile.
                 move_to_new_path(temporary_output, out_path)
-        except BaseException:
+        except BaseException as error:
             temporary_output.unlink(missing_ok=True)
+            if record is None and isinstance(error, OutputCheckError):
+                # Sibling output journals no success. A refused output still leaves its cause.
+                record = self._start_sibling_record(asset, source_path, out_path)
             if record is not None:
                 record.operation_status = OperationStatus.FAILED
+                record.error_message = f"{error.__class__.__name__}: {error}"
                 self.repo.upsert_change_record(record)
             raise
 
@@ -253,6 +264,46 @@ class SafeTranscoderAdapter:
             self._point_asset_at_output(asset, out_path, post_hash)
             return record.operation_id
         return None
+
+    def _check_output(
+        self,
+        source_path: Path,
+        output_path: Path,
+        target_sample_rate: int,
+        target_subtype: str,
+        written_tags: dict[str, str],
+    ) -> None:
+        """Raise OutputCheckError unless the output holds the source audio and every tag."""
+        check_output_audio(
+            source_path,
+            output_path,
+            target_rate=target_sample_rate,
+            lossless=target_subtype in PCM_SAMPLE_BYTES,
+        )
+        if not written_tags:
+            return
+        problems = list_tag_mismatches(self.tag_adapter.read_metadata(output_path), written_tags)
+        if problems:
+            raise OutputCheckError(
+                f"The converted file failed its tag check: {'; '.join(problems)}. The original "
+                "file is unchanged. Check the tags and try again."
+            )
+
+    def _start_sibling_record(
+        self, asset: FileAsset, source_path: Path, out_path: Path
+    ) -> ChangeRecord:
+        """Build the journal record of a refused sibling output. It has no backup."""
+        return ChangeRecord(
+            operation_id=str(uuid.uuid4()),
+            file_id=asset.id,
+            previous_path=str(source_path),
+            new_path=str(out_path),
+            previous_tags=asset.original_tags.get("standard_tags", {}),
+            written_tags={},
+            backup_reference="",
+            operation_status=OperationStatus.FAILED,
+            timestamp=self._now_iso(),
+        )
 
     def _point_asset_at_output(self, asset: FileAsset, out_path: Path, post_hash: str) -> None:
         """Store the path, hash, size, and format of the file that replaced the source.
@@ -430,10 +481,11 @@ class SafeTranscoderAdapter:
             "Pick a FLAC output or split the file, then retry."
         )
 
-    def _apply_effective_tags_to_output(self, asset: FileAsset, out_path: Path) -> None:
-        """Write original standard tags merged with user-approved fields onto output file."""
+    def _apply_effective_tags_to_output(self, asset: FileAsset, out_path: Path) -> dict[str, str]:
+        """Write the original tags merged with user-approved fields. Return what was written."""
         effective = self._effective_tags(asset)
-        if effective:
-            self.tag_adapter._write_tags_by_format(
-                out_path, self.tag_adapter.format_output_tags(effective)
-            )
+        if not effective:
+            return {}
+        output_tags = self.tag_adapter.format_output_tags(effective)
+        self.tag_adapter._write_tags_by_format(out_path, output_tags)
+        return output_tags

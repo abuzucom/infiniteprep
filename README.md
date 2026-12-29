@@ -398,6 +398,8 @@ between launches.
    - `sibling_export` writes a `<name>_XDJ` copy next to each original.
    - `in_place_backed_up` replaces each original. Each replacement first
      takes a SHA-256 verified backup and records a journal entry.
+   - Each output passes an audio and tag check first. A failed check deletes the
+     output and leaves the original unchanged. **History** records the attempt.
    - A summary lists each output file and each failure.
 10. **Export a playlist.** Click **Export**, stage 5, and pick a
     destination. The export writes the visible rows to a UTF-8 Extended M3U
