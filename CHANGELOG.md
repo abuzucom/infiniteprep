@@ -5,14 +5,18 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.108.0] (2026-12-29)
+## [0.109.0] (2026-12-29)
 
 ### Added
 
 - `services/edit_lifecycle.py` gives grid, cue, and phrase edits one lifecycle. It covers a draft mode, an immediate-save mode, undo, redo, save, discard, and a dry run of a save.
-- Schema migration 8 adds the `edit_states` and `edit_history` tables. Drafts and up to 200 undo steps per track and feature survive a restart.
+- Schema migration 9 adds the `edit_states` and `edit_history` tables. Drafts and up to 200 undo steps per track and feature survive a restart.
 - `adapters/transcoder/output_check.py` checks each transcode output before the swap. It compares channels, sample rate, length, clipping, true peak, peak level, RMS level, waveform, and tags with the source.
 - `tests/unit/test_edit_lifecycle.py`, `tests/unit/test_edit_lifecycle_migration.py`, and `tests/unit/test_transcode_output_check.py` cover the additions.
+- The library database stores beat grids. A grid holds each beat, the downbeats, the beats per bar, the confidence values, and the analyzer version. Migration 8 adds the table.
+- Each track keeps one saved grid and one draft grid. A draft write leaves the saved grid as it is.
+- The library search accepts `grid:unsure`. A track with an unsure saved grid shows an issue, unless the grid is an estimate.
+- `tests/unit/test_beat_grid_storage.py`, `tests/unit/test_beat_grid_source_check.py`, and `tests/unit/test_unsure_grid_library_filter.py` cover the storage and the search.
 - `tests/unit/test_change_record_status_index.py` covers the journal search by status in new and upgraded libraries.
 - `tests/unit/test_library_import_single_search.py` covers one folder walk for all moved files of an import.
 - `tests/unit/test_playback_freeze.py` repeats waveform seeks and stops in four processes and fails on a freeze.
@@ -22,7 +26,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Changed
 
 - A failed transcode check deletes the output, keeps the source, and records the cause in the change journal. An `_XDJ` copy that fails gets a journal entry too.
-- The version advances from 0.107.3 to 0.108.0 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+- The version advances from 0.107.3 to 0.109.0 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
 - Schema migration 7 adds an index on the status of the change journal. Older app versions refuse a library after this step.
 
 ### Fixed

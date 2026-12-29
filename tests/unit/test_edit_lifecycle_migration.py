@@ -7,14 +7,14 @@ from contextlib import closing
 from pathlib import Path
 
 from infiniteprep.db.connection import DatabaseManager
-from infiniteprep.db.migrations import MIGRATIONS, m0008_edit_lifecycle
+from infiniteprep.db.migrations import MIGRATIONS, m0009_edit_lifecycle
 from infiniteprep.db.migrations.backup import read_backup_version
 from infiniteprep.db.migrations.runner import migrate_database
 from infiniteprep.db.repositories import Repository
 from infiniteprep.services.edit_lifecycle import EditLifecycle
 from tests.fixtures.fake_edit_feature import FILE_ID, FakeMarkerFeature
 
-PRIOR_VERSION = m0008_edit_lifecycle.VERSION - 1
+PRIOR_VERSION = m0009_edit_lifecycle.VERSION - 1
 INSERT_FILE_SQL = (
     "INSERT INTO file_assets (id, current_path, original_path, file_size, content_hash, "
     "format, import_batch_id, imported_at) "
