@@ -13,6 +13,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Each track keeps one saved grid and one draft grid. A draft write leaves the saved grid as it is.
 - The library search accepts `grid:unsure`. A track with an unsure saved grid shows an issue, unless the grid is an estimate.
 - `tests/unit/test_beat_grid_storage.py` and `tests/unit/test_unsure_grid_library_filter.py` cover the storage and the search.
+- `tests/unit/test_playback_freeze.py` repeats waveform seeks and stops in four processes and fails on a freeze.
 - `tests/unit/test_library_sort_reuse.py` covers sorts of the loaded rows and reloads after a change.
 - `tests/unit/test_history_restore_refresh.py` covers the library after a restore from **History**.
 
@@ -22,6 +23,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A stop of the playback no longer freezes the app. The UI thread and the audio thread could wait for each other.
 - A sort of the library table reorders the loaded rows. It reads the library again only after a change.
 - The library table and the detail panel show a restore as soon as **History** closes.
 
