@@ -128,6 +128,9 @@ SLIDER_PAGE_STEP_MS: Final[int] = 10_000
 SEEK_GAIN_INTERVAL_MS: Final[int] = 4
 SEEK_FADE_MS: Final[int] = 24
 SEEK_SILENCE_MS: Final[int] = 32
+# A report this close to the seek target belongs to the new position. A smaller jump of the
+# playhead is hard to see.
+SEEK_SETTLE_RANGE_MS: Final[int] = 150
 POSITION_SLIDER_NAME: Final[str] = "Playback position"
 # The drag payload carries the file ID of a library row. A path would break when
 # the file moves, and the ID is what the player and the panel both address.
@@ -832,6 +835,8 @@ class _WaveformSeek(QObject):
         self._player = player
         self._output = output
         self._pending_ms: int | None = None
+        # The target of the last seek until its fade ends.
+        self._settling_ms: int | None = None
         self._original_volume: float | None = None
         self._phase = _SeekPhase.FADE_OUT
         self._clock = QElapsedTimer()
@@ -849,6 +854,18 @@ class _WaveformSeek(QObject):
     @property
     def has_pending_position(self) -> bool:
         return self._pending_ms is not None
+
+    def accepts_report(self, position_ms: int) -> bool:
+        """Return whether a position report of the player describes the current position.
+
+        The macOS backend can report the old position once more after a seek. Until the
+        fade ends, only a report near the target counts.
+        """
+        if self.has_pending_position:
+            return False
+        if self._settling_ms is None:
+            return True
+        return abs(position_ms - self._settling_ms) <= SEEK_SETTLE_RANGE_MS
 
     def seek(self, position_ms: int, *, fade: bool) -> None:
         playing = self._player.playbackState() == QMediaPlayer.PlaybackState.PlayingState
@@ -868,6 +885,7 @@ class _WaveformSeek(QObject):
         volume = self._original_volume
         self._original_volume = None
         self._pending_ms = None
+        self._settling_ms = None
         self._timer.stop()
         if volume is not None:
             self._output.setVolume(volume)
@@ -910,6 +928,7 @@ class _WaveformSeek(QObject):
         # it enters that phase, and fade-in enters it only with a pending position.
         target = self._pending_ms
         self._pending_ms = None
+        self._settling_ms = target
         self._phase = _SeekPhase.HOLD
         self._player.setPosition(target)
         # Keep output at zero while the backend replaces the old audio buffer.
@@ -1338,7 +1357,7 @@ class AudioPreviewWidget(QWidget):
 
     def _on_media_position_changed(self, position_ms: int) -> None:
         """Handle positionChanged signal from QMediaPlayer."""
-        if self._waveform_seek is not None and self._waveform_seek.has_pending_position:
+        if self._waveform_seek is not None and not self._waveform_seek.accepts_report(position_ms):
             return
         if position_ms > 0:
             self.current_position_sec = position_ms / MS_PER_SECOND

@@ -17,6 +17,7 @@ from infiniteprep.domain.models import (
     ApprovedField,
     CandidateMatch,
     FieldProposal,
+    FileAsset,
     utc_now_iso,
 )
 
@@ -50,6 +51,22 @@ class ReviewService:
         if existing is not None and existing.locked:
             return False
 
+        changed = self._store_acceptance(proposal, existing, lock=lock)
+        self._refresh_file_review_status(proposal.file_id, values_changed=changed)
+        return True
+
+    def _store_acceptance(
+        self,
+        proposal: FieldProposal,
+        existing: ApprovedField | None,
+        *,
+        lock: bool = False,
+        asset: FileAsset | None = None,
+    ) -> bool:
+        """Approve the value of a proposal. Return whether the approved value changed.
+
+        The caller checks the lock of the field and refreshes the review status of the file.
+        """
         approved = ApprovedField(
             file_id=proposal.file_id,
             field_name=proposal.field_name,
@@ -63,20 +80,26 @@ class ReviewService:
                 "proposal_id": proposal.id,
             },
         )
-        changed = self._changes_value(existing, approved)
+        changed = self._changes_value(existing, approved, asset)
         self.repo.upsert_approved_field(approved, respect_existing_lock=True)
         self.repo.update_proposal_status(proposal.id, ProposalReviewStatus.ACCEPTED)
-        self._refresh_file_review_status(proposal.file_id, values_changed=changed)
-        return True
+        return changed
 
-    def _changes_value(self, existing: ApprovedField | None, approved: ApprovedField) -> bool:
+    def _changes_value(
+        self,
+        existing: ApprovedField | None,
+        approved: ApprovedField,
+        asset: FileAsset | None = None,
+    ) -> bool:
         """Return whether an approval changes the value that a save would write.
 
-        A field without an approved value keeps the text of the file's own tag.
+        A field without an approved value keeps the text of the file's own tag. Without
+        asset, the method reads the file from the library.
         """
         if existing is not None:
             return existing.approved_value != approved.approved_value
-        asset = self.repo.get_file_by_id(approved.file_id)
+        if asset is None:
+            asset = self.repo.get_file_by_id(approved.file_id)
         tags = asset.original_tags.get("standard_tags", {}) if asset is not None else {}
         return str(tags.get(approved.field_name, "")) != approved.approved_value
 
@@ -124,15 +147,44 @@ class ReviewService:
     def bulk_approve_non_conflicting(
         self, file_ids: list[str], min_score: float = DEFAULT_BULK_APPROVE_MIN_SCORE
     ) -> int:
-        """Approve fields where all pending proposals agree and meet min_score."""
-        approved_count = 0
-        for file_id in file_ids:
-            proposals = self.repo.list_field_proposals(file_id)
-            by_field = self._group_pending_proposals_by_field(proposals)
-            for field_name, field_proposals in by_field.items():
-                if self._try_auto_approve_field(file_id, field_name, field_proposals, min_score):
-                    approved_count += 1
-        return approved_count
+        """Approve fields where all pending proposals agree and meet min_score.
+
+        One transaction holds the whole run, because a commit per write costs a disk sync
+        each. An error rolls back every approval of the run and propagates.
+        """
+        unique_ids = list(dict.fromkeys(file_ids))
+        with self.repo.batch(immediate=True):
+            assets = self.repo.files_by_id(unique_ids)
+            proposals = self.repo.field_proposals_by_file(unique_ids)
+            approved = self.repo.approved_fields_by_file(unique_ids)
+            return sum(
+                self._auto_approve_file(
+                    assets[file_id],
+                    proposals.get(file_id, []),
+                    approved.get(file_id, {}),
+                    min_score,
+                )
+                for file_id in unique_ids
+                if file_id in assets
+            )
+
+    def _auto_approve_file(
+        self,
+        asset: FileAsset,
+        proposals: list[FieldProposal],
+        approved: dict[str, ApprovedField],
+        min_score: float,
+    ) -> int:
+        """Approve the agreed fields of one file. Return how many fields it approved."""
+        changes: list[bool] = []
+        for field_name, pending in self._group_pending_proposals_by_field(proposals).items():
+            existing = approved.get(field_name)
+            best = self._select_auto_approval(existing, pending, min_score)
+            if best is not None:
+                changes.append(self._store_acceptance(best, existing, asset=asset))
+        if changes:
+            self._refresh_file_review_status(asset.id, values_changed=any(changes))
+        return len(changes)
 
     def _group_pending_proposals_by_field(
         self, proposals: list[FieldProposal]
@@ -149,33 +201,28 @@ class ReviewService:
             grouped.setdefault(proposal.field_name, []).append(proposal)
         return grouped
 
-    def _try_auto_approve_field(
-        self,
-        file_id: str,
-        field_name: str,
+    @staticmethod
+    def _select_auto_approval(
+        existing: ApprovedField | None,
         field_proposals: list[FieldProposal],
         min_score: float,
-    ) -> bool:
-        """Approve top proposal if all distinct proposed values agree and score >= min_score."""
-        existing = self.repo.get_approved_field(file_id, field_name)
+    ) -> FieldProposal | None:
+        """Return the top proposal if all proposed values agree and score >= min_score."""
         if existing is not None and existing.locked:
-            return False
+            return None
 
         distinct_values = {proposal.proposed_value.strip().lower() for proposal in field_proposals}
         if len(distinct_values) != 1:
-            return False
+            return None
         # A tentative proposal rests on weak evidence. Only a per-row Accept approves its field.
         if any(proposal.evidence.get(TENTATIVE_EVIDENCE_FIELD) for proposal in field_proposals):
-            return False
+            return None
 
         best = field_proposals[0]
         score = best.application_match_score
         if score is None:
             score = best.provider_confidence or 0.0
-        if score < min_score:
-            return False
-
-        return self.accept_proposal(best.id, lock=False)
+        return best if score >= min_score else None
 
     def approve_release_for_source_group(
         self, source_group_id: str, candidate: CandidateMatch
