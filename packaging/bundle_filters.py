@@ -65,6 +65,7 @@ ORPHAN_QT_FILE_PREFIXES: Final[dict[str, tuple[str, ...]]] = {
         "libqt6pdf.so",
         "libqpdf.so",
         "libqt6eglfsdeviceintegration.so",
+        "libqt6eglfskmsgbmsupport.so",
         "libqt6eglfskmssupport.so",
         "qtconcurrent.abi3.so",
         "qtdbus.abi3.so",

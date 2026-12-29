@@ -5,16 +5,20 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.107.4] (2026-12-29)
+## [0.107.5] (2026-12-29)
 
 ### Added
 
 - `tests/unit/test_library_sort_reuse.py` covers sorts of the loaded rows and reloads after a change.
 - `tests/unit/test_history_restore_refresh.py` covers the library after a restore from **History**.
+- Linux needs the `libva2` and `libva-drm2` packages. Qt Multimedia 6.12.1 links both libraries. CI installs both packages. The Linux bundle carries both libraries.
+- `tests/test_linux_libva.py` covers the libva packages, the bundle allowlist, and the shared Qt release.
 
 ### Changed
 
-- The version advances from 0.107.3 to 0.107.4 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+- PySide6, PySide6-Addons, PySide6-Essentials, and shiboken6 move from 6.12.0 to 6.12.1. PySide6-Pdf and PySide6-WebEngine move to 6.12.1.140.
+- The Linux bundle drops `libQt6EglFsKmsGbmSupport.so.6`, a new library that only unused display plugins load.
+- The version advances from 0.107.3 to 0.107.5 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
 
 ### Fixed
 
