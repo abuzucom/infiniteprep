@@ -113,6 +113,23 @@ class OperationStatus(StrEnum):
     RESTORED = "restored"
 
 
+class BeatGridState(StrEnum):
+    """Whether a beat grid is the active grid of a track or an unsaved draft."""
+
+    DRAFT = "draft"
+    SAVED = "saved"
+
+
+class BeatGridSource(StrEnum):
+    """Where a beat grid came from."""
+
+    ANALYZED = "analyzed"
+    # A constant grid from the BPM and one onset. It stands in until a tracker runs.
+    ESTIMATED = "estimated"
+    IMPORTED = "imported"
+    MANUAL = "manual"
+
+
 class FieldName(StrEnum):
     ARTIST = "artist"
     TITLE = "title"

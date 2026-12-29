@@ -5,10 +5,14 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.107.7] (2026-12-29)
+## [0.108.1] (2026-12-29)
 
 ### Added
 
+- The library database stores beat grids. A grid holds each beat, the downbeats, the beats per bar, the confidence values, and the analyzer version. Migration 8 adds the table.
+- Each track keeps one saved grid and one draft grid. A draft write leaves the saved grid as it is.
+- The library search accepts `grid:unsure`. A track with an unsure saved grid shows an issue, unless the grid is an estimate.
+- `tests/unit/test_beat_grid_storage.py`, `tests/unit/test_beat_grid_source_check.py`, and `tests/unit/test_unsure_grid_library_filter.py` cover the storage and the search.
 - `tests/unit/test_change_record_status_index.py` covers the journal search by status in new and upgraded libraries.
 - `tests/unit/test_library_import_single_search.py` covers one folder walk for all moved files of an import.
 - `tests/unit/test_playback_freeze.py` repeats waveform seeks and stops in four processes and fails on a freeze.
@@ -19,7 +23,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- The version advances from 0.107.3 to 0.107.7 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+- The version advances from 0.107.3 to 0.108.1 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
 - Schema migration 7 adds an index on the status of the change journal. Older app versions refuse a library after this step.
 - PySide6, PySide6-Addons, PySide6-Essentials, and shiboken6 move from 6.12.0 to 6.12.1. PySide6-Pdf and PySide6-WebEngine move to 6.12.1.140.
 - The Linux bundle drops `libQt6EglFsKmsGbmSupport.so.6`, a new library that only unused display plugins load.

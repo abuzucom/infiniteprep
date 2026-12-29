@@ -17,6 +17,8 @@ from infiniteprep.db.connection import DatabaseManager
 from infiniteprep.domain.enums import (
     ApprovalOrigin,
     AudioFormat,
+    BeatGridSource,
+    BeatGridState,
     EntityType,
     GroupingBasis,
     KeyMode,
@@ -30,6 +32,8 @@ from infiniteprep.domain.enums import (
 from infiniteprep.domain.models import (
     AnalysisResult,
     ApprovedField,
+    BeatGrid,
+    BeatMarker,
     CandidateMatch,
     ChangeRecord,
     FieldProposal,
@@ -611,6 +615,79 @@ class Repository:
         return [self._row_to_analysis_result(row) for row in rows]
 
     # ------------------------------------------------------------------
+    # Beat Grids
+    # ------------------------------------------------------------------
+    def upsert_beat_grid(self, grid: BeatGrid) -> BeatGrid:
+        """Store a grid in place of the one with the same file and state.
+
+        Returns the grid as stored, with its write time. The other state keeps its grid.
+        """
+        stored = replace(grid, updated_at=self._now_text())
+        beats = [[beat.position_seconds, int(beat.is_downbeat)] for beat in stored.beats]
+        conn = self.db.connect()
+        conn.execute(
+            """
+            INSERT INTO beat_grids (
+                file_id, state, source, beats_per_bar, meter_confidence, confidence,
+                unsure, analyzer_name, analyzer_version, updated_at, beats
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(file_id, state) DO UPDATE SET
+                source = excluded.source,
+                beats_per_bar = excluded.beats_per_bar,
+                meter_confidence = excluded.meter_confidence,
+                confidence = excluded.confidence,
+                unsure = excluded.unsure,
+                analyzer_name = excluded.analyzer_name,
+                analyzer_version = excluded.analyzer_version,
+                updated_at = excluded.updated_at,
+                beats = excluded.beats
+            """,
+            (
+                stored.file_id,
+                str(stored.state),
+                str(stored.source),
+                stored.beats_per_bar,
+                stored.meter_confidence,
+                stored.confidence,
+                1 if stored.unsure else 0,
+                stored.analyzer_name,
+                stored.analyzer_version,
+                stored.updated_at,
+                json.dumps(beats),
+            ),
+        )
+        self._commit(conn)
+        return stored
+
+    def get_beat_grid(
+        self, file_id: str, state: BeatGridState = BeatGridState.SAVED
+    ) -> BeatGrid | None:
+        """Return the saved grid of a file, or its draft, or None when absent."""
+        conn = self.db.connect()
+        row = conn.execute(
+            "SELECT * FROM beat_grids WHERE file_id = ? AND state = ?", (file_id, str(state))
+        ).fetchone()
+        return self._row_to_beat_grid(row) if row else None
+
+    def delete_beat_grid(self, file_id: str, state: BeatGridState) -> bool:
+        """Remove one grid of a file. Returns whether a grid existed."""
+        conn = self.db.connect()
+        cursor = conn.execute(
+            "DELETE FROM beat_grids WHERE file_id = ? AND state = ?", (file_id, str(state))
+        )
+        self._commit(conn)
+        return cursor.rowcount > 0
+
+    def unsure_grid_sources(self) -> dict[str, BeatGridSource]:
+        """Return the source of each saved unsure grid, keyed by file ID, without its beats."""
+        conn = self.db.connect()
+        rows = conn.execute(
+            "SELECT file_id, source FROM beat_grids WHERE state = ? AND unsure = 1",
+            (str(BeatGridState.SAVED),),
+        ).fetchall()
+        return {row["file_id"]: BeatGridSource(row["source"]) for row in rows}
+
+    # ------------------------------------------------------------------
     # Approved Fields & Locks
     # ------------------------------------------------------------------
     def upsert_approved_field(
@@ -1055,6 +1132,25 @@ class Repository:
             warnings=json.loads(row["warnings"] or "[]"),
             analyzed_at=row["analyzed_at"],
             stale=bool(row["stale"]),
+        )
+
+    @staticmethod
+    def _row_to_beat_grid(row: Any) -> BeatGrid:
+        return BeatGrid(
+            file_id=row["file_id"],
+            state=BeatGridState(row["state"]),
+            source=BeatGridSource(row["source"]),
+            beats=tuple(
+                BeatMarker(float(position), bool(downbeat))
+                for position, downbeat in json.loads(row["beats"])
+            ),
+            beats_per_bar=int(row["beats_per_bar"]),
+            meter_confidence=row["meter_confidence"],
+            confidence=row["confidence"],
+            unsure=bool(row["unsure"]),
+            analyzer_name=row["analyzer_name"],
+            analyzer_version=row["analyzer_version"],
+            updated_at=row["updated_at"],
         )
 
     @staticmethod

@@ -275,10 +275,12 @@ Enter a filename, artist, or title in the library search box. Add a tempo range 
 `house or disco tracks shorter than four minutes`. Use `tracks in the key of 8A` for a musical key.
 
 Field names include artist, title, mix, label, catalog_number, genre, year, bpm, key,
-duration, format, status, and warnings. Use `artist contains Daft Punk` for a partial match.
+duration, format, status, warnings, and grid. Use `artist contains Daft Punk` for a partial match.
 Use `format is FLAC` for an exact match. Numeric fields accept comparisons such as
 `year >= 2000`. Duration accepts seconds or minutes:seconds. Ranges include both endpoints.
 Use parentheses to group alternatives. For example, enter `(genre:house OR genre:disco) AND NOT bpm:120-128`.
+Use `grid:unsure` to find tracks with an unsure beat grid.
+An estimated grid matches this search and shows no issue.
 Double quotes keep a phrase together. The sidebar filter also applies to the results.
 
 The search runs 250 ms after the last typed key. Ctrl+F (Cmd+F on macOS) selects the
@@ -453,7 +455,8 @@ Analysis:
 - BPM detection searches 80 to 175 BPM. Tracks outside that range report a
   half or double tempo, and nothing corrects it.
 - BPM proposals take the key strength as the confidence score.
-- No energy rating, beat grid, or cue point analysis exists.
+- No energy rating, beat grid, or cue point analysis exists. The library database
+  stores beat grids. No part of the app creates one yet.
 
 Writing and export:
 
