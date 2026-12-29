@@ -86,7 +86,7 @@ def clip_samples(audio: np.ndarray, rate: int) -> tuple[np.ndarray, int]:
 
 
 def clip_between_samples(audio: np.ndarray, rate: int) -> tuple[np.ndarray, int]:
-    """Add a quarter-rate burst whose peak falls between samples below the headroom."""
+    """Add a quarter-rate burst with a peak between samples below the headroom."""
     damaged = audio.copy()
     damaged[1000:1064] = 0.99 * np.tile([1.0, 1.0, -1.0, -1.0], 16)[:, None]
     return damaged, rate
@@ -243,7 +243,7 @@ def test_true_peak_finds_hidden_peak() -> None:
 
 
 def test_check_reads_in_bounded_blocks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The check never reads the whole output at once."""
+    """The check reads each file in small blocks."""
     monkeypatch.setattr(output_check, "CHECK_BLOCK_FRAMES", 4_096)
     path = write_source(tmp_path / "a.wav", make_signal(OUTPUT_RATE, 0.5), OUTPUT_RATE)
     reads: list[int] = []

@@ -233,7 +233,7 @@ def _check_true_peak(
 def _check_correlation(
     expected: _StreamLevels, actual: _StreamLevels, products: np.ndarray | float
 ) -> None:
-    """Refuse a lossless output whose waveform differs from the resampled source."""
+    """Refuse a lossless waveform that differs from the resampled source."""
     frames = expected.frames
     audible = np.sqrt(expected.variance_sum() / max(frames, 1)) >= CORRELATION_FLOOR
     if not bool(audible.any()):

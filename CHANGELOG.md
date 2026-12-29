@@ -5,16 +5,21 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.107.4] (2026-12-29)
+## [0.108.0] (2026-12-29)
 
 ### Added
 
+- `services/edit_lifecycle.py` gives grid, cue, and phrase edits one lifecycle. It covers a draft mode, an immediate-save mode, undo, redo, save, discard, and a dry run of a save.
+- Schema migration 7 adds the `edit_states` and `edit_history` tables. Drafts and up to 200 undo steps per track and feature survive a restart.
+- `adapters/transcoder/output_check.py` checks each transcode output before the swap. It compares channels, sample rate, length, clipping, true peak, peak level, RMS level, waveform, and tags with the source.
+- `tests/unit/test_edit_lifecycle.py`, `tests/unit/test_edit_lifecycle_migration.py`, and `tests/unit/test_transcode_output_check.py` cover the additions.
 - `tests/unit/test_library_sort_reuse.py` covers sorts of the loaded rows and reloads after a change.
 - `tests/unit/test_history_restore_refresh.py` covers the library after a restore from **History**.
 
 ### Changed
 
-- The version advances from 0.107.3 to 0.107.4 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+- A failed transcode check deletes the output, keeps the source, and records the cause in the change journal. An `_XDJ` copy that fails gets a journal entry too.
+- The version advances from 0.107.3 to 0.108.0 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
 
 ### Fixed
 

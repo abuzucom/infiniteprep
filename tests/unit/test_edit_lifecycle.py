@@ -92,7 +92,7 @@ def test_immediate_mode_saves_each_edit(library: Library) -> None:
     assert library.saved() == B
 
 
-def test_drafts_survive_track_changes_and_restart(library: Library) -> None:
+def test_drafts_survive_a_restart(library: Library) -> None:
     """Each track keeps its own draft across a restart."""
     library.edits.apply(FILE_ID, A)
     library.edits.apply(OTHER_FILE_ID, B)
@@ -121,7 +121,7 @@ def test_undo_and_redo_survive_restart(library: Library) -> None:
     assert not state.can_redo
 
 
-def test_undo_reaches_the_first_saved_state(library: Library) -> None:
+def test_undo_reaches_first_saved_state(library: Library) -> None:
     """Undo ends at the state from before the first edit."""
     library.feature.write_saved(FILE_ID, D)
     library.repository.db.connect().commit()
@@ -181,7 +181,7 @@ def test_save_stores_the_draft(library: Library) -> None:
     assert library.saved() == B
 
 
-def test_discard_returns_to_the_saved_state(library: Library) -> None:
+def test_discard_returns_to_saved_state(library: Library) -> None:
     """A discard drops the draft. One undo brings it back."""
     library.edits.apply(FILE_ID, A)
     library.edits.save(FILE_ID)
@@ -218,7 +218,7 @@ def test_save_without_draft_writes_nothing(library: Library) -> None:
     assert not library.edits.discard(FILE_ID).can_undo
 
 
-def test_failed_save_keeps_draft_and_saved(library: Library) -> None:
+def test_failed_save_rolls_back(library: Library) -> None:
     """A feature error rolls back its own write and keeps the draft."""
     library.edits.apply(FILE_ID, A)
     library.edits.save(FILE_ID)
@@ -233,7 +233,7 @@ def test_failed_save_keeps_draft_and_saved(library: Library) -> None:
     assert library.edits.read(FILE_ID).has_draft
 
 
-def test_crash_mid_save_keeps_saved_state(library: Library) -> None:
+def test_crash_mid_save_loses_nothing(library: Library) -> None:
     """A process that dies inside a save leaves the last saved state and the draft."""
     library.edits.apply(FILE_ID, A)
     library.edits.save(FILE_ID)
@@ -366,7 +366,7 @@ def test_lossy_feature_cannot_save(library: Library, monkeypatch: pytest.MonkeyP
     assert library.edits.read(FILE_ID).payload == A
 
 
-def test_edit_back_to_saved_ends_draft(library: Library) -> None:
+def test_restored_saved_state_ends_draft(library: Library) -> None:
     """An edit that restores the saved state leaves nothing to save."""
     library.edits.apply(FILE_ID, A)
     library.edits.save(FILE_ID)

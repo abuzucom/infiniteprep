@@ -103,7 +103,7 @@ class EditRepository:
         return None if row["first"] is None else (row["first"], row["last"])
 
     def list_draft_file_ids(self, feature: str) -> list[str]:
-        """Return the tracks whose current step differs from the saved step."""
+        """Return the tracks with a current step that differs from the saved step."""
         rows = self._repository.db.connect().execute(
             "SELECT file_id FROM edit_states "
             "WHERE feature = ? AND position IS NOT saved_position ORDER BY file_id",
