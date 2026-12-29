@@ -14,6 +14,7 @@ from typing import Any, Final
 
 from infiniteprep.db.collections import CollectionRepository
 from infiniteprep.db.connection import DatabaseManager
+from infiniteprep.db.edits import EditRepository
 from infiniteprep.domain.enums import (
     ApprovalOrigin,
     AudioFormat,
@@ -127,6 +128,7 @@ class Repository:
         # Each thread has its own connection, so batch state is per thread too.
         self._batch_state = threading.local()
         self.collections = CollectionRepository(self)
+        self.edits = EditRepository(self)
 
     def _now(self) -> datetime:
         """Return the current instant from the injected clock or the system clock."""
