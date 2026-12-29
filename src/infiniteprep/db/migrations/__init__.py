@@ -15,7 +15,8 @@ from infiniteprep.db.migrations import (
     m0004_library_import,
     m0005_saved_search,
     m0006_analysis_result_stale,
-    m0007_edit_lifecycle,
+    m0007_change_record_status_index,
+    m0008_edit_lifecycle,
 )
 
 
@@ -58,9 +59,14 @@ MIGRATIONS: Final[tuple[Migration, ...]] = (
         m0006_analysis_result_stale.ROW_COUNT_QUERIES,
     ),
     Migration(
-        m0007_edit_lifecycle.VERSION,
-        m0007_edit_lifecycle.apply,
-        m0007_edit_lifecycle.ROW_COUNT_QUERIES,
+        m0007_change_record_status_index.VERSION,
+        m0007_change_record_status_index.apply,
+        m0007_change_record_status_index.ROW_COUNT_QUERIES,
+    ),
+    Migration(
+        m0008_edit_lifecycle.VERSION,
+        m0008_edit_lifecycle.apply,
+        m0008_edit_lifecycle.ROW_COUNT_QUERIES,
     ),
 )
 LATEST_VERSION: Final[int] = MIGRATIONS[-1].version

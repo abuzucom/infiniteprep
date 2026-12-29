@@ -10,9 +10,11 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 
 - `services/edit_lifecycle.py` gives grid, cue, and phrase edits one lifecycle. It covers a draft mode, an immediate-save mode, undo, redo, save, discard, and a dry run of a save.
-- Schema migration 7 adds the `edit_states` and `edit_history` tables. Drafts and up to 200 undo steps per track and feature survive a restart.
+- Schema migration 8 adds the `edit_states` and `edit_history` tables. Drafts and up to 200 undo steps per track and feature survive a restart.
 - `adapters/transcoder/output_check.py` checks each transcode output before the swap. It compares channels, sample rate, length, clipping, true peak, peak level, RMS level, waveform, and tags with the source.
 - `tests/unit/test_edit_lifecycle.py`, `tests/unit/test_edit_lifecycle_migration.py`, and `tests/unit/test_transcode_output_check.py` cover the additions.
+- `tests/unit/test_change_record_status_index.py` covers the journal search by status in new and upgraded libraries.
+- `tests/unit/test_library_import_single_search.py` covers one folder walk for all moved files of an import.
 - `tests/unit/test_playback_freeze.py` repeats waveform seeks and stops in four processes and fails on a freeze.
 - `tests/unit/test_library_sort_reuse.py` covers sorts of the loaded rows and reloads after a change.
 - `tests/unit/test_history_restore_refresh.py` covers the library after a restore from **History**.
@@ -21,9 +23,12 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - A failed transcode check deletes the output, keeps the source, and records the cause in the change journal. An `_XDJ` copy that fails gets a journal entry too.
 - The version advances from 0.107.3 to 0.108.0 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+- Schema migration 7 adds an index on the status of the change journal. Older app versions refuse a library after this step.
 
 ### Fixed
 
+- The search for unfinished file changes reads only the matching journal records instead of the whole journal.
+- A library import with a folder for moved files walks that folder once instead of once per moved track.
 - A stop of the playback no longer freezes the app. The UI thread and the audio thread could wait for each other.
 - A sort of the library table reorders the loaded rows. It reads the library again only after a change.
 - The library table and the detail panel show a restore as soon as **History** closes.
