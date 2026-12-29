@@ -73,7 +73,9 @@ def test_waveform_click_seeks_at_silence(qtbot: QtBot, playing_preview: tuple) -
     assert output.isMuted()
 
 
-def test_zoom_drag_coalesces_latest_position(qtbot: QtBot, playing_preview: tuple) -> None:
+def test_zoom_drag_coalesces_latest_position(
+    qtbot: QtBot, playing_preview: tuple, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """A burst of drag events lands at the release point in the original zoom window."""
     widget, player, output = playing_preview
     widget.seek_to_seconds(TRACK_SECONDS / 2)
@@ -85,6 +87,14 @@ def test_zoom_drag_coalesces_latest_position(qtbot: QtBot, playing_preview: tupl
     target_ms = int(target_sec * MS_PER_SECOND)
     positions = []
     player.positionChanged.connect(positions.append)
+    requests: list[int] = []
+    set_position = player.setPosition
+
+    def record_request(position_ms: int) -> None:
+        requests.append(position_ms)
+        set_position(position_ms)
+
+    monkeypatch.setattr(player, "setPosition", record_request)
 
     qtbot.mousePress(canvas, Qt.MouseButton.LeftButton, pos=locate_waveform_point(widget, 0.5))
     for fraction in DRAG_FRACTIONS:
@@ -96,7 +106,8 @@ def test_zoom_drag_coalesces_latest_position(qtbot: QtBot, playing_preview: tupl
     assert positions == []
     qtbot.waitUntil(lambda: target_ms in positions)
     qtbot.waitUntil(lambda: output.volume() == pytest.approx(OUTPUT_VOLUME))
-    assert positions.count(target_ms) == 1
+    # The macOS backend can report one seek twice. The requests show what the app asked for.
+    assert requests == [target_ms]
 
 
 def test_cue_cancels_pending_waveform_seek(qtbot: QtBot, playing_preview: tuple) -> None:

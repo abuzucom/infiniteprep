@@ -1473,7 +1473,11 @@ class MainWindow(QMainWindow, LibraryRows):
         libraries = find_installed_libraries(Path.home(), _current_import_platform())
 
         def build_plan(
-            library: LocatedLibrary, mappings: list[PathMapping], root_text: str
+            library: LocatedLibrary,
+            mappings: list[PathMapping],
+            root_text: str,
+            should_cancel: CancelCheck,
+            progress: ProgressReport,
         ) -> LibraryImportResult:
             request = LibraryImportRequest(
                 source_path=library.file_path,
@@ -1481,13 +1485,14 @@ class MainWindow(QMainWindow, LibraryRows):
                 root=Path(root_text),
                 mappings=tuple(mappings),
             )
-            return service.build_plan(request)
+            return service.build_plan(request, progress=progress, should_cancel=should_cancel)
 
         dialog = LibraryImportDialog(
             libraries,
             self,
             readable_formats=service.registry.format_ids(),
-            plan_builder=build_plan,
+            cancellable_plan_builder=build_plan,
+            close_connection=service.repo.db.close,
         )
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return

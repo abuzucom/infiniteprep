@@ -5,16 +5,35 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.107.4] (2026-12-28)
+## [0.107.4] (2026-12-29)
 
 ### Added
 
+- `tests/unit/test_library_sort_reuse.py` covers sorts of the loaded rows and reloads after a change.
+- `tests/unit/test_history_restore_refresh.py` covers the library after a restore from **History**.
+
+### Changed
+
+- The version advances from 0.107.3 to 0.107.4 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+
+### Fixed
+
+- A sort of the library table reorders the loaded rows. It reads the library again only after a change.
+- The library table and the detail panel show a restore as soon as **History** closes.
+
+## [0.107.3] (2026-12-28)
+
+### Added
+
+- **Review changes** and the DJ library import show a progress window with **Cancel** during the audio file checks.
+- `build_batch_preview` and `build_plan` accept optional `progress` and `should_cancel` arguments.
 - The `MP3_320_CBR` preset writes a 320 kbps MP3. The preset wrote a lossless file before.
 - The write preview warns about ID3v2.4 frames, unreadable ID3 data, and Ogg comments that a write leaves out.
 - History names a missing backup and turns Restore off for that change.
 - The status sort orders No match, Conflicting matches, Needs review, and Approved.
 - The decision register records D503 to D512.
-- 11 new test files cover the fixes below.
+- The progress window announces its start and a cancel to screen readers. The current file stays visible after a cancel.
+- 16 new test files cover the fixes below.
 
 ### Changed
 
@@ -22,12 +41,15 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Crates and saved-search playlists turn off track moves, drag reorder, and the move shortcuts.
 - A search or filter that hides the selected file keeps the file and its unsaved edits in the detail panel.
 - The README names the current button labels, the analysis worker processes, and the queued transcode.
-- The version advances from 0.105.7 to 0.107.4 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+- The version advances from 0.105.7 to 0.107.3 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
 
 ### Fixed
 
-- A sort of the library table reorders the loaded rows. It reads the library again only after a change.
-- The library table and the detail panel show a restore as soon as **History** closes.
+- **Review changes** and the DJ library import hash audio files on a worker thread. The window froze until the last file before.
+- A failed check in **Review changes** clears the earlier plans and shows a message. A failed first check opens the window with that message.
+- **Approve all matches** stores every approval in one transaction. An error stores no approval of that run.
+- The playlist pane, the playlist export, and the transcode check load all tracks in a fixed number of queries.
+- The playhead stays at the target after a waveform seek on macOS. A late position report moved it back before.
 - An M4A tag write with no change in size keeps the audio offsets and the tag data.
 - Analysis refuses empty audio and samples that are not finite numbers.
 - Provider responses, stored settings, and credentials pass a shape check before use.

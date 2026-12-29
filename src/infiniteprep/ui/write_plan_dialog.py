@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from typing import Final
 
@@ -25,6 +26,7 @@ from PySide6.QtWidgets import (
 from infiniteprep.domain.ports import FileWritePlan
 from infiniteprep.services.write_service import PendingRecoveryError, WriteService
 from infiniteprep.ui.accessible_names import announce
+from infiniteprep.ui.background_task import run_with_progress
 from infiniteprep.ui.detail_panel import field_display_name
 from infiniteprep.ui.write_preview_model import (
     BACKUP_NOTE,
@@ -40,6 +42,8 @@ from infiniteprep.ui.write_preview_model import (
     should_expand_rows,
 )
 
+logger = logging.getLogger(__name__)
+
 WRITE_PLAN_DIALOG_WIDTH: Final[int] = 980
 WRITE_PLAN_DIALOG_HEIGHT: Final[int] = 560
 PLAN_TREE_HEADERS: Final[tuple[str, ...]] = ("File", "Current", "New", "Status")
@@ -54,6 +58,9 @@ RENAME_LABEL: Final[str] = "Rename files:"
 REFRESH_LABEL: Final[str] = "Refresh"
 PLAN_TREE_NAME: Final[str] = "Changes"
 SAVE_BLOCKED_TITLE: Final[str] = "Can't save yet"
+PREVIEW_PROGRESS_TITLE: Final[str] = "Checking files"
+PREVIEW_CANCELED_TEXT: Final[str] = "Check canceled. Choose Refresh to check the files again."
+PREVIEW_FAILED_TEXT: Final[str] = "Couldn't check the files. Choose Refresh to try again."
 
 
 def format_saved_count(saved: int, total: int) -> str:
@@ -156,12 +163,29 @@ class WritePlanDialog(QDialog):
         self.close_btn.clicked.connect(self.reject)
 
     def refresh_preview(self) -> None:
-        """Recompute FileWritePlans and populate the preview table."""
-        self.current_plans = self.write_service.build_batch_preview(
-            self.file_ids,
-            rename_template=self.template_input.text().strip(),
-            enable_rename=self.rename_checkbox.isChecked(),
-        )
+        """Recompute FileWritePlans and populate the preview table.
+
+        A canceled or failed preview shows no plan. An earlier plan could name rename
+        options that the dialog no longer shows. An error of the check goes to the log,
+        because the constructor runs the first check and an error there opens no window.
+        """
+        try:
+            plans = self._build_plans()
+        except Exception:
+            logger.exception("Write preview failed.")
+            self._show_plans([])
+            self._show_status(PREVIEW_FAILED_TEXT)
+            return
+        self._show_plans(plans or [])
+        if plans is None:
+            self._show_status(PREVIEW_CANCELED_TEXT)
+            return
+        saved = count_plans(plans).will_change
+        self._show_status(format_saved_count(saved, len(plans)))
+
+    def _show_plans(self, plans: list[FileWritePlan]) -> None:
+        """Replace the plans, their rows, the summary badges, and the Save button text."""
+        self.current_plans = plans
         self.plan_tree.clear()
         for plan in self.current_plans:
             self.plan_tree.addTopLevelItem(self._build_plan_item(plan))
@@ -175,7 +199,30 @@ class WritePlanDialog(QDialog):
         self.skipped_badge.setText(skipped_text)
         self.skipped_badge.setVisible(counts.skipped > 0)
         self.apply_btn.setText(format_apply_label(counts))
-        self._show_status(format_saved_count(counts.will_change, len(self.current_plans)))
+
+    def _build_plans(self) -> list[FileWritePlan] | None:
+        """Build the plans on a worker thread. Return None after a cancel.
+
+        Each plan hashes its whole file. The widgets are read here, on the UI thread.
+        """
+        template = self.template_input.text().strip()
+        enable_rename = self.rename_checkbox.isChecked()
+        if not self.file_ids:
+            return self.write_service.build_batch_preview(
+                self.file_ids, rename_template=template, enable_rename=enable_rename
+            )
+        return run_with_progress(
+            self,
+            PREVIEW_PROGRESS_TITLE,
+            lambda should_cancel, progress: self.write_service.build_batch_preview(
+                self.file_ids,
+                rename_template=template,
+                enable_rename=enable_rename,
+                progress=progress,
+                should_cancel=should_cancel,
+            ),
+            self.write_service.repo.db.close,
+        )
 
     @staticmethod
     def _build_plan_item(plan: FileWritePlan) -> QTreeWidgetItem:

@@ -15,6 +15,7 @@ from infiniteprep.services.library_import.locations import format_display_name
 from infiniteprep.services.library_import.locator import LocatedLibrary
 
 WINDOW_TITLE: Final[str] = "Import DJ Library"
+READING_TRACKS_TITLE: Final[str] = "Reading tracks"
 STEP_FIND_TITLE: Final[str] = "Find library"
 STEP_MAP_TITLE: Final[str] = "Map paths"
 STEP_REVIEW_TITLE: Final[str] = "Review and commit"
