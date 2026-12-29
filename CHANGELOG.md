@@ -32,6 +32,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Schema migration 7 adds an index on the status of the change journal. Older app versions refuse a library after this step.
 - PySide6, PySide6-Addons, PySide6-Essentials, and shiboken6 move from 6.12.0 to 6.12.1. PySide6-Pdf and PySide6-WebEngine move to 6.12.1.140.
 - The Linux bundle drops `libQt6EglFsKmsGbmSupport.so.6`, a new library that only unused display plugins load.
+- The comment on the playback freeze fix in `audio_player.py` names PySide 6.12.1 next to 6.12.0.
 
 ### Fixed
 
