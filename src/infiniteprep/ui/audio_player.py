@@ -942,7 +942,8 @@ def _look_up_disconnect_override(sender: QObject) -> None:
     thread of Qt disconnects from the player objects when playback stops. A first lookup
     there waits for the Python lock while that thread holds a signal lock of Qt. The UI
     thread holds the Python lock and can wait for that signal lock, so both threads freeze.
-    PySide 6.12.0 needs this. tests/unit/test_playback_freeze.py fails without the call.
+    PySide 6.12.0 needs this. The freeze depends on timing, so a pass of
+    tests/unit/test_playback_freeze.py does not prove that the call still works.
     """
     connection = sender.destroyed.connect(_ignore_signal)
     QObject.disconnect(connection)

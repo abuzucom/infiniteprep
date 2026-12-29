@@ -16,8 +16,8 @@ import pytest
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 PROBE_MODULE = "tests.fixtures.playback_freeze_probe"
-# Without the fix, three of four processes froze within 55 cycles. A cycle takes about
-# 0.1 seconds.
+# Without the fix, one Linux run finished 8, 395, 37, and 53 cycles. A debugger confirmed
+# the freeze after 8 cycles. The freeze depends on timing, so a pass is no proof.
 WORKER_COUNT = 4
 PROBE_SECONDS = 30
 # A worker without a new heartbeat for this long is frozen. The limit covers the start too.
