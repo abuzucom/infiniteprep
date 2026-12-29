@@ -50,6 +50,7 @@ from infiniteprep.services.library_import.plan import ImportPlan, build_source_g
 from infiniteprep.services.library_import.relocation import (
     MissingReference,
     RelocationResult,
+    RelocationSearch,
     find_relocated_files,
 )
 from infiniteprep.services.library_import.track_files import (
@@ -200,9 +201,11 @@ class LibraryImportService:
         # Two source paths can name one file. The database holds no pending row, so the plan
         # keeps the row each path already got.
         planned: dict[str, FileAsset] = {}
+        # Every track shares one search, so the import walks the folder for moved files once.
+        search = _relocation_search(request)
         for number, track in enumerate(library.tracks, start=1):
             report_step(progress, should_cancel, number, len(library.tracks), track.source_path)
-            resolved = self._resolve_track(request, plan, track)
+            resolved = self._resolve_track(request, plan, track, search)
             if resolved is None:
                 plan.unresolved_paths.append(track.source_path)
                 continue
@@ -220,6 +223,7 @@ class LibraryImportService:
         request: LibraryImportRequest,
         plan: ImportPlan,
         track: ImportedTrack,
+        search: RelocationSearch | None,
     ) -> FileAsset | None:
         """Return the library row of one track, or None when unresolved.
 
@@ -236,7 +240,12 @@ class LibraryImportService:
         if mapped.is_file():
             plan.stored_asset_ids.add(existing.id)
             return existing
-        moved = self._relocated_path(request, plan, existing, mapped)
+        reference = MissingReference(
+            path=str(mapped),
+            file_size=existing.file_size,
+            content_hash=existing.content_hash,
+        )
+        moved = self._relocated_path(request, plan, reference, search)
         if moved is None:
             return None
         known = self.repo.get_file_by_path(str(moved))
@@ -299,8 +308,8 @@ class LibraryImportService:
         self,
         request: LibraryImportRequest,
         plan: ImportPlan,
-        existing: FileAsset,
-        mapped: Path,
+        reference: MissingReference,
+        search: RelocationSearch | None,
     ) -> Path | None:
         """Return the path a moved file now sits at, or None when none was found.
 
@@ -308,23 +317,23 @@ class LibraryImportService:
         when the track already sits in the library under that path. The found
         file must sit inside the root the DJ chose.
         """
-        if request.relocation_root is None:
+        if search is None:
             return None
-        reference = MissingReference(
-            path=str(mapped),
-            file_size=existing.file_size,
-            content_hash=existing.content_hash,
-        )
-        results = find_relocated_files([reference], request.relocation_root)
-        for result in results:
-            if not result.confirmed or result.found_path is None:
-                continue
-            resolved = resolve_inside_root(result.found_path, request.root)
-            if resolved is None:
-                continue
-            plan.relocations.append(result)
-            return resolved
+        result = search.find(reference)
+        if not result.confirmed or result.found_path is None:
+            return None
+        resolved = resolve_inside_root(result.found_path, request.root)
+        if resolved is None:
+            return None
+        plan.relocations.append(result)
+        return resolved
+
+
+def _relocation_search(request: LibraryImportRequest) -> RelocationSearch | None:
+    """Return the search for moved files, or None when the request names no folder."""
+    if request.relocation_root is None:
         return None
+    return RelocationSearch(request.relocation_root)
 
 
 def _file_asset(

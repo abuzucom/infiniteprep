@@ -3,7 +3,7 @@
 import sqlite3
 from typing import Final
 
-VERSION: Final[int] = 7
+VERSION: Final[int] = 8
 ROW_COUNT_QUERIES: Final[dict[str, str]] = {
     "beat_grids": "SELECT COUNT(*) FROM beat_grids",
 }
