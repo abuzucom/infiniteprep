@@ -5,10 +5,11 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.109.0] (2026-12-29)
+## [0.109.1] (2026-12-29)
 
 ### Added
 
+- `tests/unit/test_edit_history_without_draft.py` covers a save and a discard without a draft after an outside change.
 - `services/edit_lifecycle.py` gives grid, cue, and phrase edits one lifecycle. It covers a draft mode, an immediate-save mode, undo, redo, save, discard, and a dry run of a save.
 - Schema migration 9 adds the `edit_states` and `edit_history` tables. Drafts and up to 200 undo steps per track and feature survive a restart.
 - `adapters/transcoder/output_check.py` checks each transcode output before the swap. It compares channels, sample rate, length, clipping, true peak, peak level, RMS level, waveform, and tags with the source.
@@ -26,11 +27,12 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Changed
 
 - A failed transcode check deletes the output, keeps the source, and records the cause in the change journal. An `_XDJ` copy that fails gets a journal entry too.
-- The version advances from 0.107.3 to 0.109.0 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+- The version advances from 0.107.3 to 0.109.1 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
 - Schema migration 7 adds an index on the status of the change journal. Older app versions refuse a library after this step.
 
 ### Fixed
 
+- A save or a discard without a draft leaves the edit history alone. Both calls replaced the step that redo holds after an outside change.
 - The search for unfinished file changes reads only the matching journal records instead of the whole journal.
 - A library import with a folder for moved files walks that folder once instead of once per moved track.
 - A stop of the playback no longer freezes the app. The UI thread and the audio thread could wait for each other.
