@@ -5,10 +5,11 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.107.5] (2026-12-29)
+## [0.107.6] (2026-12-29)
 
 ### Added
 
+- `tests/unit/test_playback_freeze.py` repeats waveform seeks and stops in four processes and fails on a freeze.
 - `tests/unit/test_library_sort_reuse.py` covers sorts of the loaded rows and reloads after a change.
 - `tests/unit/test_history_restore_refresh.py` covers the library after a restore from **History**.
 - Linux needs the `libva2` and `libva-drm2` packages. Qt Multimedia 6.12.1 links both libraries. CI installs both packages. The Linux bundle carries both libraries.
@@ -18,10 +19,11 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - PySide6, PySide6-Addons, PySide6-Essentials, and shiboken6 move from 6.12.0 to 6.12.1. PySide6-Pdf and PySide6-WebEngine move to 6.12.1.140.
 - The Linux bundle drops `libQt6EglFsKmsGbmSupport.so.6`, a new library that only unused display plugins load.
-- The version advances from 0.107.3 to 0.107.5 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+- The version advances from 0.107.3 to 0.107.6 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
 
 ### Fixed
 
+- A stop of the playback no longer freezes the app. The UI thread and the audio thread could wait for each other.
 - A sort of the library table reorders the loaded rows. It reads the library again only after a change.
 - The library table and the detail panel show a restore as soon as **History** closes.
 
