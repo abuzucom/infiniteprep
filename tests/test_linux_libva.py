@@ -19,9 +19,20 @@ WORKFLOWS = ROOT / ".github" / "workflows"
 INSTALL_STEP = "Install Linux Qt headless system libraries"
 LIBVA_PACKAGES = {"libva2", "libva-drm2"}
 BUNDLED_LIBVA = ("_internal/libva.so.2", "_internal/libva-drm.so.2")
+UNREVIEWED_LIBVA = "_internal/libva-x11.so.2"
+INSTALL_COMMAND = "apt-get install"
 KMS_GBM_LIBRARY = "PySide6/Qt/lib/libQt6EglFsKmsGbmSupport.so.6"
-QT_LOCK_PIN = re.compile(r"^(?:PySide6(?:_\w+)?|shiboken6)==(\d+\.\d+\.\d+)", re.MULTILINE)
-QT_LOCK_PIN_COUNT = 6
+# The only file in the 6.12.1 wheels that links the GBM library.
+KMS_GBM_LOADER = "PySide6/Qt/plugins/egldeviceintegrations/libqeglfs-kms-integration.so"
+# The first name differs before the ".so" suffix. Playback loads the second.
+KEPT_QT_LIBRARIES = (
+    "PySide6/Qt/lib/libQt6EglFsKmsGbmSupportExtra.so.6",
+    "PySide6/Qt/lib/libQt6Multimedia.so.6",
+)
+QT_LOCK_PIN = re.compile(r"^(PySide6(?:_\w+)?|shiboken6)==([\d.]+)", re.MULTILINE)
+QT_PACKAGES = {"PySide6", "PySide6_Addons", "PySide6_Essentials", "shiboken6"}
+# These two wheels append a build number to the Qt version.
+QT_BUILD_PACKAGES = {"PySide6_Pdf", "PySide6_WebEngine"}
 
 
 def _load_packaging_module(name: str) -> ModuleType:
@@ -35,11 +46,18 @@ def _load_packaging_module(name: str) -> ModuleType:
 
 
 def _read_installed_packages(workflow: str, job: str) -> set[str]:
-    """Return the words of the Linux library install step of a workflow job."""
+    """Return the arguments of the apt-get install command of a workflow job."""
     document = yaml.safe_load((WORKFLOWS / workflow).read_text(encoding="utf-8"))
     steps = document["jobs"][job]["steps"]
-    command = next(step["run"] for step in steps if step.get("name") == INSTALL_STEP)
-    return set(command.split())
+    commands = [step["run"] for step in steps if step.get("name") == INSTALL_STEP]
+    if len(commands) != 1:
+        raise AssertionError(f"{workflow} job {job} needs one step named {INSTALL_STEP!r}.")
+    joined_lines = commands[0].replace("\\\n", " ").splitlines()
+    installs = [line for line in joined_lines if INSTALL_COMMAND in line]
+    if len(installs) != 1:
+        raise AssertionError(f"{workflow} job {job} needs one {INSTALL_COMMAND} command.")
+    arguments = installs[0].partition(INSTALL_COMMAND)[2].partition("#")[0]
+    return set(arguments.split())
 
 
 class LinuxLibvaTest(unittest.TestCase):
@@ -62,11 +80,16 @@ class LinuxLibvaTest(unittest.TestCase):
         for library in BUNDLED_LIBVA:
             with self.subTest(library=library):
                 self.assertTrue(allowlist.matches(library))
+        self.assertFalse(allowlist.matches(UNREVIEWED_LIBVA))
 
     def test_linux_drops_kms_gbm(self) -> None:
-        """The EGLFS GBM library links only dropped EGLFS files, so it leaves too."""
+        """The EGLFS GBM library and its only loader leave the Linux bundle."""
         filters = _load_packaging_module("bundle_filters")
         self.assertTrue(filters.is_orphaned_qt_component(KMS_GBM_LIBRARY, "linux"))
+        self.assertTrue(filters.is_unused_linux_plugin(KMS_GBM_LOADER))
+        for library in KEPT_QT_LIBRARIES:
+            with self.subTest(library=library):
+                self.assertFalse(filters.is_orphaned_qt_component(library, "linux"))
 
     def test_readme_names_libva_packages(self) -> None:
         """The setup guide names both packages for Debian and Ubuntu."""
@@ -86,7 +109,13 @@ class QtReleaseTest(unittest.TestCase):
         assert found is not None
         release = found.group(1)
         lock_text = (ROOT / "requirements-lock.txt").read_text(encoding="utf-8")
-        self.assertEqual(QT_LOCK_PIN.findall(lock_text), [release] * QT_LOCK_PIN_COUNT)
+        pins = dict(QT_LOCK_PIN.findall(lock_text))
+        self.assertEqual(set(pins), QT_PACKAGES | QT_BUILD_PACKAGES)
+        for package in QT_PACKAGES:
+            self.assertEqual(pins[package], release, package)
+        builds = {pins[package] for package in QT_BUILD_PACKAGES}
+        self.assertEqual(len(builds), 1, builds)
+        self.assertRegex(builds.pop(), rf"\A{re.escape(release)}\.\d+\Z")
         notice = (ROOT / "NOTICE").read_text(encoding="utf-8")
         self.assertIn(f"Qt 6 and PySide6 {release} ", notice)
         self.assertIn(f"shiboken6 {release}:", notice)
