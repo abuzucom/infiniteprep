@@ -935,6 +935,24 @@ class _WaveformSeek(QObject):
         self._clock.start()
 
 
+def _look_up_disconnect_override(sender: QObject) -> None:
+    """Make PySide look for a Python disconnectNotify of the object on this thread.
+
+    PySide takes the Python lock for the first lookup and keeps the answer. The audio
+    thread of Qt disconnects from the player objects when playback stops. A first lookup
+    there waits for the Python lock while that thread holds a signal lock of Qt. The UI
+    thread holds the Python lock and can wait for that signal lock, so both threads freeze.
+    PySide 6.12.0 needs this. The freeze depends on timing, so a pass of
+    tests/unit/test_playback_freeze.py does not prove that the call still works.
+    """
+    connection = sender.destroyed.connect(_ignore_signal)
+    QObject.disconnect(connection)
+
+
+def _ignore_signal(*_args: object) -> None:
+    """Serve as the receiver of a connection that never delivers a signal."""
+
+
 class AudioPreviewWidget(QWidget):
     """Audio preview transport with waveform overview and needle-drop cue buttons."""
 
@@ -971,6 +989,9 @@ class AudioPreviewWidget(QWidget):
         if self.enable_multimedia_backend:
             self.player = QMediaPlayer(self)
             self.audio_output = QAudioOutput(self)
+            # Without these two calls, a stop can freeze the app for good.
+            _look_up_disconnect_override(self.player)
+            _look_up_disconnect_override(self.audio_output)
             self.player.setAudioOutput(self.audio_output)
             self._waveform_seek = _WaveformSeek(self.player, self.audio_output)
 

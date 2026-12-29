@@ -5,19 +5,21 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.107.4] (2026-12-29)
+## [0.107.5] (2026-12-29)
 
 ### Added
 
+- `tests/unit/test_playback_freeze.py` repeats waveform seeks and stops in four processes and fails on a freeze.
 - `tests/unit/test_library_sort_reuse.py` covers sorts of the loaded rows and reloads after a change.
 - `tests/unit/test_history_restore_refresh.py` covers the library after a restore from **History**.
 
 ### Changed
 
-- The version advances from 0.107.3 to 0.107.4 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+- The version advances from 0.107.3 to 0.107.5 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
 
 ### Fixed
 
+- A stop of the playback no longer freezes the app. The UI thread and the audio thread could wait for each other.
 - A sort of the library table reorders the loaded rows. It reads the library again only after a change.
 - The library table and the detail panel show a restore as soon as **History** closes.
 
