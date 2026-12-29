@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
 from infiniteprep.domain.enums import (
+    BeatGridSource,
     FieldName,
     KeyDisplayNotation,
     ReviewStatus,
@@ -67,6 +68,11 @@ STALE_ANALYSIS_WARNING: Final[str] = (
     "The analysis of this track is out of date. Analyze the track again."
 )
 
+# The warning that marks a file whose saved beat grid needs a check.
+UNSURE_GRID_WARNING: Final[str] = "The beat grid of this track is unsure. Check the beats."
+# The value that the grid search field holds for a file with an unsure grid.
+UNSURE_GRID_VALUE: Final[str] = "unsure"
+
 
 def format_warning_summary(warnings: list[str]) -> str:
     """Return the Issues cell text: a count such as "2 issues", or nothing for none."""
@@ -77,7 +83,7 @@ def format_warning_summary(warnings: list[str]) -> str:
 
 @dataclass(frozen=True)
 class LibrarySnapshot:
-    """The per-file values one table refresh reads, loaded in three queries.
+    """The per-file values one table refresh reads, loaded in four queries.
 
     A refresh read approved fields, proposals, and analysis results per file, twice for
     the analysis. A 5,000-file library ran about 20,000 queries on the GUI thread.
@@ -86,10 +92,11 @@ class LibrarySnapshot:
     approved: dict[str, dict[str, ApprovedField]]
     top_proposals: dict[str, dict[str, str]]
     analysis_warnings: dict[str, list[str]]
+    unsure_grids: dict[str, BeatGridSource] = field(default_factory=dict)
 
 
 def load_library_snapshot(repo: Repository) -> LibrarySnapshot:
-    """Read the approved fields, top proposals, and analysis warnings of every file."""
+    """Read the approved fields, top proposals, warnings, and unsure grids of every file."""
     proposals = repo.field_proposals_by_file()
     analyses = repo.analysis_results_by_file()
     return LibrarySnapshot(
@@ -101,6 +108,7 @@ def load_library_snapshot(repo: Repository) -> LibrarySnapshot:
         analysis_warnings={
             file_id: analysis_warning_lines(results) for file_id, results in analyses.items()
         },
+        unsure_grids=repo.unsure_grid_sources(),
     )
 
 
@@ -131,9 +139,15 @@ class LibraryRows:
 
     @staticmethod
     def _asset_warnings(asset: FileAsset, snapshot: LibrarySnapshot) -> list[str]:
-        """Collect technical and analysis warnings for one library asset."""
+        """Collect technical, analysis, and beat grid warnings for one library asset.
+
+        Every estimated grid is unsure. A warning for each one would mark most tracks.
+        """
         warnings: list[str] = list(asset.original_tags.get("technical", {}).get("warnings", []))
         warnings.extend(snapshot.analysis_warnings.get(asset.id, []))
+        grid_source = snapshot.unsure_grids.get(asset.id)
+        if grid_source is not None and grid_source is not BeatGridSource.ESTIMATED:
+            warnings.append(UNSURE_GRID_WARNING)
         return warnings
 
     def _build_library_row(self, asset: FileAsset, snapshot: LibrarySnapshot) -> LibraryRow:
@@ -242,6 +256,7 @@ class LibraryRows:
             status=str(asset.review_status),
             status_label=format_status_cell(str(asset.review_status)),
             warnings=row.warning_details,
+            grid=UNSURE_GRID_VALUE if asset.id in snapshot.unsure_grids else "",
             duration=row.duration_seconds,
             bpm=row.bpm,
         )

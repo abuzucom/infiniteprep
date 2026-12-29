@@ -30,6 +30,7 @@ FIELDS = frozenset(
         "format",
         "status",
         "warnings",
+        "grid",
     ]
 )
 ALIASES = {"review_status": "status", "warning": "warnings"}
@@ -39,7 +40,7 @@ TOKEN = re.compile(r'"[^"]*"|[0-9]+:[0-9]{2}(?:-[0-9]+:[0-9]{2})?|[()]|>=|<=|[:=
 QUOTE = re.compile(r'("[^"]*")')
 TIME_VALUE = re.compile(r"\d+:\d{2}")
 FIELD_START = re.compile(
-    r"\b(artist|title|mix|label|catalog_number|genre|year|bpm|key|duration|format|status|review_status|warnings?|keyword)\s*[:<>=]"
+    r"\b(artist|title|mix|label|catalog_number|genre|year|bpm|key|duration|format|status|review_status|warnings?|grid|keyword)\s*[:<>=]"
 )
 
 

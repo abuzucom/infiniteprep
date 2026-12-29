@@ -36,7 +36,7 @@ COMPARISONS = {
 }
 PHRASES = re.compile(
     r"\b(artist|title|mix|label|catalog number|genre|year|bpm|key|duration|format|"
-    r"review status|warnings?)\s+(contains|is exactly|is|equals)\s+"
+    r"review status|warnings?|grid)\s+(contains|is exactly|is|equals)\s+"
 )
 COMPARISON = re.compile(
     r"\b(at least|at most|more than|less than|longer than|shorter than|over|under)"
