@@ -79,6 +79,40 @@ def find_relocated_files(references: list[MissingReference], root: Path) -> list
     return [_result_for(item, found, hashes) for item in references]
 
 
+class RelocationSearch:
+    """Look for moved files one at a time, and walk the root only once.
+
+    The walk starts with the first search, so an import without a moved file reads no
+    folder. A file that arrives in the root after the walk stays unfound. The hash bounds
+    apply to each search on its own.
+    """
+
+    def __init__(self, root: Path) -> None:
+        """Hold the root. The walk waits for the first search."""
+        self._root = root
+        self._search_root: Path | None = None
+        self._files_by_name: dict[str, list[Path]] | None = None
+
+    def find(self, reference: MissingReference) -> RelocationResult:
+        """Look for one missing file inside the root and confirm it by hash."""
+        if self._files_by_name is None:
+            self._search_root = _safe_root(self._root)
+            self._files_by_name = _files_by_name(self._search_root)
+        if self._search_root is None:
+            return RelocationResult(reference.path, None, False)
+        return _result_for(reference, self._files_by_name, _HashCache(self._search_root))
+
+
+def _files_by_name(search_root: Path | None) -> dict[str, list[Path]]:
+    """Return the files of the root grouped by name. A refused root holds none."""
+    grouped: dict[str, list[Path]] = {}
+    if search_root is None:
+        return grouped
+    for path in _walk_bounded(search_root):
+        grouped.setdefault(path.name, []).append(path)
+    return grouped
+
+
 def _safe_root(root: Path) -> Path | None:
     """Return the resolved root folder, or None when it cannot bound a search."""
     if not root.is_absolute() or is_link_or_junction(root):
