@@ -942,6 +942,7 @@ def _look_up_disconnect_override(sender: QObject) -> None:
     thread of Qt disconnects from the player objects when playback stops. A first lookup
     there waits for the Python lock while that thread holds a signal lock of Qt. The UI
     thread holds the Python lock and can wait for that signal lock, so both threads freeze.
+    PySide 6.12.0 needs this. tests/unit/test_playback_freeze.py fails without the call.
     """
     connection = sender.destroyed.connect(_ignore_signal)
     QObject.disconnect(connection)
@@ -987,6 +988,7 @@ class AudioPreviewWidget(QWidget):
         if self.enable_multimedia_backend:
             self.player = QMediaPlayer(self)
             self.audio_output = QAudioOutput(self)
+            # Without these two calls, a stop can freeze the app for good.
             _look_up_disconnect_override(self.player)
             _look_up_disconnect_override(self.audio_output)
             self.player.setAudioOutput(self.audio_output)

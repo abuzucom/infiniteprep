@@ -1,10 +1,12 @@
 """Repeat waveform seeks and stops until a deadline, and report each finished cycle.
 
-The parent process watches the heartbeat file. A frozen cycle writes no heartbeat.
+The parent process watches the heartbeat file. A frozen cycle writes no heartbeat, and the
+fault handler prints the Python stacks to the output of this process.
 """
 
 from __future__ import annotations
 
+import faulthandler
 import sys
 import time
 from collections.abc import Callable
@@ -25,6 +27,8 @@ OUTPUT_VOLUME = 0.6
 CLICK_FRACTION = 0.75
 POLL_MS = 10
 WAIT_LIMIT_SEC = 5.0
+# The stacks must land in the output before the parent process ends a frozen probe.
+STACK_DUMP_SEC = 25.0
 
 
 def run_event_loop(duration_ms: int) -> None:
@@ -83,10 +87,12 @@ def main() -> None:
     cycle = 0
     with (work_dir / "heartbeat.txt").open("w", encoding="utf-8") as heartbeat:
         while time.monotonic() < deadline:
+            faulthandler.dump_traceback_later(STACK_DUMP_SEC)
             run_cycle(track, work_dir / "settings.json", stop_during_fade=cycle % 2 == 0)
             cycle += 1
             heartbeat.write(f"{cycle}\n")
             heartbeat.flush()
+    faulthandler.cancel_dump_traceback_later()
     application.quit()
 
 
