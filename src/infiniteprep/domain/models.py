@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
+from itertools import pairwise
 from typing import Any, Final
 
 from infiniteprep.domain.enums import (
     WRITE_SUPPORTED_FORMATS,
     ApprovalOrigin,
     AudioFormat,
+    BeatGridSource,
+    BeatGridState,
     EntityType,
     GroupingBasis,
     KeyMode,
@@ -33,6 +37,8 @@ KEY_ALTERNATIVES_FIELD: Final[str] = "key_alternatives"
 KEY_TENTATIVE_FIELD: Final[str] = "key_tentative"
 # Key of FieldProposal.evidence. A proposal that carries True here never bulk approves.
 TENTATIVE_EVIDENCE_FIELD: Final[str] = "tentative"
+# A track without a detected meter counts as 4/4.
+DEFAULT_BEATS_PER_BAR: Final[int] = 4
 
 
 def utc_now_iso() -> str:
@@ -214,6 +220,56 @@ class AnalysisResult:
     # runs. A stale result stays in the table for reference, and the app does not use it
     # as the current BPM or key.
     stale: bool = False
+
+
+@dataclass(frozen=True)
+class BeatMarker:
+    """One beat of a grid, in seconds from the first decoded audio sample."""
+
+    position_seconds: float
+    is_downbeat: bool = False
+
+    def __post_init__(self) -> None:
+        """Reject a position that no beat can have."""
+        if not math.isfinite(self.position_seconds) or self.position_seconds < 0:
+            raise ValueError("A beat position must be a finite number of seconds from zero up.")
+
+
+@dataclass(frozen=True)
+class BeatGrid:
+    """The beats of one track, with its meter.
+
+    Every beat keeps its own position. A track with a changing tempo needs no other form.
+    unsure is a separate flag, because a grid without downbeats is unsure at any confidence.
+    """
+
+    file_id: str
+    state: BeatGridState
+    source: BeatGridSource
+    beats: tuple[BeatMarker, ...]
+    beats_per_bar: int = DEFAULT_BEATS_PER_BAR
+    # None means that nothing measured the value.
+    meter_confidence: float | None = None
+    confidence: float | None = None
+    unsure: bool = False
+    # Both stay empty on a grid that no analyzer wrote.
+    analyzer_name: str = ""
+    analyzer_version: str = ""
+    # The repository sets this on every write.
+    updated_at: str = ""
+
+    def __post_init__(self) -> None:
+        """Reject a grid that bar and beat math cannot use."""
+        if not self.beats:
+            raise ValueError("A beat grid needs at least one beat.")
+        positions = [beat.position_seconds for beat in self.beats]
+        if any(later <= earlier for earlier, later in pairwise(positions)):
+            raise ValueError("The beats of a grid must be in time order with no repeats.")
+        if self.beats_per_bar < 1:
+            raise ValueError("A beat grid needs at least one beat per bar.")
+        for value in (self.confidence, self.meter_confidence):
+            if value is not None and not 0 <= value <= 1:
+                raise ValueError("A beat grid confidence must be between 0 and 1.")
 
 
 @dataclass

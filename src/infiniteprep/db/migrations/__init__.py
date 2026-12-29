@@ -15,6 +15,7 @@ from infiniteprep.db.migrations import (
     m0004_library_import,
     m0005_saved_search,
     m0006_analysis_result_stale,
+    m0007_beat_grids,
 )
 
 
@@ -56,6 +57,7 @@ MIGRATIONS: Final[tuple[Migration, ...]] = (
         m0006_analysis_result_stale.apply,
         m0006_analysis_result_stale.ROW_COUNT_QUERIES,
     ),
+    Migration(m0007_beat_grids.VERSION, m0007_beat_grids.apply, m0007_beat_grids.ROW_COUNT_QUERIES),
 )
 LATEST_VERSION: Final[int] = MIGRATIONS[-1].version
 ROW_COUNT_QUERIES: Final[Mapping[str, str]] = MappingProxyType(

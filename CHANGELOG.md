@@ -5,16 +5,20 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.107.4] (2026-12-29)
+## [0.108.0] (2026-12-29)
 
 ### Added
 
+- The library database stores beat grids. A grid holds each beat, the downbeats, the beats per bar, the confidence values, and the analyzer version. Migration 7 adds the table.
+- Each track keeps one saved grid and one draft grid. A draft write leaves the saved grid as it is.
+- The library search accepts `grid:unsure`. A track with an unsure saved grid shows an issue, unless the grid is an estimate.
+- `tests/unit/test_beat_grid_storage.py` and `tests/unit/test_unsure_grid_library_filter.py` cover the storage and the search.
 - `tests/unit/test_library_sort_reuse.py` covers sorts of the loaded rows and reloads after a change.
 - `tests/unit/test_history_restore_refresh.py` covers the library after a restore from **History**.
 
 ### Changed
 
-- The version advances from 0.107.3 to 0.107.4 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+- The version advances from 0.107.3 to 0.108.0 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
 
 ### Fixed
 
