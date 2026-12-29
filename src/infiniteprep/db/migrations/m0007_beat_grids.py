@@ -15,7 +15,8 @@ STATEMENTS: Final = (
     """CREATE TABLE beat_grids (
         file_id TEXT NOT NULL REFERENCES file_assets(id) ON DELETE CASCADE,
         state TEXT NOT NULL CHECK (state IN ('draft', 'saved')),
-        source TEXT NOT NULL,
+        source TEXT NOT NULL
+            CHECK (source IN ('analyzed', 'estimated', 'imported', 'manual')),
         beats_per_bar INTEGER NOT NULL DEFAULT 4 CHECK (beats_per_bar >= 1),
         meter_confidence REAL CHECK (meter_confidence BETWEEN 0 AND 1),
         confidence REAL CHECK (confidence BETWEEN 0 AND 1),

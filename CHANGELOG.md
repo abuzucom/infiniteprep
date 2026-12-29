@@ -12,7 +12,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The library database stores beat grids. A grid holds each beat, the downbeats, the beats per bar, the confidence values, and the analyzer version. Migration 7 adds the table.
 - Each track keeps one saved grid and one draft grid. A draft write leaves the saved grid as it is.
 - The library search accepts `grid:unsure`. A track with an unsure saved grid shows an issue, unless the grid is an estimate.
-- `tests/unit/test_beat_grid_storage.py` and `tests/unit/test_unsure_grid_library_filter.py` cover the storage and the search.
+- `tests/unit/test_beat_grid_storage.py`, `tests/unit/test_beat_grid_source_check.py`, and `tests/unit/test_unsure_grid_library_filter.py` cover the storage and the search.
 - `tests/unit/test_playback_freeze.py` repeats waveform seeks and stops in four processes and fails on a freeze.
 - `tests/unit/test_library_sort_reuse.py` covers sorts of the loaded rows and reloads after a change.
 - `tests/unit/test_history_restore_refresh.py` covers the library after a restore from **History**.
