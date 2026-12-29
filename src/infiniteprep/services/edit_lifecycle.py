@@ -285,6 +285,12 @@ class EditLifecycle:
         """Hand the current step to the feature and mark it as the saved state."""
         text = self._step(file_id, position.current)
         self._feature.write_saved(file_id, _decode_payload(text))
+        if not self._repository.db.connect().in_transaction:
+            # The commit ended the transaction early. A later failure could not roll back.
+            raise RuntimeError(
+                f"The {self._feature.name} feature committed inside a save. Remove the commit "
+                "from its write_saved method."
+            )
         if self._read_saved_text(file_id) != text:
             # A feature that drops data would lose the edit and show a false outside change.
             raise ValueError(

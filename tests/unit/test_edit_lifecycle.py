@@ -374,3 +374,36 @@ def test_restored_saved_state_ends_draft(library: Library) -> None:
 
     assert not library.edits.apply(FILE_ID, A).has_draft
     assert library.feature.drafts[-1] == (FILE_ID, None)
+
+
+def test_draft_outlives_its_saved_step(library: Library, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A draft stays listed after its saved step leaves the history. One save ends it."""
+    monkeypatch.setattr(edit_lifecycle, "MAX_HISTORY_STEPS", 3)
+    library.edits.apply(FILE_ID, A)
+    library.edits.save(FILE_ID)
+    for payload in (B, C, D):
+        library.edits.apply(FILE_ID, payload)
+
+    position = library.repository.edits.get_position(FILE_ID, library.feature.name)
+    assert position is not None
+    assert position.saved is None
+    assert library.edits.list_draft_file_ids() == [FILE_ID]
+
+    assert not library.edits.save(FILE_ID).has_draft
+    assert library.edits.list_draft_file_ids() == []
+    assert library.saved() == D
+
+
+def test_early_commit_is_refused(library: Library, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A feature that commits inside a save raises an error that names the feature."""
+    library.edits.apply(FILE_ID, A)
+    write_saved = library.feature.write_saved
+
+    def write_and_commit(file_id: str, payload: dict | None) -> None:
+        write_saved(file_id, payload)
+        library.repository.db.connect().commit()
+
+    monkeypatch.setattr(library.feature, "write_saved", write_and_commit)
+
+    with pytest.raises(RuntimeError, match="fake_markers feature committed"):
+        library.edits.save(FILE_ID)
