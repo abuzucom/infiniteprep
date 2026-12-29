@@ -11,7 +11,7 @@ from typing import Final
 
 from infiniteprep.db.repositories import Repository
 from infiniteprep.domain.enums import FieldName
-from infiniteprep.domain.models import FileAsset
+from infiniteprep.domain.models import ApprovedField, FileAsset
 
 # A line break inside a path line would split one entry into several playlist lines. Other C0
 # control characters and DEL have no place in a file name and confuse player parsers.
@@ -142,8 +142,10 @@ class PlaylistExporter:
         lines: list[str] = ["#EXTM3U", "#EXTENC:UTF-8"]
         result = PlaylistExportResult(path=destination_path)
         playlist_dir = destination_path.parent.resolve()
+        assets = self.repo.files_by_id(file_ids)
+        approved = self.repo.approved_fields_by_file(file_ids)
         for file_id in file_ids:
-            asset = self.repo.get_file_by_id(file_id)
+            asset = assets.get(file_id)
             if asset is None:
                 continue
             path_line = _safe_path_line(asset.current_path)
@@ -152,7 +154,7 @@ class PlaylistExporter:
                 continue
             if relative_paths:
                 path_line = _relative_path_line(path_line, playlist_dir)
-            lines.append(self._extinf_line(asset))
+            lines.append(self._extinf_line(asset, approved.get(file_id, {})))
             lines.append(path_line)
             result.written_count += 1
 
@@ -160,10 +162,10 @@ class PlaylistExporter:
         _write_without_following_links(destination_path, "\n".join(lines) + "\n")
         return result
 
-    def _extinf_line(self, asset: FileAsset) -> str:
+    @staticmethod
+    def _extinf_line(asset: FileAsset, approved: dict[str, ApprovedField]) -> str:
         """Build the #EXTINF line from approved or tagged artist and title values."""
         standard_tags = asset.original_tags.get("standard_tags", {})
-        approved = self.repo.get_approved_fields_map(asset.id)
         artist = _m3u8_escape(
             approved[FieldName.ARTIST.value].approved_value
             if FieldName.ARTIST.value in approved
