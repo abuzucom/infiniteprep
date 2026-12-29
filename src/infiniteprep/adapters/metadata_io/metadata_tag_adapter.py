@@ -794,6 +794,23 @@ def _stored_fields(audio_format: AudioFormat) -> frozenset[str]:
     return ID3_STORED_FIELDS
 
 
+def list_tag_mismatches(
+    after: TechnicalAndTagMetadata, tags_to_write: Mapping[str, str]
+) -> list[str]:
+    """Describe each written tag that the file does not read back as written.
+
+    A field that the format does not store counts as no mismatch.
+    """
+    stored = _stored_fields(after.format)
+    return [
+        f"{field_name} reads back as {after.standard_tags.get(field_name)!r}"
+        for field_name, value in tags_to_write.items()
+        if field_name in stored
+        and after.standard_tags.get(field_name)
+        != _expected_read_back(field_name, value, after.format)
+    ]
+
+
 def _classify_id3_tag(tag: Id3Tag | None) -> tuple[dict[str, str], dict[str, Any]]:
     """Sort ID3 frames into mapped standard fields and raw custom tags."""
     standard: dict[str, str] = {}
@@ -1414,14 +1431,7 @@ class MetadataTagAdapter:
             problems.append("the audio no longer parses")
         if (after.sample_rate, after.channels) != (baseline.sample_rate, baseline.channels):
             problems.append("the sample rate or channel count changed")
-        stored = _stored_fields(after.format)
-        problems.extend(
-            f"{field_name} reads back as {after.standard_tags.get(field_name)!r}"
-            for field_name, value in tags_to_write.items()
-            if field_name in stored
-            and after.standard_tags.get(field_name)
-            != _expected_read_back(field_name, value, after.format)
-        )
+        problems.extend(list_tag_mismatches(after, tags_to_write))
         if problems:
             raise OSError(
                 f"Written copy failed verification ({'; '.join(problems)}); the original file "
