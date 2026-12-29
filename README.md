@@ -279,6 +279,7 @@ Use `format is FLAC` for an exact match. Numeric fields accept comparisons such 
 `year >= 2000`. Duration accepts seconds or minutes:seconds. Ranges include both endpoints.
 Use parentheses to group alternatives. For example, enter `(genre:house OR genre:disco) AND NOT bpm:120-128`.
 Use `grid:unsure` to find tracks with an unsure beat grid.
+An estimated grid matches this search and shows no issue.
 Double quotes keep a phrase together. The sidebar filter also applies to the results.
 
 The search runs 250 ms after the last typed key. Ctrl+F (Cmd+F on macOS) selects the
