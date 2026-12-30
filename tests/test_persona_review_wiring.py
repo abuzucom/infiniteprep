@@ -18,7 +18,7 @@ EXEMPTIONS = ROOT / ".compliance-tree-exemptions.json"
 LABEL_CALLER_KEY = ".github/workflows/persona-review-labels.yml"
 STOP_NOTICE_KEY = ".github/workflows/stop-requested-notice.yml"
 
-PERSONAS_COMMIT = "1649e5c9710fd85d6cca12006e344af27a5404a6"
+PERSONAS_COMMIT = "4b2624956d78c5bdbc9c3c9671e514bb90273bb6"
 PERSONAS_WORKFLOWS = "abuzucom/agents-personas/.github/workflows/"
 PROVIDER_KEY_NAME = "OLLAMA_API_KEY"
 PROVIDER_KEY_BINDING = "${{ secrets.OLLAMA_API_KEY }}"

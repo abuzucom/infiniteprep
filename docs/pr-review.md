@@ -17,7 +17,7 @@ Each reviewer posts a pull request comment and a check run.
 
 | Repository | Release | Commit |
 |---|---|---|
-| `abuzucom/agents-personas` | 1.0.0 | `1649e5c9710fd85d6cca12006e344af27a5404a6` |
+| `abuzucom/agents-personas` | 1.20.8 | `4b2624956d78c5bdbc9c3c9671e514bb90273bb6` |
 
 Each caller job pins the wrapper `uses:` reference and the `personas_ref`
 input to the same full commit SHA. Upgrade every value together.
@@ -110,6 +110,13 @@ The engine splits a large diff into chunks under the mode caps. A file past
 the caps counts as unreviewed and forces a `NEEDS-HUMAN` verdict.
 `NEEDS-HUMAN` warns and concludes neutral. A human reviewer must assess the
 complete diff.
+
+A reply that stays invalid after one retry also records `NEEDS-HUMAN`. A run
+that fails before a verdict warns and concludes neutral. Neither result blocks
+a merge. A `BLOCK` verdict still fails the check.
+
+A neutral review check is inconclusive. It is not evidence of a clean review.
+A person must read the review comment and assess the change before merge.
 
 ## Forks
 

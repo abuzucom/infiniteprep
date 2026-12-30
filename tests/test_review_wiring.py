@@ -10,7 +10,7 @@ CI_WORKFLOW = WORKFLOWS / "ci.yml"
 SECURITY_CALLER = WORKFLOWS / "security-review-pr.yml"
 QUALITY_CALLER = WORKFLOWS / "quality-review-pr.yml"
 
-PERSONAS_COMMIT = "1649e5c9710fd85d6cca12006e344af27a5404a6"
+PERSONAS_COMMIT = "4b2624956d78c5bdbc9c3c9671e514bb90273bb6"
 PERSONAS_WORKFLOWS = "abuzucom/agents-personas/.github/workflows/"
 FOUCAULT_USES = PERSONAS_WORKFLOWS + "foucault-security-review.yml@" + PERSONAS_COMMIT
 EULER_USES = PERSONAS_WORKFLOWS + "euler-quality-review.yml@" + PERSONAS_COMMIT
