@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import sqlite3
 from dataclasses import replace
 
@@ -61,3 +62,38 @@ def test_caught_failure_keeps_cues() -> None:
 
     assert repo.get_cues(FILE_ID) == before
     assert repo.get_cues(OTHER_FILE_ID) == before
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        {"id": 5},
+        {"id": " "},
+        {"name": 5},
+        {"position_seconds": "1.0"},
+        {"position_seconds": True},
+        {"kind": "hot", "slot": 0.5},
+        {"kind": "hot", "slot": True},
+    ],
+)
+def test_model_rejects_wrong_types(values: dict[str, object]) -> None:
+    """A value of the wrong type fails with the same error as a value out of range."""
+    with pytest.raises(ValueError, match="cue"):
+        replace(CUE, **values)
+
+
+@pytest.mark.parametrize(
+    ("position", "slot"), [(1.0, 0.5), (1.0, "a"), ("abc", 0), (math.inf, 0), (-0.5, 0)]
+)
+def test_database_rejects_wrong_types(position: object, slot: object) -> None:
+    """The table refuses a position or a slot that would break the read of a track."""
+    repo = build_memory_repository()
+    add_track(repo, FILE_ID)
+    conn = repo.db.connect()
+
+    with pytest.raises(sqlite3.IntegrityError, match="CHECK constraint failed"), conn:
+        conn.execute(
+            "INSERT INTO cues (file_id, id, state, position_seconds, kind, slot, source) "
+            "VALUES (?, 'bad', 'saved', ?, 'hot', ?, 'manual')",
+            (FILE_ID, position, slot),
+        )
