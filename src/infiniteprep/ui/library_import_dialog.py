@@ -40,6 +40,7 @@ from infiniteprep.services.library_import.service import (
     LibraryImportResult,
     find_search_folder_problem,
 )
+from infiniteprep.ui.accessible_names import announce
 from infiniteprep.ui.action_handlers import show_plain_message
 from infiniteprep.ui.background_task import run_with_progress
 from infiniteprep.ui.library_import_model import (
@@ -48,6 +49,7 @@ from infiniteprep.ui.library_import_model import (
     CANCEL_BUTTON,
     CHOOSE_FILE_BUTTON,
     CHOOSE_FOLDER_BUTTON,
+    CHOOSE_SEARCH_FOLDER_NAME,
     CHOOSE_SEARCH_FOLDER_TITLE,
     COMMIT_BUTTON,
     CONFLICT_LABEL,
@@ -63,6 +65,7 @@ from infiniteprep.ui.library_import_model import (
     REMOVE_MAPPING_BUTTON,
     ROOT_LABEL,
     ROOT_PLACEHOLDER,
+    SEARCH_DEPTH_HINT,
     SEARCH_FOLDER_LABEL,
     SEARCH_FOLDER_PLACEHOLDER,
     SEARCH_FOLDER_TOOLTIP,
@@ -73,6 +76,7 @@ from infiniteprep.ui.library_import_model import (
     VERSION_LABEL,
     WINDOW_TITLE,
     format_conflict,
+    format_moved_count,
     format_pending,
     format_timestamp,
     format_version,
@@ -288,6 +292,7 @@ class LibraryImportDialog(QDialog):
         root_row.addWidget(self.root_edit)
         layout.addLayout(root_row)
         layout.addLayout(self._build_search_row(page))
+        layout.addWidget(QLabel(SEARCH_DEPTH_HINT, page))
         return page
 
     def _build_search_row(self, page: QWidget) -> QHBoxLayout:
@@ -296,7 +301,7 @@ class LibraryImportDialog(QDialog):
         self.search_edit.setToolTip(SEARCH_FOLDER_TOOLTIP)
         self.search_edit.setAccessibleName(SEARCH_FOLDER_LABEL)
         self.search_edit.setAccessibleDescription(SEARCH_FOLDER_TOOLTIP)
-        self.choose_search_btn.setAccessibleName(CHOOSE_SEARCH_FOLDER_TITLE)
+        self.choose_search_btn.setAccessibleName(CHOOSE_SEARCH_FOLDER_NAME)
         row = QHBoxLayout()
         row.addWidget(QLabel(SEARCH_FOLDER_LABEL, page))
         row.addWidget(self.search_edit)
@@ -421,6 +426,7 @@ class LibraryImportDialog(QDialog):
             if has_builder and not self._build_review_plan():
                 return
             self.steps.setCurrentIndex(STEP_REVIEW)
+            announce(self.moved_list, format_moved_count(self.moved_list.count()))
         self._apply_step_state(self.steps.currentIndex())
 
     def _build_review_plan(self) -> bool:

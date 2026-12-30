@@ -42,11 +42,13 @@ ROOT_LABEL: Final[str] = "Keep inside"
 ROOT_PLACEHOLDER: Final[str] = "The folder your music lives in"
 SEARCH_FOLDER_LABEL: Final[str] = "Look for moved files in"
 SEARCH_FOLDER_PLACEHOLDER: Final[str] = "Optional: a folder inside your music folder"
+SEARCH_DEPTH_HINT: Final[str] = "Looks in this folder and three levels below it."
 SEARCH_FOLDER_TOOLTIP: Final[str] = (
-    "Finds tracks that are already in your library but whose files moved. "
-    "Looks in this folder and three levels below it."
+    f"Finds tracks that are already in your library but whose files moved. {SEARCH_DEPTH_HINT}"
 )
 CHOOSE_FOLDER_BUTTON: Final[str] = "Choose folder..."
+# Voice control matches the spoken label, so the name starts with the words on the button.
+CHOOSE_SEARCH_FOLDER_NAME: Final[str] = "Choose folder for moved files"
 CHOOSE_SEARCH_FOLDER_TITLE: Final[str] = "Choose the folder for moved files"
 ADD_MAPPING_BUTTON: Final[str] = "Add mapping"
 REMOVE_MAPPING_BUTTON: Final[str] = "Remove"
@@ -131,6 +133,11 @@ def list_moved_files(relocations: Sequence[RelocationResult]) -> list[str]:
         for result in relocations
     ]
     return list(dict.fromkeys(lines))
+
+
+def format_moved_count(count: int) -> str:
+    """Return the number of found files as a sentence, or an empty text without one."""
+    return format_count(count, "moved file found", "moved files found") if count else ""
 
 
 def format_count(count: int, singular: str, plural: str) -> str:
