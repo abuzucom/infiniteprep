@@ -17,13 +17,14 @@ from infiniteprep.services.library_import import (
     FormatId,
     ImportedTrack,
     ImporterRegistry,
+    LibraryImportRequest,
     LibraryImportService,
     LocatedLibrary,
 )
 from infiniteprep.services.review_service import ReviewService
 from infiniteprep.ui import library_import_dialog as dialog_module
 from infiniteprep.ui import main_window as main_window_module
-from infiniteprep.ui.library_import_dialog import STEP_MAP, LibraryImportDialog
+from infiniteprep.ui.library_import_dialog import STEP_MAP, STEP_REVIEW, LibraryImportDialog
 from infiniteprep.ui.main_window import MainWindow
 from tests.fixtures.audio_factory import create_wav_fixture
 from tests.fixtures.memory_settings import MemorySettingsManager
@@ -86,27 +87,85 @@ def refuse_plan(*_args: object) -> None:
     raise AssertionError("The dialog must not build a plan.")
 
 
+def move_known_track(repository: Repository, music: Path) -> tuple[Path, Path]:
+    """Import one track, move its file to a subfolder, and return both paths."""
+    old_path = create_wav_fixture(music / "song.wav", duration_sec=0.5)
+    ImportService(repository, MetadataTagAdapter()).import_paths([old_path])
+    moved_folder = music / "sorted"
+    moved_folder.mkdir()
+    return old_path, old_path.rename(moved_folder / "song.wav")
+
+
+def build_service(repository: Repository, source_paths: list[Path]) -> LibraryImportService:
+    """Return an import service whose Traktor library names the source paths."""
+    tracks = tuple(ImportedTrack(source_path=str(path)) for path in source_paths)
+    registry = ImporterRegistry()
+    registry.register(FakeImporter(tracks, FormatId.TRAKTOR))
+    return LibraryImportService(repository, registry=registry)
+
+
+def open_review_step(
+    qtbot: Any, library: LocatedLibrary, music: Path, service: LibraryImportService
+) -> LibraryImportDialog:
+    """Search the whole music folder and open the dialog on the Review step."""
+
+    def build_plan(_library: LocatedLibrary, _mappings: object, root_text: str) -> Any:
+        return service.build_plan(
+            LibraryImportRequest(
+                source_path=library.file_path,
+                format_id=library.format_id,
+                root=Path(root_text),
+                relocation_root=dialog.search_folder(),
+            )
+        )
+
+    dialog = open_map_step(qtbot, library, music, build_plan)
+    dialog.search_edit.setText(str(music))
+    dialog.next_btn.click()
+    assert dialog.steps.currentIndex() == STEP_REVIEW
+    return dialog
+
+
+def test_review_lists_found_files(qtbot: Any, music: Path, library: LocatedLibrary) -> None:
+    """The Review step names the old and the new path. A repeated track adds no second line."""
+    repository = Repository(DatabaseManager(":memory:"))
+    old_path, new_path = move_known_track(repository, music)
+    service = build_service(repository, [old_path, old_path])
+
+    dialog = open_review_step(qtbot, library, music, service)
+
+    lines = [dialog.moved_list.item(row).text() for row in range(dialog.moved_list.count())]
+    assert lines == [f"{old_path} is now at {new_path}"]
+    assert not dialog.moved_group.isHidden()
+    assert dialog.unresolved_list.count() == 0
+
+
+def test_review_hides_empty_moved_list(qtbot: Any, music: Path, library: LocatedLibrary) -> None:
+    """The Review step shows no list of moved files when every file sits in place."""
+    repository = Repository(DatabaseManager(":memory:"))
+    track = create_wav_fixture(music / "song.wav", duration_sec=0.5)
+    service = build_service(repository, [track])
+
+    dialog = open_review_step(qtbot, library, music, service)
+
+    assert dialog.moved_list.count() == 0
+    assert dialog.moved_group.isHidden()
+
+
 def test_import_finds_moved_file(
     qtbot: Any, music: Path, library: LocatedLibrary, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The main window finds a moved track in the chosen folder and updates its path."""
-    old_path = create_wav_fixture(music / "song.wav", duration_sec=0.5)
     repository = Repository(DatabaseManager(":memory:"))
-    import_service = ImportService(repository, MetadataTagAdapter())
-    import_service.import_paths([old_path])
-    moved_folder = music / "sorted"
-    moved_folder.mkdir()
-    new_path = old_path.rename(moved_folder / "song.wav")
-    registry = ImporterRegistry()
-    registry.register(FakeImporter((ImportedTrack(source_path=str(old_path)),), FormatId.TRAKTOR))
+    old_path, new_path = move_known_track(repository, music)
     settings = MemorySettingsManager()
     monkeypatch.setattr(main_window_module, "SettingsManager", lambda: settings)
     monkeypatch.setattr(main_window_module, "find_installed_libraries", lambda *_args: [library])
     window = MainWindow(
         repository=repository,
-        import_service=import_service,
+        import_service=ImportService(repository, MetadataTagAdapter()),
         review_service=ReviewService(repository),
-        library_import_service=LibraryImportService(repository, registry=registry),
+        library_import_service=build_service(repository, [old_path]),
     )
     qtbot.addWidget(window)
 
@@ -114,7 +173,7 @@ def test_import_finds_moved_file(
         dialog.found_list.setCurrentRow(0)
         dialog.next_btn.click()
         dialog.root_edit.setText(str(music))
-        dialog.search_edit.setText(str(moved_folder))
+        dialog.search_edit.setText(str(new_path.parent))
         dialog.next_btn.click()
         dialog.commit_btn.click()
         return int(QDialog.DialogCode.Accepted)
