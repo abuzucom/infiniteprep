@@ -10,7 +10,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 
 - The library database stores saved and candidate cues. A cue holds a position, an optional name, an optional color, and its source. A hot cue also holds its slot. Schema migration 10 adds the table. Older app versions refuse a library after this step.
-- `domain/cue_colors.py` holds the eight rekordbox colors for hot cues and memory cues. The app and the database both refuse any other color.
+- `domain/cue_colors.py` holds the rekordbox cue colors. Memory cues take eight named colors. Hot cues take 62 numbered shades. The app and the database both refuse any other color.
 - `services/cue_edits.py` connects cues to the edit lifecycle. Drafts, undo, and redo of cue edits survive a restart. One undo returns an accepted candidate to the review list.
 - An accepted hot cue replaces the saved hot cue in its slot. Every other saved cue stays.
 - `tests/unit/test_cue_storage.py`, `tests/unit/test_cue_write_safety.py`, `tests/unit/test_cue_edits.py`, and `tests/unit/test_cue_colors.py` cover the storage, the edits, and the palette.

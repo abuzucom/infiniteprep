@@ -10,7 +10,7 @@ from enum import StrEnum
 from itertools import pairwise
 from typing import Any, Final
 
-from infiniteprep.domain.cue_colors import CueColor
+from infiniteprep.domain.cue_colors import CueColor, HotCueColor
 from infiniteprep.domain.enums import (
     WRITE_SUPPORTED_FORMATS,
     ApprovalOrigin,
@@ -288,7 +288,8 @@ class CuePoint:
     slot: int | None = None
     # None means that the cue has no name or no color.
     name: str | None = None
-    color: CueColor | None = None
+    # A memory cue takes a CueColor. A hot cue takes a HotCueColor.
+    color: CueColor | HotCueColor | None = None
     source: CueSource = CueSource.MANUAL
 
     def __post_init__(self) -> None:
@@ -304,12 +305,20 @@ class CuePoint:
         object.__setattr__(self, "position_seconds", float(self.position_seconds) + 0.0)
         if self.name is not None and not self.name.strip():
             raise ValueError("A cue name must not be blank. Pass None for a cue without a name.")
-        if self.color is not None:
-            object.__setattr__(self, "color", CueColor(self.color))
+        self._check_color()
         if self.kind is CueKind.MEMORY and self.slot is not None:
             raise ValueError("A memory cue has no hot cue slot.")
         if self.kind is CueKind.HOT and (self.slot is None or self.slot < 0):
             raise ValueError("A hot cue needs a slot number from zero up.")
+
+    def _check_color(self) -> None:
+        """Reject a color that rekordbox cannot store on this kind of cue."""
+        if self.color is None:
+            return
+        if self.kind is CueKind.MEMORY:
+            object.__setattr__(self, "color", CueColor(self.color))
+        elif not isinstance(self.color, HotCueColor):
+            raise ValueError("A hot cue takes one of the numbered hot cue colors.")
 
 
 @dataclass(frozen=True)

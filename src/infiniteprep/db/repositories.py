@@ -15,7 +15,7 @@ from typing import Any, Final
 from infiniteprep.db.collections import CollectionRepository
 from infiniteprep.db.connection import DatabaseManager
 from infiniteprep.db.edits import EditRepository
-from infiniteprep.domain.cue_colors import CueColor
+from infiniteprep.domain.cue_colors import read_cue_color
 from infiniteprep.domain.enums import (
     ApprovalOrigin,
     AudioFormat,
@@ -732,7 +732,7 @@ class Repository:
                 str(cue.kind),
                 cue.slot,
                 cue.name,
-                None if cue.color is None else str(cue.color),
+                None if cue.color is None else cue.color.rekordbox_id,
                 str(cue.source),
             )
             for state, members in (
@@ -1220,13 +1220,14 @@ class Repository:
 
     @staticmethod
     def _row_to_cue(row: Any) -> CuePoint:
+        kind = CueKind(row["kind"])
         return CuePoint(
             id=row["id"],
             position_seconds=row["position_seconds"],
-            kind=CueKind(row["kind"]),
+            kind=kind,
             slot=row["slot"],
             name=row["name"],
-            color=CueColor(row["color"]) if row["color"] is not None else None,
+            color=read_cue_color(kind, row["color"]),
             source=CueSource(row["source"]),
         )
 

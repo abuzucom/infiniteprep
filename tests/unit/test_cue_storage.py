@@ -16,7 +16,7 @@ from infiniteprep.db.migrations import MIGRATIONS, m0009_edit_lifecycle
 from infiniteprep.db.migrations.backup import read_backup_version
 from infiniteprep.db.migrations.runner import migrate_database
 from infiniteprep.db.repositories import Repository
-from infiniteprep.domain.cue_colors import CueColor
+from infiniteprep.domain.cue_colors import HOT_CUE_COLOR_COUNT, CueColor, HotCueColor
 from infiniteprep.domain.enums import CueKind, CueSource
 from infiniteprep.domain.models import CuePoint, CueSet
 from tests.fixtures.fake_edit_feature import FILE_ID, OTHER_FILE_ID, add_track
@@ -29,7 +29,7 @@ HOT_CUE = CuePoint(
     kind=CueKind.HOT,
     slot=0,
     name="Drop \u266b",
-    color=CueColor.AQUA,
+    color=HotCueColor(9),
     source=CueSource.IMPORTED,
 )
 MEMORY_CUE = CuePoint(id="memory-1", position_seconds=0.0, name="Intro", color=CueColor.PINK)
@@ -40,7 +40,7 @@ CANDIDATE = CuePoint(
     kind=CueKind.HOT,
     slot=0,
     name="Breakdown",
-    color=CueColor.PURPLE,
+    color=HotCueColor(62),
     source=CueSource.TEMPLATE,
 )
 FULL_SET = CueSet(saved=(MEMORY_CUE, HOT_CUE, PLAIN_CUE), candidates=(CANDIDATE,))
@@ -71,13 +71,14 @@ def test_cues_survive_restart(tmp_path: Path) -> None:
         assert Repository(db).get_cues(FILE_ID) == FULL_SET
 
 
-@pytest.mark.parametrize("color", list(CueColor))
-@pytest.mark.parametrize(("kind", "slot"), [(CueKind.HOT, 3), (CueKind.MEMORY, None)])
-def test_every_color_fits_kind(
-    repo: Repository, color: CueColor, kind: CueKind, slot: int | None
-) -> None:
-    """Hot cues and memory cues both store each color of the one palette."""
-    cues = CueSet(saved=(replace(PLAIN_CUE, kind=kind, slot=slot, color=color),))
+def test_every_color_reads_back(repo: Repository) -> None:
+    """Each hot cue shade and each memory cue color returns exactly as stored."""
+    hot_cues = [
+        replace(HOT_CUE, id=f"hot-{code}", slot=code, color=HotCueColor(code))
+        for code in range(1, HOT_CUE_COLOR_COUNT + 1)
+    ]
+    memory_cues = [replace(PLAIN_CUE, id=color.value, color=color) for color in CueColor]
+    cues = CueSet(saved=(*hot_cues, *memory_cues))
 
     repo.replace_cues(FILE_ID, cues)
 
@@ -90,12 +91,28 @@ def test_model_rejects_unknown_color() -> None:
         replace(PLAIN_CUE, color="chartreuse")
 
 
+@pytest.mark.parametrize(("cue", "color"), [(PLAIN_CUE, HotCueColor(1)), (HOT_CUE, CueColor.RED)])
+def test_color_must_fit_kind(cue: CuePoint, color: CueColor | HotCueColor) -> None:
+    """Neither cue kind takes a color from the set of the other kind."""
+    with pytest.raises(ValueError, match=r"CueColor|hot cue color"):
+        replace(cue, color=color)
+
+
 @pytest.mark.parametrize(
     ("kind", "slot", "color"),
-    [("memory", None, "chartreuse"), ("hot", None, "red"), ("memory", 1, "red"), ("hot", -1, None)],
+    [
+        ("memory", None, "red"),
+        ("memory", None, 0),
+        ("memory", None, 9),
+        ("memory", None, 2.5),
+        ("hot", 0, 63),
+        ("hot", None, 1),
+        ("memory", 1, 1),
+        ("hot", -1, None),
+    ],
 )
 def test_database_rejects_bad_rows(
-    repo: Repository, kind: str, slot: int | None, color: str | None
+    repo: Repository, kind: str, slot: int | None, color: str | float | None
 ) -> None:
     """The table refuses a value that the app cannot read back."""
     conn = repo.db.connect()

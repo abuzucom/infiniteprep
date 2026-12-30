@@ -10,7 +10,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from infiniteprep.db.repositories import Repository
-from infiniteprep.domain.cue_colors import CueColor
+from infiniteprep.domain.cue_colors import read_cue_color
 from infiniteprep.domain.enums import CueKind, CueSource
 from infiniteprep.domain.models import CuePoint, CueSet
 from infiniteprep.services.edit_lifecycle import EditFeature, Payload
@@ -23,19 +23,20 @@ def _encode_cue(cue: CuePoint) -> Payload:
         "kind": cue.kind.value,
         "slot": cue.slot,
         "name": cue.name,
-        "color": None if cue.color is None else cue.color.value,
+        "color": None if cue.color is None else cue.color.rekordbox_id,
         "source": cue.source.value,
     }
 
 
 def _decode_cue(data: Mapping[str, Any]) -> CuePoint:
+    kind = CueKind(data["kind"])
     return CuePoint(
         id=data["id"],
         position_seconds=data["position_seconds"],
-        kind=CueKind(data["kind"]),
+        kind=kind,
         slot=data["slot"],
         name=data["name"],
-        color=None if data["color"] is None else CueColor(data["color"]),
+        color=read_cue_color(kind, data["color"]),
         source=CueSource(data["source"]),
     )
 

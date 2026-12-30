@@ -9,7 +9,7 @@ import pytest
 
 from infiniteprep.db.connection import DatabaseManager
 from infiniteprep.db.repositories import Repository
-from infiniteprep.domain.cue_colors import CueColor
+from infiniteprep.domain.cue_colors import CueColor, HotCueColor
 from infiniteprep.domain.enums import CueKind
 from infiniteprep.domain.models import CuePoint, CueSet
 from infiniteprep.services.cue_edits import CueFeature, decode_cues, encode_cues
@@ -18,7 +18,7 @@ from tests.fixtures.fake_edit_feature import FILE_ID, add_track
 
 SAVED = CuePoint(id="saved", position_seconds=8, name="Intro", color=CueColor.GREEN)
 CANDIDATE = CuePoint(
-    id="candidate", position_seconds=4.5, kind=CueKind.HOT, slot=1, color=CueColor.RED
+    id="candidate", position_seconds=4.5, kind=CueKind.HOT, slot=1, color=HotCueColor(42)
 )
 BEFORE = CueSet(saved=(SAVED,), candidates=(CANDIDATE,))
 AFTER = BEFORE.accept_candidate(CANDIDATE.id)
@@ -36,14 +36,15 @@ def test_cue_payload_round_trips() -> None:
     assert decode_cues(None) == CueSet()
 
 
-@pytest.mark.parametrize("color", ["chartreuse", "RED", ""])
-def test_payload_rejects_unknown_color(color: str) -> None:
+@pytest.mark.parametrize("cue_list", ["saved", "candidates"])
+@pytest.mark.parametrize("color", ["red", 0, 63, 2.5, True])
+def test_payload_rejects_unknown_color(cue_list: str, color: object) -> None:
     """A stored payload with a color outside the palette never becomes a cue."""
     payload = encode_cues(BEFORE)
     assert payload is not None
-    payload["saved"][0]["color"] = color
+    payload[cue_list][0]["color"] = color
 
-    with pytest.raises(ValueError, match="CueColor"):
+    with pytest.raises(ValueError, match="color"):
         decode_cues(payload)
 
 

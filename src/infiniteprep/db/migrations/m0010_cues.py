@@ -11,6 +11,7 @@ ROW_COUNT_QUERIES: Final[dict[str, str]] = {
 STATEMENTS: Final = (
     # The key leaves out the state. An accepted candidate keeps its ID, so one ID never names
     # a saved cue and a candidate at once. slot counts hot cues from zero. Memory cues have none.
+    # color holds a rekordbox ID: 1 to 8 on a memory cue and 1 to 62 on a hot cue.
     """CREATE TABLE cues (
         file_id TEXT NOT NULL REFERENCES file_assets(id) ON DELETE CASCADE,
         id TEXT NOT NULL,
@@ -19,13 +20,12 @@ STATEMENTS: Final = (
         kind TEXT NOT NULL CHECK (kind IN ('hot', 'memory')),
         slot INTEGER,
         name TEXT,
-        color TEXT CHECK (color IN (
-            'pink', 'red', 'orange', 'yellow', 'green', 'aqua', 'blue', 'purple'
-        )),
+        color INTEGER CHECK (typeof(color) IN ('integer', 'null')),
         source TEXT NOT NULL CHECK (source IN ('analyzed', 'imported', 'manual', 'template')),
         PRIMARY KEY (file_id, id),
         CHECK ((kind = 'hot' AND slot IS NOT NULL AND slot >= 0)
-            OR (kind = 'memory' AND slot IS NULL))
+            OR (kind = 'memory' AND slot IS NULL)),
+        CHECK (color IS NULL OR color BETWEEN 1 AND CASE kind WHEN 'hot' THEN 62 ELSE 8 END)
     )""",
     # A player holds one hot cue per slot. Candidates can compete for a slot until review.
     """CREATE UNIQUE INDEX cues_saved_slot
