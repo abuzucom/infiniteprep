@@ -226,4 +226,4 @@ def test_search_field_has_accessible_name(qtbot: Any, music: Path, library: Loca
     dialog = open_map_step(qtbot, library, music, refuse_plan)
 
     assert dialog.search_edit.accessibleName() == "Look for moved files in"
-    assert dialog.choose_search_btn.accessibleName() == "Choose the folder for moved files"
+    assert dialog.choose_search_btn.accessibleName() == "Choose folder for moved files"
