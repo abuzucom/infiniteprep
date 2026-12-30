@@ -293,6 +293,9 @@ class CuePoint:
 
     def __post_init__(self) -> None:
         """Reject a cue that no player can hold."""
+        # Plain text equals an enum value but fails the identity checks below.
+        object.__setattr__(self, "kind", CueKind(self.kind))
+        object.__setattr__(self, "source", CueSource(self.source))
         if not self.id:
             raise ValueError("A cue needs an ID.")
         if not math.isfinite(self.position_seconds) or self.position_seconds < 0:
@@ -313,7 +316,8 @@ class CuePoint:
 class CueSet:
     """The saved cues of one track and the candidates that wait for a review.
 
-    Both lists stay in time order.
+    Both lists stay in time order. A candidate can name a slot that a saved cue or another
+    candidate holds.
     """
 
     saved: tuple[CuePoint, ...] = ()
@@ -343,7 +347,11 @@ class CueSet:
         accepted = next((cue for cue in self.candidates if cue.id == cue_id), None)
         if accepted is None:
             raise LookupError("The track holds no candidate cue with this ID. Reload the cues.")
-        kept = (cue for cue in self.saved if cue.slot is None or cue.slot != accepted.slot)
+        kept = (
+            cue
+            for cue in self.saved
+            if accepted.kind is CueKind.MEMORY or cue.slot != accepted.slot
+        )
         waiting = (cue for cue in self.candidates if cue.id != cue_id)
         return CueSet((*kept, accepted), tuple(waiting))
 

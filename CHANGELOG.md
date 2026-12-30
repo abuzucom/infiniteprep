@@ -13,7 +13,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `domain/cue_colors.py` holds the eight rekordbox colors for hot cues and memory cues. The app and the database both refuse any other color.
 - `services/cue_edits.py` connects cues to the edit lifecycle. Drafts, undo, and redo of cue edits survive a restart. One undo returns an accepted candidate to the review list.
 - An accepted hot cue replaces the saved hot cue in its slot. Every other saved cue stays.
-- `tests/unit/test_cue_storage.py`, `tests/unit/test_cue_edits.py`, and `tests/unit/test_cue_colors.py` cover the storage, the edits, and the palette.
+- `tests/unit/test_cue_storage.py`, `tests/unit/test_cue_write_safety.py`, `tests/unit/test_cue_edits.py`, and `tests/unit/test_cue_colors.py` cover the storage, the edits, and the palette.
 - `tests/unit/test_edit_history_without_draft.py` covers a save and a discard without a draft after an outside change.
 - `tests/test_dmg_eject.py` runs the mount and eject part of the macOS DMG test with fake tools.
 

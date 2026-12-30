@@ -713,7 +713,10 @@ class Repository:
         This write adds no undo step. An editor goes through the edit lifecycle.
         """
         if getattr(self._batch_state, "active", False):
-            self._write_cues(file_id, cues)
+            # A caller can catch the error and commit its batch. The savepoint returns the
+            # deleted rows first.
+            with RepositoryBatch(self.db.connect()).savepoint():
+                self._write_cues(file_id, cues)
             return
         with self.batch(immediate=True):
             self._write_cues(file_id, cues)
