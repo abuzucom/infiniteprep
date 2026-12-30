@@ -297,19 +297,22 @@ class CuePoint:
         # Plain text equals an enum value but fails the identity checks below.
         object.__setattr__(self, "kind", CueKind(self.kind))
         object.__setattr__(self, "source", CueSource(self.source))
-        if not self.id:
-            raise ValueError("A cue needs an ID.")
-        if not math.isfinite(self.position_seconds) or self.position_seconds < 0:
+        if not isinstance(self.id, str) or not self.id.strip():
+            raise ValueError("A cue needs a text ID.")
+        # Python counts a bool as a number.
+        position = self.position_seconds
+        is_number = isinstance(position, (int, float)) and not isinstance(position, bool)
+        if not is_number or not math.isfinite(position) or position < 0:
             raise ValueError("A cue position must be a finite number of seconds from zero up.")
         # The database returns a float without a negative zero. Equal cues need the same form.
-        object.__setattr__(self, "position_seconds", float(self.position_seconds) + 0.0)
-        if self.name is not None and not self.name.strip():
-            raise ValueError("A cue name must not be blank. Pass None for a cue without a name.")
+        object.__setattr__(self, "position_seconds", float(position) + 0.0)
+        if self.name is not None and (not isinstance(self.name, str) or not self.name.strip()):
+            raise ValueError("A cue name must be text and not blank. Pass None for no name.")
         self._check_color()
         if self.kind is CueKind.MEMORY and self.slot is not None:
             raise ValueError("A memory cue has no hot cue slot.")
-        if self.kind is CueKind.HOT and (self.slot is None or self.slot < 0):
-            raise ValueError("A hot cue needs a slot number from zero up.")
+        if self.kind is CueKind.HOT and (type(self.slot) is not int or self.slot < 0):
+            raise ValueError("A hot cue needs a whole slot number from zero up.")
 
     def _check_color(self) -> None:
         """Reject a color that rekordbox cannot store on this kind of cue."""

@@ -12,13 +12,18 @@ STATEMENTS: Final = (
     # The key leaves out the state. An accepted candidate keeps its ID, so one ID never names
     # a saved cue and a candidate at once. slot counts hot cues from zero. Memory cues have none.
     # color holds a rekordbox ID: 1 to 8 on a memory cue and 1 to 62 on a hot cue.
+    # SQLite keeps text in a number column, and text sorts above every number. The typeof checks
+    # refuse it. SQLite reads 9e999 as infinity.
     """CREATE TABLE cues (
         file_id TEXT NOT NULL REFERENCES file_assets(id) ON DELETE CASCADE,
         id TEXT NOT NULL,
         state TEXT NOT NULL CHECK (state IN ('candidate', 'saved')),
-        position_seconds REAL NOT NULL CHECK (position_seconds >= 0),
+        position_seconds REAL NOT NULL CHECK (
+            typeof(position_seconds) = 'real'
+            AND position_seconds >= 0 AND position_seconds < 9e999
+        ),
         kind TEXT NOT NULL CHECK (kind IN ('hot', 'memory')),
-        slot INTEGER,
+        slot INTEGER CHECK (typeof(slot) IN ('integer', 'null')),
         name TEXT,
         color INTEGER CHECK (typeof(color) IN ('integer', 'null')),
         source TEXT NOT NULL CHECK (source IN ('analyzed', 'imported', 'manual', 'template')),
