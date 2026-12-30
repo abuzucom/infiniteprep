@@ -5,7 +5,7 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.109.3] (2026-12-30)
+## [0.109.4] (2026-12-30)
 
 ### Added
 
@@ -14,7 +14,9 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- The version advances from 0.109.1 to 0.109.3 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+- The five persona review pins move from `agents-personas` 1.0.0 to 1.20.8. A model reply that stays invalid after the retry now records `NEEDS-HUMAN` with the rejection reason. The run no longer ends without a verdict.
+- A persona review that fails before a verdict now posts a warning and a neutral check. The 1.0.0 check failed in that case.
+- The version advances from 0.109.1 to 0.109.4 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
 
 ### Fixed
 

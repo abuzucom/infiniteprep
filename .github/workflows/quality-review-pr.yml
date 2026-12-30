@@ -136,10 +136,10 @@ jobs:
     if: >-
       ${{ !cancelled() && needs.resolve.outputs.found == 'true' &&
       needs.classify.outputs.change_class != 'docs' }}
-    # agents-personas 1.0.0. Keep the uses: pin and personas_ref on the same commit.
-    uses: abuzucom/agents-personas/.github/workflows/euler-quality-review.yml@1649e5c9710fd85d6cca12006e344af27a5404a6
+    # agents-personas 1.20.8. Keep the uses: pin and personas_ref on the same commit.
+    uses: abuzucom/agents-personas/.github/workflows/euler-quality-review.yml@4b2624956d78c5bdbc9c3c9671e514bb90273bb6
     with:
-      personas_ref: "1649e5c9710fd85d6cca12006e344af27a5404a6"
+      personas_ref: "4b2624956d78c5bdbc9c3c9671e514bb90273bb6"
       pr_number: ${{ needs.resolve.outputs.number }}
       base_sha: ${{ needs.resolve.outputs.base_sha }}
       head_sha: ${{ needs.resolve.outputs.head_sha }}
