@@ -511,7 +511,21 @@ jobs:
           mkdir -p "$mount"
           hdiutil attach -readonly -nobrowse -mountpoint "$mount" \
             "dist/InfinitePrep-$version-macos-arm64.dmg"
-          trap 'hdiutil detach "$mount"' EXIT
+          # Another process can keep the image busy for a short time after the
+          # app exits, so the eject retries. A stuck image still fails the step.
+          eject_dmg() {
+            for attempt in 1 2 3 4 5; do
+              if hdiutil detach "$mount"; then
+                return 0
+              fi
+              echo "Eject attempt $attempt failed."
+              sleep 5
+            done
+            echo 'The DMG stays busy. These processes use it:'
+            lsof "$mount" || true
+            return 1
+          }
+          trap eject_dmg EXIT
           app="$mount/InfinitePrep.app"
           test -L "$mount/Applications"
           test "$(readlink "$mount/Applications")" = /Applications

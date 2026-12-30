@@ -13,6 +13,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `tests/unit/test_library_import_search_folder.py` covers the folder for moved files.
 - `tests/unit/test_playback_freeze_watch.py` covers a slow start and a frozen cycle of the freeze probe.
 - `tests/unit/test_edit_history_without_draft.py` covers a save and a discard without a draft after an outside change.
+- `tests/test_dmg_eject.py` runs the mount and eject part of the macOS DMG test with fake tools.
 
 ### Changed
 
@@ -23,6 +24,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 
 - A save or a discard without a draft leaves the edit history alone. Both calls replaced the step that redo holds after an outside change.
+- The macOS package build tries up to five times to eject the tested DMG. One busy moment no longer fails the build. A DMG that stays busy still fails the build, and the log lists the processes that use it.
 
 ## [0.109.1] (2026-12-29)
 
