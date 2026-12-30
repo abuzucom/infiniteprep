@@ -426,7 +426,9 @@ class LibraryImportDialog(QDialog):
             if has_builder and not self._build_review_plan():
                 return
             self.steps.setCurrentIndex(STEP_REVIEW)
-            announce(self.moved_list, format_moved_count(self.moved_list.count()))
+            moved_count = self.moved_list.count()
+            if moved_count:
+                announce(self.moved_list, format_moved_count(moved_count))
         self._apply_step_state(self.steps.currentIndex())
 
     def _build_review_plan(self) -> bool:

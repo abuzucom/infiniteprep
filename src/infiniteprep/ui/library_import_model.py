@@ -136,8 +136,8 @@ def list_moved_files(relocations: Sequence[RelocationResult]) -> list[str]:
 
 
 def format_moved_count(count: int) -> str:
-    """Return the number of found files as a sentence, or an empty text without one."""
-    return format_count(count, "moved file found", "moved files found") if count else ""
+    """Return the announcement for the number of found files."""
+    return format_count(count, "moved file found", "moved files found")
 
 
 def format_count(count: int, singular: str, plural: str) -> str:
