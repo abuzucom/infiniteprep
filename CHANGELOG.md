@@ -5,15 +5,20 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.109.2] (2026-12-30)
+## [0.110.0] (2026-12-30)
 
 ### Added
 
+- **Import DJ Library** has an optional folder for moved files in the step that maps the paths. The import finds library tracks there and updates each path. A folder outside the music folder gets a message.
+- `tests/unit/test_library_import_search_folder.py` covers the folder for moved files.
+- `tests/unit/test_playback_freeze_watch.py` covers a slow start and a frozen cycle of the freeze probe.
 - `tests/unit/test_edit_history_without_draft.py` covers a save and a discard without a draft after an outside change.
 
 ### Changed
 
-- The version advances from 0.109.1 to 0.109.2 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+- The version advances from 0.109.1 to 0.110.0 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+- The status index test plans the statement that the repository runs.
+- The playback freeze probe gets 90 seconds to reach its first cycle. The limit for each cycle stays at 45 seconds.
 
 ### Fixed
 

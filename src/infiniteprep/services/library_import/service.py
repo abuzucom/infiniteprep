@@ -417,6 +417,29 @@ def _root_problem(root: Path) -> str:
     return ""
 
 
+def find_search_folder_problem(search_folder: Path, root: Path) -> str:
+    """Return the reason a folder cannot serve the search for moved files, or an empty text.
+
+    A found file must sit inside the root, so the folder must sit there too. A
+    root with a problem of its own gets no message here, because build_plan
+    reports that problem.
+    """
+    if _root_problem(root):
+        return ""
+    if not search_folder.is_absolute():
+        return f"The search folder {search_folder} is not an absolute path."
+    if is_link_or_junction(search_folder):
+        return f"The search folder {search_folder} is a link. Choose the folder it points to."
+    if not search_folder.is_dir():
+        return f"The search folder {search_folder} does not exist or is not a folder."
+    if resolve_inside_root(search_folder, root) is None:
+        return (
+            f"The search folder {search_folder} is outside the music folder {root}. "
+            "Choose a folder inside it."
+        )
+    return ""
+
+
 def _failed_result(request: LibraryImportRequest, problem: str) -> LibraryImportResult:
     """Return the result of an import that cannot run.
 
