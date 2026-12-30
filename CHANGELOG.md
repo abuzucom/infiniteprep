@@ -21,6 +21,8 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The version advances from 0.109.1 to 0.110.0 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
 - The status index test plans the statement that the repository runs.
 - The playback freeze probe gets 90 seconds to reach its first cycle. The limit for each cycle stays at 45 seconds.
+- The five persona review pins move from `agents-personas` 1.0.0 to 1.20.8. The 1.20.8 engine records `NEEDS-HUMAN` with the rejection reason for a model reply that stays invalid after the retry. The 1.0.0 engine ended that run without a verdict.
+- The 1.20.8 workflow posts a warning and a neutral check for a review that fails before a verdict. The 1.0.0 check failed in that case. A `BLOCK` verdict still fails the check.
 
 ### Fixed
 
