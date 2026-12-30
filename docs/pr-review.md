@@ -113,7 +113,7 @@ complete diff.
 
 A reply that stays invalid after one retry also records `NEEDS-HUMAN`. A run
 that fails before a verdict warns and concludes neutral. Neither result blocks
-a merge.
+a merge. A `BLOCK` verdict still fails the check.
 
 A neutral review check is inconclusive. It is not evidence of a clean review.
 A person must read the review comment and assess the change before merge.
