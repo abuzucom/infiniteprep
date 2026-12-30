@@ -10,6 +10,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 
 - **Import DJ Library** has an optional folder for moved files in the step that maps the paths. The import finds library tracks there and updates each path. A folder outside the music folder gets a message.
+- The review step of **Import DJ Library** lists the old and the new path of each moved file that the search found.
 - `tests/unit/test_library_import_search_folder.py` covers the folder for moved files.
 - `tests/unit/test_playback_freeze_watch.py` covers a slow start and a frozen cycle of the freeze probe.
 - `tests/unit/test_edit_history_without_draft.py` covers a save and a discard without a draft after an outside change.

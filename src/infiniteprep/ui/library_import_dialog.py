@@ -55,6 +55,7 @@ from infiniteprep.ui.library_import_model import (
     EMPTY_LIST_TEXT,
     FORMAT_LABEL,
     MODIFIED_LABEL,
+    MOVED_LABEL,
     NEXT_BUTTON,
     PATH_LABEL,
     PENDING_LABEL,
@@ -75,6 +76,7 @@ from infiniteprep.ui.library_import_model import (
     format_pending,
     format_timestamp,
     format_version,
+    list_moved_files,
 )
 
 DIALOG_WIDTH: Final[int] = 760
@@ -210,6 +212,12 @@ class LibraryImportDialog(QDialog):
         self.unresolved_list.clear()
         self.unresolved_list.addItems(unresolved_lines)
 
+    def set_moved(self, moved_lines: list[str]) -> None:
+        """Show the moved files the search found. An empty list hides the group."""
+        self.moved_list.clear()
+        self.moved_list.addItems(moved_lines)
+        self.moved_group.setVisible(bool(moved_lines))
+
     def _fill_found_list(self) -> None:
         """Add one row per located library the app can read."""
         self._shown = [library for library in self._libraries if self._can_read(library)]
@@ -301,6 +309,10 @@ class LibraryImportDialog(QDialog):
         layout = QVBoxLayout(page)
         layout.addWidget(self._titled_group(CONFLICT_LABEL, self.conflicts_list, page))
         layout.addWidget(self._titled_group(PENDING_LABEL, self.pending_list, page))
+        self.moved_list = QListWidget(page)
+        self.moved_group = self._titled_group(MOVED_LABEL, self.moved_list, page)
+        self.moved_group.hide()
+        layout.addWidget(self.moved_group)
         layout.addWidget(self._titled_group(UNRESOLVED_LABEL, self.unresolved_list, page))
         return page
 
@@ -439,6 +451,7 @@ class LibraryImportDialog(QDialog):
         )
         self.set_pending([format_pending_line(name) for name in result.pending_fields])
         self.set_unresolved(list(result.unresolved_paths))
+        self.set_moved(list_moved_files(result.relocations))
         self._pending_result = result
         return True
 
