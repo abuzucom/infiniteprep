@@ -65,7 +65,8 @@ class LibraryImportRequest:
 
     source_path is the library file to read. mappings are the prefix mappings
     the DJ defined. root is the folder every imported file must sit inside.
-    relocation_root is the folder the search for a moved file walks.
+    relocation_root is the folder the search for a moved file walks. It must sit
+    inside root, or build_plan refuses the request.
     """
 
     source_path: Path
@@ -135,10 +136,11 @@ class LibraryImportService:
         progress receives (track number, total, path) before each track. A true
         should_cancel raises OperationCancelledError before the next track.
 
-        A root that cannot hold an import stops the run before the plan
-        starts. The result names the problem and holds no change.
+        A root that cannot hold an import, or a search folder outside it, stops
+        the run before the plan starts. The result names the problem and holds
+        no change.
         """
-        problem = _root_problem(request.root)
+        problem = _folder_problem(request)
         if problem:
             return _failed_result(request, problem)
         library = self.read_library(request)
@@ -415,6 +417,14 @@ def _root_problem(root: Path) -> str:
     if not root.is_dir():
         return f"The import root {root} is not a folder."
     return ""
+
+
+def _folder_problem(request: LibraryImportRequest) -> str:
+    """Return the reason a folder of the request cannot be used, or an empty text."""
+    problem = _root_problem(request.root)
+    if problem or request.relocation_root is None:
+        return problem
+    return find_search_folder_problem(request.relocation_root, request.root)
 
 
 def find_search_folder_problem(search_folder: Path, root: Path) -> str:
