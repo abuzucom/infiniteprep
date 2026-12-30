@@ -130,6 +130,29 @@ class BeatGridSource(StrEnum):
     MANUAL = "manual"
 
 
+class CueKind(StrEnum):
+    """Whether a cue sits on a hot cue slot or marks a position only."""
+
+    HOT = "hot"
+    MEMORY = "memory"
+
+
+class CueState(StrEnum):
+    """Whether a cue belongs to the track or waits for a review."""
+
+    CANDIDATE = "candidate"
+    SAVED = "saved"
+
+
+class CueSource(StrEnum):
+    """Where a cue came from."""
+
+    ANALYZED = "analyzed"
+    IMPORTED = "imported"
+    MANUAL = "manual"
+    TEMPLATE = "template"
+
+
 class FieldName(StrEnum):
     ARTIST = "artist"
     TITLE = "title"

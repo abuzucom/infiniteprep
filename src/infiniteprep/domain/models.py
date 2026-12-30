@@ -3,18 +3,22 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
 from itertools import pairwise
 from typing import Any, Final
 
+from infiniteprep.domain.cue_colors import CueColor
 from infiniteprep.domain.enums import (
     WRITE_SUPPORTED_FORMATS,
     ApprovalOrigin,
     AudioFormat,
     BeatGridSource,
     BeatGridState,
+    CueKind,
+    CueSource,
     EntityType,
     GroupingBasis,
     KeyMode,
@@ -270,6 +274,78 @@ class BeatGrid:
         for value in (self.confidence, self.meter_confidence):
             if value is not None and not 0 <= value <= 1:
                 raise ValueError("A beat grid confidence must be between 0 and 1.")
+
+
+@dataclass(frozen=True)
+class CuePoint:
+    """One hot cue or memory cue, in seconds from the first decoded audio sample."""
+
+    # The ID stays the same through every edit and through an accept.
+    id: str
+    position_seconds: float
+    kind: CueKind = CueKind.MEMORY
+    # Hot cues count from zero, so 0 is hot cue A. A memory cue has no slot.
+    slot: int | None = None
+    # None means that the cue has no name or no color.
+    name: str | None = None
+    color: CueColor | None = None
+    source: CueSource = CueSource.MANUAL
+
+    def __post_init__(self) -> None:
+        """Reject a cue that no player can hold."""
+        if not self.id:
+            raise ValueError("A cue needs an ID.")
+        if not math.isfinite(self.position_seconds) or self.position_seconds < 0:
+            raise ValueError("A cue position must be a finite number of seconds from zero up.")
+        # The database returns a float without a negative zero. Equal cues need the same form.
+        object.__setattr__(self, "position_seconds", float(self.position_seconds) + 0.0)
+        if self.name is not None and not self.name.strip():
+            raise ValueError("A cue name must not be blank. Pass None for a cue without a name.")
+        if self.color is not None:
+            object.__setattr__(self, "color", CueColor(self.color))
+        if self.kind is CueKind.MEMORY and self.slot is not None:
+            raise ValueError("A memory cue has no hot cue slot.")
+        if self.kind is CueKind.HOT and (self.slot is None or self.slot < 0):
+            raise ValueError("A hot cue needs a slot number from zero up.")
+
+
+@dataclass(frozen=True)
+class CueSet:
+    """The saved cues of one track and the candidates that wait for a review.
+
+    Both lists stay in time order.
+    """
+
+    saved: tuple[CuePoint, ...] = ()
+    candidates: tuple[CuePoint, ...] = ()
+
+    def __post_init__(self) -> None:
+        """Sort both lists and reject a repeated ID or hot cue slot."""
+        for list_name in ("saved", "candidates"):
+            cues = sorted(getattr(self, list_name), key=lambda cue: (cue.position_seconds, cue.id))
+            object.__setattr__(self, list_name, tuple(cues))
+        cue_ids = [cue.id for cue in (*self.saved, *self.candidates)]
+        if len(set(cue_ids)) != len(cue_ids):
+            raise ValueError("Each cue of a track needs its own ID.")
+        slots = [cue.slot for cue in self.saved if cue.slot is not None]
+        if len(set(slots)) != len(slots):
+            raise ValueError("Each saved hot cue of a track needs its own cue slot.")
+
+    def with_candidates(self, candidates: Iterable[CuePoint]) -> CueSet:
+        """Return the set with new candidates in place of the earlier ones."""
+        return CueSet(self.saved, tuple(candidates))
+
+    def accept_candidate(self, cue_id: str) -> CueSet:
+        """Return the set with one candidate saved.
+
+        An accepted hot cue replaces the saved hot cue in its slot. Every other saved cue stays.
+        """
+        accepted = next((cue for cue in self.candidates if cue.id == cue_id), None)
+        if accepted is None:
+            raise LookupError("The track holds no candidate cue with this ID. Reload the cues.")
+        kept = (cue for cue in self.saved if cue.slot is None or cue.slot != accepted.slot)
+        waiting = (cue for cue in self.candidates if cue.id != cue_id)
+        return CueSet((*kept, accepted), tuple(waiting))
 
 
 @dataclass
