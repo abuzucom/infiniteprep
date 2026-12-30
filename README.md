@@ -129,8 +129,9 @@ output.
 - Python 3.11 or newer.
 - Git.
 - A desktop session. The application opens a Qt window.
-- The Qt XCB runtime libraries on Linux. On Debian and Ubuntu, install
-  `libxcb-cursor0`, `libxkbcommon-x11-0`, and `libegl1`.
+- The Qt runtime libraries on Linux. Qt Multimedia links libva. On Debian and
+  Ubuntu, install `libxcb-cursor0`, `libxkbcommon-x11-0`, `libegl1`, `libva2`,
+  and `libva-drm2`.
 
 The `soundfile` wheels bundle `libsndfile` on Windows, macOS, and x86_64
 Linux. Other platforms need the system `libsndfile` package.

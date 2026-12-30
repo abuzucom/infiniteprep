@@ -93,6 +93,8 @@ jobs:
             libxcb-xfixes0 \
             libfontconfig1 \
             libpulse0 \
+            libva2 \
+            libva-drm2 \
             libsndfile1 \
             xvfb
 

@@ -292,6 +292,8 @@ _internal/libssl.so.3
 _internal/libstdc++.so.6
 _internal/libsystemd.so.0
 _internal/libuuid.so.1
+_internal/libva-drm.so.2
+_internal/libva.so.2
 _internal/libvorbis.so.0
 _internal/libvorbisenc.so.2
 _internal/libxcb-cursor.so.0
