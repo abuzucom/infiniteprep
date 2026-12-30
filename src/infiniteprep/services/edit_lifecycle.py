@@ -169,10 +169,9 @@ class EditLifecycle:
     def save(self, file_id: str) -> EditState:
         """Write the draft to the feature and end the draft in one transaction."""
         with self._repository.batch(immediate=True):
-            if self._stored_position(file_id) is None:
-                return self._read_state(file_id)
-            position = self._sync(file_id)
-            if position.has_draft:
+            position = self._stored_position(file_id)
+            # Without a draft, the history stays as it is. The next edit adds an outside change.
+            if position is not None and position.has_draft:
                 self._store_saved(file_id, position, had_draft=True)
             return self._read_state(file_id)
 
@@ -182,10 +181,8 @@ class EditLifecycle:
         The saved state becomes a new history step. One undo then recovers the draft.
         """
         with self._repository.batch(immediate=True):
-            if self._stored_position(file_id) is None:
-                return self._read_state(file_id)
-            position = self._sync(file_id)
-            if position.has_draft:
+            position = self._stored_position(file_id)
+            if position is not None and position.has_draft:
                 position = self._append(file_id, position, self._read_saved_text(file_id))
                 self._set_position(file_id, EditPosition(position.current, position.current))
                 self._feature.write_draft(file_id, None)

@@ -5,6 +5,20 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.109.2] (2026-12-30)
+
+### Added
+
+- `tests/unit/test_edit_history_without_draft.py` covers a save and a discard without a draft after an outside change.
+
+### Changed
+
+- The version advances from 0.109.1 to 0.109.2 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+
+### Fixed
+
+- A save or a discard without a draft leaves the edit history alone. Both calls replaced the step that redo holds after an outside change.
+
 ## [0.109.1] (2026-12-29)
 
 ### Added
