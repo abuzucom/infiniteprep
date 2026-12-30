@@ -5,11 +5,24 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.109.1] (2026-12-29)
+## [0.109.2] (2026-12-30)
 
 ### Added
 
 - `tests/unit/test_edit_history_without_draft.py` covers a save and a discard without a draft after an outside change.
+
+### Changed
+
+- The version advances from 0.109.1 to 0.109.2 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+
+### Fixed
+
+- A save or a discard without a draft leaves the edit history alone. Both calls replaced the step that redo holds after an outside change.
+
+## [0.109.1] (2026-12-29)
+
+### Added
+
 - `services/edit_lifecycle.py` gives grid, cue, and phrase edits one lifecycle. It covers a draft mode, an immediate-save mode, undo, redo, save, discard, and a dry run of a save.
 - Schema migration 9 adds the `edit_states` and `edit_history` tables. Drafts and up to 200 undo steps per track and feature survive a restart.
 - `adapters/transcoder/output_check.py` checks each transcode output before the swap. It compares channels, sample rate, length, clipping, true peak, peak level, RMS level, waveform, and tags with the source.
@@ -23,16 +36,20 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `tests/unit/test_playback_freeze.py` repeats waveform seeks and stops in four processes and fails on a freeze.
 - `tests/unit/test_library_sort_reuse.py` covers sorts of the loaded rows and reloads after a change.
 - `tests/unit/test_history_restore_refresh.py` covers the library after a restore from **History**.
+- Linux needs the `libva2` and `libva-drm2` packages. Qt Multimedia 6.12.1 links both libraries. CI installs both packages. The Linux bundle carries both libraries.
+- `tests/test_linux_libva.py` covers the libva packages, the bundle allowlist, and the shared Qt release.
 
 ### Changed
 
 - A failed transcode check deletes the output, keeps the source, and records the cause in the change journal. An `_XDJ` copy that fails gets a journal entry too.
 - The version advances from 0.107.3 to 0.109.1 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
 - Schema migration 7 adds an index on the status of the change journal. Older app versions refuse a library after this step.
+- PySide6, PySide6-Addons, PySide6-Essentials, and shiboken6 move from 6.12.0 to 6.12.1. PySide6-Pdf and PySide6-WebEngine move to 6.12.1.140.
+- The Linux bundle drops `libQt6EglFsKmsGbmSupport.so.6`, a new library that only unused display plugins load.
+- The comment on the playback freeze fix in `audio_player.py` names PySide 6.12.1 next to 6.12.0.
 
 ### Fixed
 
-- A save or a discard without a draft leaves the edit history alone. Both calls replaced the step that redo holds after an outside change.
 - The search for unfinished file changes reads only the matching journal records instead of the whole journal.
 - A library import with a folder for moved files walks that folder once instead of once per moved track.
 - A stop of the playback no longer freezes the app. The UI thread and the audio thread could wait for each other.

@@ -56,6 +56,9 @@ SHARED_LIBRARY_MARKER: Final[str] = ".so"
 # QtConcurrent and QtDBus bindings. The Qt libraries under those bindings stay. On
 # Windows, dropping QML and Quick is a trial: the smoke check fails when the
 # FFmpeg playback plugin cannot load without them.
+# PySide6 6.12.1 adds libQt6EglFsKmsGbmSupport. It links both dropped EGLFS
+# libraries. Only libqeglfs-kms-integration.so links it, and the entry for
+# plugins/egldeviceintegrations/ in LINUX_UNUSED_PLUGIN_PATHS drops that plugin.
 # The theme package imports the Qt interface loader binding, and that binding links
 # the OpenGL widgets library. The app never imports the OpenGL bindings, so they
 # leave every bundle. The OpenGL libraries under them stay, because the interface
@@ -65,6 +68,7 @@ ORPHAN_QT_FILE_PREFIXES: Final[dict[str, tuple[str, ...]]] = {
         "libqt6pdf.so",
         "libqpdf.so",
         "libqt6eglfsdeviceintegration.so",
+        "libqt6eglfskmsgbmsupport.so",
         "libqt6eglfskmssupport.so",
         "qtconcurrent.abi3.so",
         "qtdbus.abi3.so",
