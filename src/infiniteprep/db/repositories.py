@@ -15,11 +15,15 @@ from typing import Any, Final
 from infiniteprep.db.collections import CollectionRepository
 from infiniteprep.db.connection import DatabaseManager
 from infiniteprep.db.edits import EditRepository
+from infiniteprep.domain.cue_colors import read_cue_color
 from infiniteprep.domain.enums import (
     ApprovalOrigin,
     AudioFormat,
     BeatGridSource,
     BeatGridState,
+    CueKind,
+    CueSource,
+    CueState,
     EntityType,
     GroupingBasis,
     KeyMode,
@@ -37,6 +41,8 @@ from infiniteprep.domain.models import (
     BeatMarker,
     CandidateMatch,
     ChangeRecord,
+    CuePoint,
+    CueSet,
     FieldProposal,
     FileAsset,
     ImportedLibrary,
@@ -690,6 +696,63 @@ class Repository:
         return {row["file_id"]: BeatGridSource(row["source"]) for row in rows}
 
     # ------------------------------------------------------------------
+    # Cues
+    # ------------------------------------------------------------------
+    def get_cues(self, file_id: str) -> CueSet:
+        """Return the saved cues and the candidates of a file. Both are empty when absent."""
+        conn = self.db.connect()
+        rows = conn.execute("SELECT * FROM cues WHERE file_id = ?", (file_id,)).fetchall()
+        cues: dict[CueState, list[CuePoint]] = {state: [] for state in CueState}
+        for row in rows:
+            cues[CueState(row["state"])].append(self._row_to_cue(row))
+        return CueSet(tuple(cues[CueState.SAVED]), tuple(cues[CueState.CANDIDATE]))
+
+    def replace_cues(self, file_id: str, cues: CueSet) -> None:
+        """Store a cue set in place of every cue of a file, in one transaction.
+
+        This write adds no undo step. An editor goes through the edit lifecycle.
+        """
+        if getattr(self._batch_state, "active", False):
+            # A caller can catch the error and commit its batch. The savepoint returns the
+            # deleted rows first.
+            with RepositoryBatch(self.db.connect()).savepoint():
+                self._write_cues(file_id, cues)
+            return
+        with self.batch(immediate=True):
+            self._write_cues(file_id, cues)
+
+    def _write_cues(self, file_id: str, cues: CueSet) -> None:
+        """Swap the cue rows of a file inside the caller's transaction."""
+        rows = [
+            (
+                file_id,
+                cue.id,
+                str(state),
+                cue.position_seconds,
+                str(cue.kind),
+                cue.slot,
+                cue.name,
+                None if cue.color is None else cue.color.rekordbox_id,
+                str(cue.source),
+            )
+            for state, members in (
+                (CueState.SAVED, cues.saved),
+                (CueState.CANDIDATE, cues.candidates),
+            )
+            for cue in members
+        ]
+        conn = self.db.connect()
+        conn.execute("DELETE FROM cues WHERE file_id = ?", (file_id,))
+        conn.executemany(
+            """
+            INSERT INTO cues (
+                file_id, id, state, position_seconds, kind, slot, name, color, source
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            rows,
+        )
+
+    # ------------------------------------------------------------------
     # Approved Fields & Locks
     # ------------------------------------------------------------------
     def upsert_approved_field(
@@ -1153,6 +1216,19 @@ class Repository:
             analyzer_name=row["analyzer_name"],
             analyzer_version=row["analyzer_version"],
             updated_at=row["updated_at"],
+        )
+
+    @staticmethod
+    def _row_to_cue(row: Any) -> CuePoint:
+        kind = CueKind(row["kind"])
+        return CuePoint(
+            id=row["id"],
+            position_seconds=row["position_seconds"],
+            kind=kind,
+            slot=row["slot"],
+            name=row["name"],
+            color=read_cue_color(kind, row["color"]),
+            source=CueSource(row["source"]),
         )
 
     @staticmethod

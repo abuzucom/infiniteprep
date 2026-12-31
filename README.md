@@ -459,7 +459,7 @@ Analysis:
   half or double tempo, and nothing corrects it.
 - BPM proposals take the key strength as the confidence score.
 - No energy rating, beat grid, or cue point analysis exists. The library database
-  stores beat grids. No part of the app creates one yet.
+  stores beat grids, hot cues, and memory cues. No part of the app creates one yet.
 
 Writing and export:
 

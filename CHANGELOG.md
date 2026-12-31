@@ -5,15 +5,20 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.111.1] (2026-12-31)
+## [0.112.0] (2026-12-31)
 
 ### Added
 
+- The library database stores saved and candidate cues. A cue holds a position, an optional name, an optional color, and its source. A hot cue also holds its slot. Schema migration 10 adds the table. Older app versions refuse a library after this step.
+- `domain/cue_colors.py` holds the rekordbox cue colors. Memory cues take eight named colors. Hot cues take 62 numbered shades. The app and the database both refuse any other color.
+- `services/cue_edits.py` connects cues to the edit lifecycle. Drafts, undo, and redo of cue edits survive a restart. One undo returns an accepted candidate to the review list.
+- An accepted hot cue replaces the saved hot cue in its slot. Every other saved cue stays.
+- `tests/unit/test_cue_storage.py`, `tests/unit/test_cue_write_safety.py`, `tests/unit/test_cue_blank_text.py`, `tests/unit/test_cue_edits.py`, and `tests/unit/test_cue_colors.py` cover the storage, the edits, and the palette.
 - `tests/unit/test_library_import_list_names.py` covers the names of the lists in **Import DJ Library**.
 
 ### Changed
 
-- The version advances from 0.110.0 to 0.110.1, 0.110.2, and then 0.111.1 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+- The version advances from 0.110.0 to 0.110.1, 0.110.2, 0.111.1, and then 0.112.0 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
 - Decision D340 allows two cue color sets, as rekordbox does. Hot cues take 62 numbered shades. Memory cues take eight named colors.
 - This entry includes the library import list name changes from #441. Main recorded those changes under 0.110.1 on the same date.
 - `platformdirs` moves to 4.16.0 in the runtime dependencies and in `requirements-lock.txt`. The release adds a null byte check on the application name, the author, and the version. The application passes the constant `InfinitePrep` to every platformdirs call. The check never fires.
