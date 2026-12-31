@@ -19,10 +19,13 @@ from PySide6.QtGui import (
     QDragLeaveEvent,
     QDragMoveEvent,
     QDropEvent,
+    QFocusEvent,
     QImage,
+    QKeyEvent,
     QMouseEvent,
     QPainter,
     QPaintEvent,
+    QPen,
 )
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtWidgets import (
@@ -133,6 +136,12 @@ SEEK_SILENCE_MS: Final[int] = 32
 # playhead is hard to see.
 SEEK_SETTLE_RANGE_MS: Final[int] = 150
 CUE_REVIEW_BUTTON_TEXT: Final[str] = "Cues"
+FOCUS_FRAME_COLOR: Final[str] = "#ffffff"
+FOCUS_FRAME_WIDTH_PX: Final[int] = 2
+CUE_WAVEFORM_NAME: Final[str] = "Waveform with cues"
+CUE_KEYS_TEXT: Final[str] = (
+    "Arrow keys up and down select a cue. Left and right move it. Shift moves it further."
+)
 CUE_REVIEW_BUTTON_TOOLTIP: Final[str] = "Show or hide the cue controls"
 POSITION_SLIDER_NAME: Final[str] = "Playback position"
 # The drag payload carries the file ID of a library row. A path would break when
@@ -412,6 +421,7 @@ class WaveformOverviewBar(QWidget):
         self.on_seek_ratio = None
         self.cue_layer = CueMarkerLayer(WAVEFORM_BACKGROUND_COLOR, self)
         self.cue_layer.changed.connect(self.update)
+        self.cue_layer.editable_changed.connect(self._set_cue_keys)
         self.setMouseTracking(True)
         # Only a library row drag reaches the waveform. A file from the file
         # manager carries no file ID, so the drop stays ignored.
@@ -477,6 +487,30 @@ class WaveformOverviewBar(QWidget):
             self.position_sec - width / WAVEFORM_CENTER_DIVISOR,
             self.position_sec + width / WAVEFORM_CENTER_DIVISOR,
         )
+
+    def _set_cue_keys(self, enabled: bool) -> None:
+        """Let Tab reach the waveform while the arrow keys edit cues."""
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus if enabled else Qt.FocusPolicy.NoFocus)
+        self.setAccessibleName(CUE_WAVEFORM_NAME if enabled else "")
+        self.setAccessibleDescription(CUE_KEYS_TEXT if enabled else "")
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:
+        """Edit cues with the arrow keys while the cue controls are open."""
+        if not self.cue_layer.handle_key(event, self.duration_sec):
+            super().keyPressEvent(event)
+
+    def keyReleaseEvent(self, event: QKeyEvent) -> None:
+        """Store the move of a cue once the arrow key comes up."""
+        if self.cue_layer.dragging and not event.isAutoRepeat():
+            self.cue_layer.release()
+            return
+        super().keyReleaseEvent(event)
+
+    def focusOutEvent(self, event: QFocusEvent) -> None:
+        """Store a running move. The key release goes to the next control."""
+        if self.cue_layer.dragging:
+            self.cue_layer.release()
+        super().focusOutEvent(event)
 
     def visible_window(self) -> tuple[float, float]:
         """Return the time interval that the full width shows."""
@@ -569,6 +603,13 @@ class WaveformOverviewBar(QWidget):
         self._drop_highlight = active
         self.update()
 
+    def _paint_cues(self, painter: QPainter) -> None:
+        """Draw the cues, and a frame while the arrow keys act on them."""
+        self.cue_layer.paint(painter, self.size(), self.visible_window())
+        if self.hasFocus():
+            painter.setPen(QPen(QColor(FOCUS_FRAME_COLOR), FOCUS_FRAME_WIDTH_PX))
+            painter.drawRect(self.rect().adjusted(1, 1, -1, -1))
+
     def _paint_drop_highlight(self, painter: QPainter) -> None:
         """Draw the border that marks the waveform as a drop target."""
         painter.setPen(QColor(DROP_HIGHLIGHT_COLOR))
@@ -593,7 +634,7 @@ class WaveformOverviewBar(QWidget):
                 self._paint_zoom_overview(painter, rect.width(), rect.height())
             else:
                 self._paint_zoom(painter, rect.width(), rect.height())
-            self.cue_layer.paint(painter, self.size(), self.visible_window())
+            self._paint_cues(painter)
             if self._drop_highlight:
                 self._paint_drop_highlight(painter)
             painter.end()
@@ -606,7 +647,7 @@ class WaveformOverviewBar(QWidget):
             OVERVIEW_PLAYHEAD_WIDTH_PX,
             OVERVIEW_PLAYHEAD_COLOR,
         )
-        self.cue_layer.paint(painter, self.size(), self.visible_window())
+        self._paint_cues(painter)
         if self._drop_highlight:
             self._paint_drop_highlight(painter)
         painter.end()

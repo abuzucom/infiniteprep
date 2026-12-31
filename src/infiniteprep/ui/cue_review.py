@@ -47,7 +47,9 @@ logger = logging.getLogger(__name__)
 STRIP_SPACING_PX: Final[int] = 4
 CUE_LIST_MIN_CHARACTERS: Final[int] = 24
 CUE_LIST_NAME: Final[str] = "Cues"
+STRIP_NAME: Final[str] = "Cue controls"
 NO_CUES_TEXT: Final[str] = "No cues yet"
+FIRST_CUE_TEXT: Final[str] = "No cues yet. Add cue places one at the playhead."
 SUGGESTED_TEXT: Final[str] = "suggested"
 UNSAVED_TEXT: Final[str] = "Unsaved changes."
 NO_TEMPO_TOOLTIP: Final[str] = "This track has no BPM yet."
@@ -79,8 +81,26 @@ def describe_bulk_plan(plan: BulkAcceptPlan) -> list[str]:
     ]
 
 
-def _count_cues(count: int) -> str:
-    return "1 cue" if count == 1 else f"{count} cues"
+def speak_cue(cue: CuePoint, *, candidate: bool) -> str:
+    """Return the state, the type, the time, and the name of a cue for a screen reader."""
+    state = "Suggested" if candidate else "Saved"
+    kind = f"hot cue {format_cue_label(cue)}" if cue.kind is CueKind.HOT else "memory cue"
+    spoken = f"{state} {kind}, {format_clock(cue.position_seconds)}"
+    return f"{spoken}, {cue.name}" if cue.name else spoken
+
+
+def _count_cues(count: int, adjective: str = "") -> str:
+    return f"{count} {adjective}{'cue' if count == 1 else 'cues'}"
+
+
+def summarize_bulk_plan(plan: BulkAcceptPlan) -> str:
+    """Return the counts of a bulk accept. A count of zero stays out."""
+    parts = [f"Adds {_count_cues(len(plan.accepted))}."]
+    if plan.replaced:
+        parts.append(f"Removes {_count_cues(len(plan.replaced), 'saved ')}.")
+    if plan.waiting:
+        parts.append(f"Keeps {_count_cues(len(plan.waiting))} for review.")
+    return " ".join(parts)
 
 
 class BulkAcceptDialog(QDialog):
@@ -91,6 +111,9 @@ class BulkAcceptDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle(BULK_TITLE)
         layout = QVBoxLayout(self)
+        self.summary_label = QLabel(summarize_bulk_plan(plan), self)
+        self.setAccessibleDescription(self.summary_label.text())
+        layout.addWidget(self.summary_label)
         self.change_list = QListWidget(self)
         self.change_list.setAccessibleName(BULK_LIST_NAME)
         self.change_list.addItems(describe_bulk_plan(plan))
@@ -120,6 +143,7 @@ class CueReviewStrip(QWidget):
     def __init__(self, repository: Repository, player: AudioPreviewWidget) -> None:
         """Build the strip for one player. It stays hidden until the Cues button opens it."""
         super().__init__(player)
+        self.setAccessibleName(STRIP_NAME)
         self._repository = repository
         self._player = player
         self._layer = player.waveform_bar.cue_layer
@@ -299,8 +323,12 @@ class CueReviewStrip(QWidget):
         blocker = QSignalBlocker(self.cue_list)
         self.cue_list.clear()
         for cue in self._listed_cues():
-            suffix = f"  ({SUGGESTED_TEXT})" if self._is_candidate(cue) else ""
+            candidate = self._is_candidate(cue)
+            suffix = f"  ({SUGGESTED_TEXT})" if candidate else ""
             self.cue_list.addItem(f"{describe_cue(cue)}{suffix}", cue.id)
+            row = self.cue_list.count() - 1
+            spoken = speak_cue(cue, candidate=candidate)
+            self.cue_list.setItemData(row, spoken, Qt.ItemDataRole.AccessibleTextRole)
         self.cue_list.setCurrentIndex(self.cue_list.findData(self._selected_id))
         blocker.unblock()
         self.cue_list.setEnabled(self.cue_list.count() > 0)
@@ -319,7 +347,9 @@ class CueReviewStrip(QWidget):
         has_tempo = cue is not None and self._nudge_target(cue, 1) is not None
         for button in (self.earlier_button, self.later_button):
             button.setEnabled(can_edit_cue and has_tempo)
-            button.setToolTip(NO_TEMPO_TOOLTIP if cue is not None and not has_tempo else "")
+            reason = NO_TEMPO_TOOLTIP if cue is not None and not has_tempo else ""
+            button.setToolTip(reason)
+            button.setAccessibleDescription(reason)
         hot = cue is not None and cue.kind is CueKind.HOT
         self.kind_button.setText(MAKE_MEMORY_TEXT if hot else MAKE_HOT_TEXT)
         self.kind_button.setEnabled(can_edit_cue)
@@ -337,6 +367,8 @@ class CueReviewStrip(QWidget):
         """Return the counts of the track, and whether a save is due."""
         if self._file_id is None:
             return ""
+        if not self._cues.saved and not self._cues.candidates and not self._state.has_draft:
+            return FIRST_CUE_TEXT
         counts = f"{len(self._cues.saved)} saved, {len(self._cues.candidates)} {SUGGESTED_TEXT}."
         return f"{counts} {UNSAVED_TEXT}" if self._state.has_draft else counts
 
@@ -380,6 +412,7 @@ class CueReviewStrip(QWidget):
             self._report_failure(action, error)
             return False
         self._take_state(state, edited)
+        announce(self.status_label, self.status_label.text())
         return True
 
     def _run_history(self, step: Callable[[str], EditState]) -> None:
