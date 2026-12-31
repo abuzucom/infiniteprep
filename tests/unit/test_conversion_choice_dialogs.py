@@ -1,0 +1,256 @@
+"""Tests for the format choice and the quality warnings ahead of a transcode batch."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pytest
+import soundfile as sf
+from PySide6.QtWidgets import QInputDialog, QMessageBox
+
+from infiniteprep.adapters.metadata_io.metadata_tag_adapter import MetadataTagAdapter
+from infiniteprep.adapters.transcoder.safe_transcoder import SafeTranscoderAdapter
+from infiniteprep.config.settings import SAFE_FORMAT_CHOICE, AppSettings, SettingsManager
+from infiniteprep.db.repositories import Repository
+from infiniteprep.domain.device_profiles import DeviceCodec, SafeFilePolicy, SafeFormat
+from infiniteprep.services.import_service import ImportService
+from infiniteprep.services.transcode_batch import TranscodeBatchSummary
+from infiniteprep.ui import conversion_dialogs
+from infiniteprep.ui.action_handlers import run_transcode_with_confirmation
+from tests.fixtures.memory_repository import build_memory_repository
+
+RATE = 44_100
+CONVERT = "Convert anyway"
+LEAVE_OUT = "Leave these files out"
+
+
+class DialogDriver:
+    """Answers each real message box by button label and records its text."""
+
+    def __init__(self, *answers: tuple[str, bool]) -> None:
+        """Store one (button label, tick the checkbox) answer per expected box."""
+        self.answers = list(answers)
+        self.texts: list[str] = []
+
+    def run_box(self, box: QMessageBox) -> int:
+        """Record the text, then click the next answer. A plain OK box needs no answer."""
+        self.texts.append(box.text())
+        if box.standardButtons() == QMessageBox.StandardButton.Ok:
+            return int(QMessageBox.StandardButton.Ok)
+        label, tick = self.answers.pop(0)
+        if box.checkBox() is not None:
+            box.checkBox().setChecked(tick)
+        [button] = [item for item in box.buttons() if item.text().replace("&", "") == label]
+        button.click()
+        return int(box.standardButton(button).value)
+
+
+@pytest.fixture
+def drive(monkeypatch: pytest.MonkeyPatch, qtbot: Any) -> Callable[..., DialogDriver]:
+    """Return a function that answers the next message boxes."""
+
+    def install(*answers: tuple[str, bool]) -> DialogDriver:
+        driver = DialogDriver(*answers)
+
+        def run_box(box: QMessageBox) -> int:
+            """Hand the box over. A plain function binds to QMessageBox as a method."""
+            return driver.run_box(box)
+
+        monkeypatch.setattr(QMessageBox, "exec", run_box)
+        return driver
+
+    return install
+
+
+@pytest.fixture
+def crate(tmp_path: Path) -> tuple[Repository, list[str]]:
+    """Import one WAV and one MP3, and return their identifiers in that order."""
+    folder = tmp_path / "crate"
+    folder.mkdir()
+    tone = 0.5 * np.sin(2 * np.pi * 220 * np.arange(RATE) / RATE)
+    paths = [folder / "lossless.wav", folder / "lossy.mp3"]
+    sf.write(str(paths[0]), tone, RATE, subtype="PCM_24")
+    sf.write(str(paths[1]), tone, RATE, format="MP3")
+    repo = build_memory_repository()
+    report = ImportService(repo, MetadataTagAdapter()).import_paths(paths)
+    by_name = {Path(asset.current_path).name: asset.id for asset in report.imported_files}
+    return repo, [by_name[path.name] for path in paths]
+
+
+def run_batch(
+    tmp_path: Path, crate: tuple[Repository, list[str]], manager: SettingsManager
+) -> TranscodeBatchSummary | None:
+    """Run the transcode action on both files on the calling thread."""
+    repo, file_ids = crate
+    transcoder = SafeTranscoderAdapter(repo, backup_dir=tmp_path / "backups")
+    summary = run_transcode_with_confirmation(None, repo, transcoder, file_ids, manager)
+    assert summary is None or isinstance(summary, TranscodeBatchSummary)
+    return summary
+
+
+def store_settings(tmp_path: Path, **values: Any) -> SettingsManager:
+    """Save settings to a new file and return their manager."""
+    manager = SettingsManager(tmp_path / "settings.json")
+    manager.save(AppSettings(**values))
+    return manager
+
+
+def output_names(summary: TranscodeBatchSummary | None) -> list[str]:
+    """Return the name of each output file."""
+    assert summary is not None
+    assert summary.failures == {}
+    return [result.output_path.name for result in summary.results]
+
+
+def test_safe_choice_writes_flac(tmp_path: Path, crate: Any, drive: Any) -> None:
+    """With no player ticked, both files become FLAC after one warning."""
+    manager = store_settings(tmp_path, transcode_preset=SAFE_FORMAT_CHOICE)
+    driver = drive((CONVERT, False), ("Yes", False))
+
+    assert output_names(run_batch(tmp_path, crate, manager)) == [
+        "lossless_XDJ.flac",
+        "lossy_XDJ.flac",
+    ]
+    assert "lossy.mp3" in driver.texts[0]
+    assert "lossless.wav" not in driver.texts[0]
+    assert "to FLAC, up to 48 kHz and 24-bit" in driver.texts[1]
+
+
+def test_leave_out_skips_warned_files(tmp_path: Path, crate: Any, drive: Any) -> None:
+    """Leaving the warned files out converts the rest."""
+    manager = store_settings(tmp_path, transcode_preset=SAFE_FORMAT_CHOICE)
+    driver = drive((LEAVE_OUT, False), ("Yes", False))
+
+    assert output_names(run_batch(tmp_path, crate, manager)) == ["lossless_XDJ.flac"]
+    assert "1 file(s) stay as they are" in driver.texts[1]
+
+
+def test_cancel_warning_writes_nothing(tmp_path: Path, crate: Any, drive: Any) -> None:
+    """Cancel on a warning ends the action and stores no answer."""
+    manager = store_settings(tmp_path, transcode_preset="MP3_320_CBR")
+    drive(("Cancel", True))
+
+    assert run_batch(tmp_path, crate, manager) is None
+    assert len(list((tmp_path / "crate").iterdir())) == 2
+    assert manager.load() == AppSettings(transcode_preset="MP3_320_CBR")
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        ("MP3_320_CBR", 0, "lossless_to_lossy_answer"),
+        ("MP3_320_CBR", 1, "lossy_to_lossy_answer"),
+        ("XDJ_LOSSLESS_AUTO", 0, "lossy_to_lossless_answer"),
+    ],
+)
+def test_each_warning_remembers_alone(
+    tmp_path: Path, crate: Any, drive: Any, case: tuple[str, int, str]
+) -> None:
+    """A remembered answer covers its own warning, after a restart too."""
+    preset, position, name = case
+    warning_count = 2 if preset == "MP3_320_CBR" else 1
+    manager = store_settings(tmp_path, transcode_preset=preset)
+    answers = [(CONVERT, index == position) for index in range(warning_count)]
+    drive(*answers, ("No", False))
+    assert run_batch(tmp_path, crate, manager) is None
+
+    restarted = SettingsManager(tmp_path / "settings.json")
+    assert restarted.load() == AppSettings(transcode_preset=preset, **{name: "convert"})
+    second = drive(*[(CONVERT, False)] * (warning_count - 1), ("Yes", False))
+    assert len(output_names(run_batch(tmp_path, crate, restarted))) == 2
+    assert second.answers == []
+
+
+def test_remembered_leave_out_applies(tmp_path: Path, crate: Any, drive: Any) -> None:
+    """A stored leave-out answer skips its files without a question."""
+    manager = store_settings(tmp_path, lossy_to_lossless_answer="leave_out")
+    driver = drive(("Yes", False))
+
+    assert output_names(run_batch(tmp_path, crate, manager)) == ["lossless_XDJ.wav"]
+    assert "1 file(s) stay as they are" in driver.texts[0]
+
+
+def test_nothing_left_shows_message(tmp_path: Path, crate: Any, drive: Any) -> None:
+    """Stored answers that leave out every file end with an explanation."""
+    manager = store_settings(
+        tmp_path,
+        transcode_preset="MP3_320_CBR",
+        lossless_to_lossy_answer="leave_out",
+        lossy_to_lossy_answer="leave_out",
+    )
+    driver = drive()
+
+    assert run_batch(tmp_path, crate, manager) is None
+    assert len(driver.texts) == 1
+    assert "Settings" in driver.texts[0]
+
+
+def test_blocked_players_explain_why(tmp_path: Path, crate: Any, drive: Any) -> None:
+    """Traktor states no limits, so the action stops and names it."""
+    manager = store_settings(
+        tmp_path, transcode_preset=SAFE_FORMAT_CHOICE, transcode_targets="traktor_pro_4"
+    )
+    driver = drive()
+
+    assert run_batch(tmp_path, crate, manager) is None
+    assert len(driver.texts) == 1
+    assert "Traktor Pro 4" in driver.texts[0]
+
+
+@pytest.mark.parametrize(
+    "case",
+    [("AIFF", True, ".aiff"), ("WAV", True, ".wav"), ("AIFF", False, None)],
+)
+def test_rejected_flac_asks_for_format(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    crate: Any,
+    drive: Any,
+    case: tuple[str, bool, str | None],
+) -> None:
+    """Players without FLAC lead to a question that lists AIFF, then WAV, then MP3."""
+    picked, accepted, expected = case
+    rates, depths = frozenset({44_100, 48_000}), frozenset({16, 24})
+    codecs = (DeviceCodec.MP3, DeviceCodec.WAV, DeviceCodec.AIFF)
+    policy = SafeFilePolicy(tuple(SafeFormat(codec, rates, depths) for codec in codecs), ())
+    monkeypatch.setattr(conversion_dialogs, "resolve_safe_file_policy", lambda _targets: policy)
+    offered: list[list[str]] = []
+
+    def answer_choice(*args: Any) -> tuple[str, bool]:
+        offered.append(list(args[3]))
+        return next(label for label in args[3] if label.startswith(picked)), accepted
+
+    monkeypatch.setattr(QInputDialog, "getItem", answer_choice)
+    manager = store_settings(
+        tmp_path, transcode_preset=SAFE_FORMAT_CHOICE, lossy_to_lossless_answer="convert"
+    )
+    drive(("Yes", False))
+
+    summary = run_batch(tmp_path, crate, manager)
+
+    assert [[label.split(",")[0] for label in labels] for labels in offered] == [
+        ["AIFF", "WAV", "MP3"]
+    ]
+    if expected is None:
+        assert summary is None
+    else:
+        assert output_names(summary) == [f"lossless_XDJ{expected}", f"lossy_XDJ{expected}"]
+
+
+def test_replacement_always_asks(tmp_path: Path, crate: Any, drive: Any) -> None:
+    """Remembered warnings never skip the question that names the replacement."""
+    manager = store_settings(
+        tmp_path,
+        transcode_preset=SAFE_FORMAT_CHOICE,
+        transcode_mode="in_place_backed_up",
+        lossy_to_lossless_answer="convert",
+    )
+    driver = drive(("No", False))
+
+    assert run_batch(tmp_path, crate, manager) is None
+    assert "replaces each original file" in driver.texts[0]
+    assert {path.name for path in (tmp_path / "crate").iterdir()} == {"lossless.wav", "lossy.mp3"}
+    assert not (tmp_path / "backups").exists()

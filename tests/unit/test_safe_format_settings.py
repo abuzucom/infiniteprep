@@ -1,0 +1,82 @@
+"""Tests for the safe format, the players, and the warning answers in Settings."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from infiniteprep.adapters.transcoder.safe_transcoder import TranscodePreset
+from infiniteprep.config.settings import SAFE_FORMAT_CHOICE, AppSettings, SettingsManager
+from infiniteprep.domain.device_profiles import DeviceTarget
+from infiniteprep.ui.settings.transcode import TranscodeTab
+
+
+@pytest.fixture
+def open_tab(qtbot: Any) -> Any:
+    """Return a function that builds the tab from settings."""
+
+    def build(**values: Any) -> TranscodeTab:
+        tab = TranscodeTab(AppSettings(**values))
+        qtbot.addWidget(tab)
+        return tab
+
+    return build
+
+
+def test_default_preset_stays_automatic(open_tab: Any) -> None:
+    """A new library keeps the automatic XDJ format and ticks no player."""
+    tab = open_tab()
+    assert tab.transcode_preset_combo.currentData() == TranscodePreset.XDJ_LOSSLESS_AUTO.value
+    assert not any(box.isChecked() for box in tab.target_checkboxes.values())
+    settings = AppSettings()
+    tab.apply_to(settings)
+    assert settings == AppSettings()
+
+
+def test_tab_round_trips_choices(open_tab: Any, tmp_path: Path) -> None:
+    """The safe format, two players, and one warning answer survive a restart."""
+    tab = open_tab()
+    combo = tab.transcode_preset_combo
+    combo.setCurrentIndex(combo.findData(SAFE_FORMAT_CHOICE))
+    tab.target_checkboxes[DeviceTarget.CDJ_3000].setChecked(True)
+    tab.target_checkboxes[DeviceTarget.XDJ_RX3].setChecked(True)
+    answer = tab.answer_combos["lossy_to_lossy_answer"]
+    answer.setCurrentIndex(answer.findData("leave_out"))
+    settings = AppSettings()
+    tab.apply_to(settings)
+    SettingsManager(tmp_path / "settings.json").save(settings)
+
+    stored = SettingsManager(tmp_path / "settings.json").load()
+    assert stored.transcode_preset == SAFE_FORMAT_CHOICE
+    assert stored.transcode_targets == "xdj_rx3,cdj_3000"
+    assert stored.lossy_to_lossy_answer == "leave_out"
+    reopened = open_tab(
+        transcode_preset=stored.transcode_preset,
+        transcode_targets=stored.transcode_targets,
+        lossy_to_lossy_answer=stored.lossy_to_lossy_answer,
+    )
+    assert reopened.transcode_preset_combo.currentData() == SAFE_FORMAT_CHOICE
+    ticked = [target for target, box in reopened.target_checkboxes.items() if box.isChecked()]
+    assert ticked == [DeviceTarget.XDJ_RX3, DeviceTarget.CDJ_3000]
+    assert reopened.answer_combos["lossy_to_lossy_answer"].currentData() == "leave_out"
+    assert reopened.answer_combos["lossless_to_lossy_answer"].currentData() == "ask"
+
+
+def test_note_follows_ticked_players(open_tab: Any) -> None:
+    """The note names the safe format, and names the player that blocks it."""
+    tab = open_tab()
+    assert "FLAC, up to 48 kHz and 24-bit" in tab.safe_format_note.text()
+    tab.target_checkboxes[DeviceTarget.CDJ_3000].setChecked(True)
+    assert "FLAC, up to 96 kHz and 24-bit" in tab.safe_format_note.text()
+    tab.target_checkboxes[DeviceTarget.TRAKTOR_PRO_4].setChecked(True)
+    assert "Traktor Pro 4" in tab.safe_format_note.text()
+    assert "up to" not in tab.safe_format_note.text()
+
+
+def test_unknown_answer_falls_back(tmp_path: Path) -> None:
+    """A damaged stored answer asks again."""
+    path = tmp_path / "settings.json"
+    path.write_text('{"lossy_to_lossy_answer": "always"}', encoding="utf-8")
+    assert SettingsManager(path).load().lossy_to_lossy_answer == "ask"
