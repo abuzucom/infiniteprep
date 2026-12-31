@@ -292,7 +292,7 @@ A dependency choice here does not replace Rule 9 confirmation at the act.
 | D337 | `python-stretch` 0.3.1 (MIT, Signalsmith Stretch) for pitch shift. |
 | D338 | One Energy field per track, 1 to 10. A DSP score proposes. The DJ accepts, edits, or types a value. Only accepted or typed values reach tags. |
 | D339 | Next-track suggestions filter by key and tempo, then rank by a DJ-picked energy direction. |
-| D340 | One cue color model, the verified rekordbox palette, for hot and memory cues. Other exporters map to their nearest color and report approximations. |
+| D340 | Cues use the verified rekordbox palette. It holds two color sets. A hot cue takes one of 62 numbered shades. A memory cue takes one of eight named colors. Other exporters map to their nearest color and report approximations. This entry changed on 2026-12-31. |
 | D341 | Research comes before the phrase analyzer choice. |
 | D342 | The phrase research also surveys network phrase services. |
 | D343 | For D206, research comes first: `abuzucom/traktor-bridge` and other permissive NML parsers. |
