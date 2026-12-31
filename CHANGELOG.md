@@ -11,14 +11,14 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - The waveform shows the cues of the loaded track in **Overview** and **Zoom**. A saved cue has a solid line and a filled flag. A suggested cue has a dashed line and a hollow flag. The flag holds the pad letter of a hot cue or `M` for a memory cue.
 - A **Cues** button in the player opens the cue controls under the waveform. The controls play, add, move, accept, reject, and delete cues. The library table gives up the height, and the waveform keeps its height.
-- With open controls, a drag of a flag moves a cue. The **-1 beat** and **+1 beat** buttons follow the saved beat grid. Without a grid, the BPM sets the step. Without both, the buttons stay off.
+- With open controls, a drag of a flag moves a cue. The **-1 beat** and **+1 beat** buttons follow the saved beat grid. Without a grid, the BPM sets the step. A cue stays in place when the next beat is outside the track. Without both, the buttons stay off.
 - **Accept all** lists each added, replaced, and remaining cue before a change. **Cancel** is the default.
 - A cue that changes between hot and memory takes the closest color of the other set by hue (D340).
 - With open controls, Tab reaches the waveform. Up and Down select a cue. Left and Right move it by 10 milliseconds, and Shift by 100. A screen reader hears each cue and each change.
 - Cue edits stay a draft until **Save cues**. Undo and redo cover every cue edit.
 - Each open of the cue controls reads the cues again. A failed read then gets a retry.
 - `domain/cue_review.py`, `ui/cue_markers.py`, and `ui/cue_review.py` hold the rules, the markers, and the controls.
-- `tests/unit/test_cue_review_rules.py`, `tests/unit/test_cue_kind_change.py`, `tests/unit/test_cue_nudge_and_delete.py`, `tests/unit/test_cue_review_strip.py`, `tests/unit/test_cue_markers.py`, `tests/unit/test_cue_review_access.py`, `tests/unit/test_cue_selection_speech.py`, `tests/unit/test_cue_move_interruptions.py`, `tests/unit/test_cue_store_failure.py`, `tests/unit/test_cue_strip_opening.py`, and `tests/unit/test_cue_review_window.py` cover the cue review.
+- `tests/unit/test_cue_review_rules.py`, `tests/unit/test_cue_kind_change.py`, `tests/unit/test_cue_nudge_and_delete.py`, `tests/unit/test_cue_nudge_limits.py`, `tests/unit/test_cue_review_strip.py`, `tests/unit/test_cue_markers.py`, `tests/unit/test_cue_review_access.py`, `tests/unit/test_cue_selection_speech.py`, `tests/unit/test_cue_move_interruptions.py`, `tests/unit/test_cue_store_failure.py`, `tests/unit/test_cue_strip_opening.py`, and `tests/unit/test_cue_review_window.py` cover the cue review.
 - The library database stores saved and candidate cues. A cue holds a position, an optional name, an optional color, and its source. A hot cue also holds its slot. Schema migration 10 adds the table. Older app versions refuse a library after this step.
 - `domain/cue_colors.py` holds the rekordbox cue colors. Memory cues take eight named colors. Hot cues take 62 numbered shades. The app and the database both refuse any other color.
 - `services/cue_edits.py` connects cues to the edit lifecycle. Drafts, undo, and redo of cue edits survive a restart. One undo returns an accepted candidate to the review list.

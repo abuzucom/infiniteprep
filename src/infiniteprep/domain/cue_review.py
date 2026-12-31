@@ -92,27 +92,38 @@ def move_cue(cues: CueSet, cue_id: str, position_seconds: float, duration_second
 
 
 def find_nudge_position(
-    position_seconds: float, direction: int, beats: Sequence[float], bpm: float | None
+    position_seconds: float,
+    direction: int,
+    beats: Sequence[float],
+    bpm: float | None,
+    duration_seconds: float = 0.0,
 ) -> float | None:
     """Return the position one beat later or earlier, or None without a known tempo.
 
     direction is 1 or -1. beats holds the positions of the beat grid in time order. The grid
     wins over the BPM, and a cue between two beats lands on a beat. An empty grid leaves the
     BPM. A grid of one beat has no beat length.
+
+    A beat outside the track returns the position itself, because a cue at the track edge
+    would leave the beat. A duration of zero is unknown and sets no end.
     """
     if direction > 0:
         index = bisect_right(beats, position_seconds + BEAT_TOLERANCE_SECONDS)
     else:
         index = bisect_left(beats, position_seconds - BEAT_TOLERANCE_SECONDS) - 1
     if beats and 0 <= index < len(beats):
-        return beats[index]
-    if len(beats) > 1:
+        target = beats[index]
+    elif len(beats) > 1:
         length = beats[-1] - beats[-2] if direction > 0 else beats[1] - beats[0]
+        target = position_seconds + direction * length
     elif bpm is not None and math.isfinite(bpm) and bpm > 0:
-        length = SECONDS_PER_MINUTE / bpm
+        target = position_seconds + direction * SECONDS_PER_MINUTE / bpm
     else:
         return None
-    return max(0.0, position_seconds + direction * length)
+    end = duration_seconds if duration_seconds > 0 else math.inf
+    if not -BEAT_TOLERANCE_SECONDS <= target <= end + BEAT_TOLERANCE_SECONDS:
+        return position_seconds
+    return min(max(0.0, target), end)
 
 
 def delete_cue(cues: CueSet, cue_id: str) -> CueSet:

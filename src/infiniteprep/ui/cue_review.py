@@ -54,6 +54,7 @@ CUE_PART_SEPARATOR: Final[str] = "  "
 SUGGESTED_TEXT: Final[str] = "suggested"
 UNSAVED_TEXT: Final[str] = "Unsaved changes."
 NO_TEMPO_TOOLTIP: Final[str] = "This track has no BPM yet."
+NUDGE_KEPT_TEXT: Final[str] = "The cue stayed in place. The next beat is outside the track."
 MAKE_HOT_TEXT: Final[str] = "Make hot cue"
 MAKE_MEMORY_TEXT: Final[str] = "Make memory cue"
 BULK_TITLE: Final[str] = "Accept all suggested cues"
@@ -469,8 +470,10 @@ class CueReviewStrip(QWidget):
         )
 
     def _nudge_target(self, cue: CuePoint, direction: int) -> float | None:
-        """Return the position one beat away, from the saved grid or from the BPM."""
-        return find_nudge_position(cue.position_seconds, direction, self._beats, self._bpm)
+        """Return the position one beat away. A beat outside the track returns the same place."""
+        duration = self._player.duration_sec
+        position = cue.position_seconds
+        return find_nudge_position(position, direction, self._beats, self._bpm, duration)
 
     def _read_tempo(self, file_id: str) -> None:
         """Read the saved beat grid and the BPM that the library row shows."""
@@ -492,8 +495,13 @@ class CueReviewStrip(QWidget):
     def _nudge_selected(self, direction: int) -> None:
         cue = self._selected_cue()
         target = None if cue is None else self._nudge_target(cue, direction)
-        if cue is not None and target is not None:
-            self._move_cue(cue.id, target)
+        if cue is None or target is None or not self._can_edit():
+            return
+        if target == cue.position_seconds:
+            self._show_status(NUDGE_KEPT_TEXT)
+            announce(self.status_label, NUDGE_KEPT_TEXT)
+            return
+        self._move_cue(cue.id, target)
 
     def _change_selected_kind(self) -> None:
         cue = self._selected_cue()
