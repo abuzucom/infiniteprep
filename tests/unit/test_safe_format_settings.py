@@ -11,6 +11,7 @@ from PySide6.QtCore import Qt
 from infiniteprep.adapters.transcoder.safe_transcoder import TranscodePreset
 from infiniteprep.config.settings import SAFE_FORMAT_CHOICE, AppSettings, SettingsManager
 from infiniteprep.domain.device_profiles import DeviceTarget
+from infiniteprep.ui import accessible_names
 from infiniteprep.ui.settings.transcode import TranscodeTab
 
 
@@ -76,6 +77,15 @@ def test_note_follows_ticked_players(open_tab: Any) -> None:
     assert "up to" not in tab.safe_format_note.text()
 
 
+def test_note_names_ignored_list(open_tab: Any) -> None:
+    """The note says that a fixed format ignores the ticked players."""
+    tab = open_tab(transcode_preset=SAFE_FORMAT_CHOICE)
+    assert "ignores this list" not in tab.safe_format_note.text()
+    combo = tab.transcode_preset_combo
+    combo.setCurrentIndex(combo.findData("MP3_320_CBR"))
+    assert "ignores this list" in tab.safe_format_note.text()
+
+
 def test_new_controls_have_names(open_tab: Any) -> None:
     """A screen reader names each new control, and the keyboard reaches it."""
     tab = open_tab()
@@ -92,12 +102,31 @@ def test_new_controls_have_names(open_tab: Any) -> None:
     ]
     assert [label.text() for label in labels] == [
         "Lossless to MP3:",
-        "MP3 or Ogg to MP3:",
-        "MP3 or Ogg to lossless:",
+        "MP3, M4A, or Ogg to MP3:",
+        "MP3, M4A, or Ogg to lossless:",
     ]
+    # The open list of a combo box is a window of its own, so it needs the name too.
+    names = [label.text().removesuffix(":") for label in labels]
+    assert [combo.view().accessibleName() for combo in combos] == names
+    assert {box.parentWidget().accessibleName() for box in boxes} == {"Players and apps"}
     # Qt reads the buddy label of a list to a screen reader.
     assert [label.buddy() for label in labels] == combos
     assert all(control.focusPolicy() & Qt.FocusPolicy.TabFocus for control in [*boxes, *combos])
+
+
+def test_tick_announces_safe_format(open_tab: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A screen reader hears the new note after a tick, and nothing while the tab opens."""
+    spoken: list[str] = []
+    monkeypatch.setattr(
+        accessible_names.QAccessible,
+        "updateAccessibility",
+        lambda event: spoken.append(event.message()),
+    )
+    tab = open_tab(transcode_targets="xdj_rx3")
+    assert spoken == []
+    tab.target_checkboxes[DeviceTarget.TRAKTOR_PRO_4].setChecked(True)
+    assert spoken == [tab.safe_format_note.text()]
+    assert "Traktor Pro 4" in spoken[0]
 
 
 def test_unknown_answer_falls_back(tmp_path: Path) -> None:

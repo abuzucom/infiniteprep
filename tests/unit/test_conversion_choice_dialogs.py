@@ -10,7 +10,8 @@ from typing import Any
 import numpy as np
 import pytest
 import soundfile as sf
-from PySide6.QtWidgets import QInputDialog, QMessageBox
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtWidgets import QApplication, QComboBox, QInputDialog, QLabel, QMessageBox
 
 from infiniteprep.adapters.metadata_io.metadata_tag_adapter import MetadataTagAdapter
 from infiniteprep.adapters.transcoder.safe_transcoder import SafeTranscoderAdapter
@@ -202,6 +203,15 @@ def test_leaving_everything_out_explains(
     assert len(driver.texts) == 3
 
 
+def test_late_cancel_stores_nothing(tmp_path: Path, crate: Any, drive: Any) -> None:
+    """Cancel on the second warning drops the remembered answer of the first."""
+    manager = store_settings(tmp_path, transcode_preset="MP3_320_CBR")
+    drive((CONVERT, True), ("Cancel", False))
+
+    assert run_batch(tmp_path, crate, manager) is None
+    assert manager.load() == AppSettings(transcode_preset="MP3_320_CBR")
+
+
 def test_unsaved_answer_is_reported(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, crate: Any, drive: Any
 ) -> None:
@@ -291,6 +301,54 @@ def test_rejected_flac_asks_for_format(
         assert summary is None
     else:
         assert output_names(summary) == [f"lossless_XDJ{expected}", f"lossy_XDJ{expected}"]
+
+
+def test_remember_box_has_name(tmp_path: Path, crate: Any, monkeypatch: Any, qtbot: Any) -> None:
+    """The keyboard reaches the named checkbox of a warning, and Cancel is the default."""
+    seen: list[tuple[str, bool, str]] = []
+
+    def inspect_box(box: QMessageBox) -> int:
+        remember = box.checkBox()
+        reachable = bool(remember.focusPolicy() & Qt.FocusPolicy.TabFocus)
+        default = box.standardButton(box.defaultButton()).name
+        seen.append((remember.text(), reachable and remember.isEnabled(), default))
+        return 0
+
+    monkeypatch.setattr(QMessageBox, "exec", inspect_box)
+    assert run_batch(tmp_path, crate, store_settings(tmp_path)) is None
+    assert seen == [(conversion_dialogs.REMEMBER_LABEL, True, "Cancel")]
+
+
+def test_format_question_has_label(
+    tmp_path: Path, crate: Any, monkeypatch: Any, drive: Any
+) -> None:
+    """The real format list takes the keyboard focus and carries the question as its label."""
+    rates, depths = frozenset({44_100, 48_000}), frozenset({16, 24})
+    policy = SafeFilePolicy((SafeFormat(DeviceCodec.WAV, rates, depths),), ())
+    monkeypatch.setattr(conversion_dialogs, "resolve_safe_file_policy", lambda _targets: policy)
+    manager = store_settings(
+        tmp_path, transcode_preset=SAFE_FORMAT_CHOICE, lossy_to_lossless_answer="convert"
+    )
+    drive(("No", False))
+    labels: list[tuple[str, bool]] = []
+
+    def inspect_question() -> None:
+        dialog = QApplication.activeModalWidget()
+        [question] = dialog.findChildren(QComboBox)
+        [label] = [item for item in dialog.findChildren(QLabel) if item.buddy() is question]
+        labels.append((label.text(), bool(question.focusPolicy() & Qt.FocusPolicy.TabFocus)))
+        dialog.reject()
+
+    QTimer.singleShot(0, inspect_question)
+    assert run_batch(tmp_path, crate, manager) is None
+    assert labels == [(conversion_dialogs.FORMAT_QUESTION, True)]
+
+
+def test_preset_advice_names_same_tab(tmp_path: Path, crate: Any, drive: Any) -> None:
+    """The warning and the confirmation send the reader to the same place."""
+    driver = drive((CONVERT, False), ("No", False))
+    assert run_batch(tmp_path, crate, store_settings(tmp_path)) is None
+    assert "Change the mode and preset in Settings > Transcode." in driver.texts[1]
 
 
 def test_replacement_always_asks(tmp_path: Path, crate: Any, drive: Any) -> None:

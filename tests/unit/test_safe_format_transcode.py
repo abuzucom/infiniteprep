@@ -17,11 +17,15 @@ from infiniteprep.adapters.transcoder import safe_transcoder
 from infiniteprep.adapters.transcoder.output_check import OutputCheckError
 from infiniteprep.adapters.transcoder.safe_transcoder import SafeTranscoderAdapter, TranscodeMode
 from infiniteprep.db.repositories import Repository
-from infiniteprep.domain.conversion_choice import ConversionLoss
+from infiniteprep.domain.conversion_choice import LOSSY_OUTPUTS, ConversionLoss
 from infiniteprep.domain.device_profiles import DeviceCodec, SafeFormat
 from infiniteprep.domain.enums import AudioFormat, OperationStatus
 from infiniteprep.services.import_service import ImportService
-from infiniteprep.services.transcode_batch import group_files_by_loss, transcode_files
+from infiniteprep.services.transcode_batch import (
+    PRESET_OUTPUTS,
+    group_files_by_loss,
+    transcode_files,
+)
 from tests.fixtures.memory_repository import build_memory_repository
 
 SOURCE_RATE = 96_000
@@ -167,6 +171,31 @@ def test_surround_source_refuses_safe_mp3(tmp_path: Path) -> None:
         )
 
 
+def test_safe_mp3_limits_rate(tmp_path: Path) -> None:
+    """A 96 kHz limit never sends an MP3 past the rates that reach 320 kbps."""
+    repo = build_memory_repository()
+    [file_id] = import_files(repo, write_source(tmp_path / "track.wav"))
+    wide = SafeFormat(DeviceCodec.MP3, frozenset({SAFE_RATE, SOURCE_RATE}), frozenset({16}))
+
+    result = SafeTranscoderAdapter(repo, backup_dir=tmp_path / "backups").transcode_file(
+        file_id, safe_format=wide
+    )
+
+    assert sf.info(str(result.output_path)).samplerate == SAFE_RATE
+
+
+def test_unusable_mp3_rate_fails(tmp_path: Path) -> None:
+    """A limit without any MP3 rate raises an error that names the cause."""
+    repo = build_memory_repository()
+    [file_id] = import_files(repo, write_source(tmp_path / "track.wav"))
+    only_high = SafeFormat(DeviceCodec.MP3, frozenset({SOURCE_RATE}), frozenset({16}))
+
+    with pytest.raises(ValueError, match="sample rate"):
+        SafeTranscoderAdapter(repo, backup_dir=tmp_path / "backups").transcode_file(
+            file_id, safe_format=only_high
+        )
+
+
 def test_unwritable_safe_format_is_refused(tmp_path: Path) -> None:
     """A codec without an encoder raises a clear error and writes nothing."""
     repo = build_memory_repository()
@@ -197,6 +226,13 @@ def test_batch_applies_safe_format(tmp_path: Path) -> None:
     assert summary.failures == {}
     assert [result.output_path.name for result in summary.results] == ["a_XDJ.flac", "b_XDJ.flac"]
     assert [result.target_sample_rate for result in summary.results] == [SAFE_RATE, 44_100]
+
+
+def test_each_preset_has_output() -> None:
+    """Each preset maps to the codec that the encoder writes, so none skips its warning."""
+    assert set(PRESET_OUTPUTS) == set(safe_transcoder.TranscodePreset)
+    lossy = {preset for preset, codec in PRESET_OUTPUTS.items() if codec in LOSSY_OUTPUTS}
+    assert lossy == {safe_transcoder.TranscodePreset.MP3_320_CBR}
 
 
 def test_files_group_by_loss(tmp_path: Path) -> None:

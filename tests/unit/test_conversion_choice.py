@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from itertools import combinations
+
 import pytest
 
 from infiniteprep.domain.conversion_choice import (
@@ -87,6 +89,17 @@ def test_blocked_policy_has_no_choice() -> None:
 def test_blocking_names_match_policy(targets: list[str], expected: list[str]) -> None:
     """The names cover the targets without published limits that block the policy."""
     assert list_blocking_names(targets) == expected
+
+
+@pytest.mark.parametrize("size", range(len(DeviceTarget) + 1))
+def test_blocking_names_cover_selections(size: int) -> None:
+    """Every blocked selection names a target, and the policy blocks a format for each name."""
+    for selection in combinations(DeviceTarget, size):
+        policy = resolve_safe_file_policy(selection)
+        names = list_blocking_names([target.value for target in selection])
+        assert bool(names) == policy.blocked
+        for name in names:
+            assert any(name in text and "stays blocked" in text for text in policy.warnings)
 
 
 @pytest.mark.parametrize(
