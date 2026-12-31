@@ -5,10 +5,15 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.112.0] (2026-12-31)
+## [0.113.0] (2026-12-31)
 
 ### Added
 
+- **Settings > Transcode** offers `Safe format for your players and apps` beside the existing formats. The safe format is FLAC within the limits of every ticked player and app. With nothing ticked, the limit is 48 kHz and 24-bit.
+- A selection that rejects FLAC opens a format question. It lists AIFF, then WAV, then MP3. A selection without any confirmed format stops the transcode and names the reason.
+- A quality warning appears before a transcode from lossless to MP3, from a compressed file to MP3, and from a compressed file to a lossless format. Each warning offers to convert the files or to leave the files out. Cancel stops the transcode. A remembered answer covers its own warning until a reset in **Settings > Transcode**.
+- `domain/conversion_choice.py` holds the output order and the kinds of quality loss. `ui/conversion_dialogs.py` holds the questions.
+- `tests/unit/test_conversion_choice.py`, `tests/unit/test_safe_format_transcode.py`, `tests/unit/test_conversion_choice_dialogs.py`, and `tests/unit/test_safe_format_settings.py` cover the choices. A cut output fails the audio check in FLAC, AIFF, WAV, and MP3.
 - The library database stores saved and candidate cues. A cue holds a position, an optional name, an optional color, and its source. A hot cue also holds its slot. Schema migration 10 adds the table. Older app versions refuse a library after this step.
 - `domain/cue_colors.py` holds the rekordbox cue colors. Memory cues take eight named colors. Hot cues take 62 numbered shades. The app and the database both refuse any other color.
 - `services/cue_edits.py` connects cues to the edit lifecycle. Drafts, undo, and redo of cue edits survive a restart. One undo returns an accepted candidate to the review list.
@@ -18,7 +23,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- The version advances from 0.110.0 to 0.110.1, 0.110.2, 0.111.1, and then 0.112.0 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+- The version advances from 0.110.0 to 0.110.1, 0.110.2, 0.111.1, 0.112.0, and then 0.113.0 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
 - Decision D340 allows two cue color sets, as rekordbox does. Hot cues take 62 numbered shades. Memory cues take eight named colors.
 - This entry includes the library import list name changes from #441. Main recorded those changes under 0.110.1 on the same date.
 - `platformdirs` moves to 4.16.0 in the runtime dependencies and in `requirements-lock.txt`. The release adds a null byte check on the application name, the author, and the version. The application passes the constant `InfinitePrep` to every platformdirs call. The check never fires.

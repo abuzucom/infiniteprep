@@ -31,6 +31,12 @@ from infiniteprep.adapters.transcoder.output_check import (
     check_output_audio,
 )
 from infiniteprep.db.repositories import Repository
+from infiniteprep.domain.conversion_choice import (
+    CD_RATE_FAMILY_HZ,
+    pick_bit_depth,
+    pick_sample_rate,
+)
+from infiniteprep.domain.device_profiles import DeviceCodec, SafeFormat
 from infiniteprep.domain.enums import AudioFormat, OperationStatus
 from infiniteprep.domain.models import ChangeRecord, FileAsset, utc_now_iso
 from infiniteprep.hashing import compute_sha256
@@ -52,12 +58,18 @@ SAMPLE_RATE_44K1: Final[int] = 44100
 SAMPLE_RATE_48K: Final[int] = 48000
 # Only MPEG-1 Layer III reaches 320 kbps, and it holds these sample rates.
 MP3_SAMPLE_RATES: Final[frozenset[int]] = frozenset({32_000, SAMPLE_RATE_44K1, SAMPLE_RATE_48K})
-# The 44.1 kHz family counts in multiples of this rate.
-CD_RATE_FAMILY_HZ: Final[int] = 11_025
 MAX_MP3_CHANNELS: Final[int] = 2
 SIBLING_OUTPUT_TAG: Final[str] = "_XDJ"
 # Settings files written before 0.3.0 store the lossless auto preset under this value.
 LEGACY_LOSSLESS_AUTO_VALUE: Final[str] = "XDJ_RX3_LOSSLESS_AUTO"
+MP3_SUBTYPE: Final[str] = "MPEG_LAYER_III"
+# The file extension and the soundfile format of each codec the encoder writes.
+OUTPUT_CONTAINERS: Final[dict[DeviceCodec, tuple[str, str]]] = {
+    DeviceCodec.FLAC: (".flac", "FLAC"),
+    DeviceCodec.AIFF: (".aiff", "AIFF"),
+    DeviceCodec.WAV: (".wav", "WAV"),
+    DeviceCodec.MP3: (".mp3", "MP3"),
+}
 
 
 def _mp3_sample_rate(source_rate: int) -> int:
@@ -65,6 +77,19 @@ def _mp3_sample_rate(source_rate: int) -> int:
     if source_rate in MP3_SAMPLE_RATES:
         return source_rate
     return SAMPLE_RATE_44K1 if source_rate % CD_RATE_FAMILY_HZ == 0 else SAMPLE_RATE_48K
+
+
+def resolve_safe_target(source_rate: int, safe_format: SafeFormat) -> tuple[int, str, str, str]:
+    """Return (sample rate, subtype, extension, soundfile format) for a safe format."""
+    container = OUTPUT_CONTAINERS.get(safe_format.codec)
+    if container is None:
+        raise ValueError(
+            f"InfinitePrep cannot write {safe_format.codec.value} files. Pick another format."
+        )
+    extension, soundfile_format = container
+    is_mp3 = safe_format.codec is DeviceCodec.MP3
+    subtype = MP3_SUBTYPE if is_mp3 else f"PCM_{pick_bit_depth(safe_format)}"
+    return pick_sample_rate(source_rate, safe_format), subtype, extension, soundfile_format
 
 
 def write_resampled_audio(
@@ -169,8 +194,12 @@ class SafeTranscoderAdapter:
         mode: TranscodeMode = TranscodeMode.SIBLING_EXPORT,
         export_dir: Path | None = None,
         allowed_export_root: Path | None = None,
+        safe_format: SafeFormat | None = None,
     ) -> TranscodeResult:
-        """Transcode a FileAsset using polyphase resampling and copy approved tags."""
+        """Transcode a FileAsset using polyphase resampling and copy approved tags.
+
+        A safe_format sets the output format and its limits in place of the preset.
+        """
         asset = self.repo.get_file_by_id(file_id)
         if asset is None:
             raise ValueError(f"FileAsset {file_id} not found in database.")
@@ -179,8 +208,11 @@ class SafeTranscoderAdapter:
             raise FileNotFoundError(f"Source audio file missing at {source_path}.")
         self._verify_audio_bounds(source_path)
         info = sf.info(str(source_path))
-        target = self._resolve_target_params(asset, int(info.samplerate), preset)
-        if preset == TranscodePreset.MP3_320_CBR and int(info.channels) > MAX_MP3_CHANNELS:
+        if safe_format is None:
+            target = self._resolve_target_params(asset, int(info.samplerate), preset)
+        else:
+            target = resolve_safe_target(int(info.samplerate), safe_format)
+        if target[1] == MP3_SUBTYPE and int(info.channels) > MAX_MP3_CHANNELS:
             raise ValueError(
                 f"'{source_path.name}' has {info.channels} channels. An MP3 holds at most two "
                 "channels. Pick a lossless format."
@@ -363,7 +395,7 @@ class SafeTranscoderAdapter:
         if preset == TranscodePreset.FORCE_WAV_48K_24B:
             return SAMPLE_RATE_48K, "PCM_24", ".wav", "WAV"
         if preset == TranscodePreset.MP3_320_CBR:
-            return _mp3_sample_rate(source_sample_rate), "MPEG_LAYER_III", ".mp3", "MP3"
+            return _mp3_sample_rate(source_sample_rate), MP3_SUBTYPE, ".mp3", "MP3"
 
         target_sample_rate = (
             (SAMPLE_RATE_44K1 if (source_sample_rate % SAMPLE_RATE_44K1 == 0) else SAMPLE_RATE_48K)

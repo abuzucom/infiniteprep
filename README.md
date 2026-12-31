@@ -231,8 +231,10 @@ Click **Settings**. The dialog holds one tab per area:
   Exact halves round up.
 - **Analysis:** the batch queue option to stop a batch at its first failed
   file, the number of analysis workers, and the fake-lossless detection method.
-- **Transcode:** the XDJ transcode mode and preset, and **Write paths
-  relative to the playlist**, on by default, for playlist export.
+- **Transcode:** the XDJ transcode mode and preset, the players and apps
+  that the safe format has to suit, the answer to each quality warning, and
+  **Write paths relative to the playlist**, on by default, for playlist
+  export.
 - **Identification:** the AcoustID API key, the Discogs personal token, the
   closed-world LLM toggle, the Ollama or OpenAI-compatible base URL, and the
   model. The tab also names the host and the query data of every external
@@ -396,6 +398,14 @@ between launches.
    convert the
    visible rows with the mode and preset from **Settings**. A
    confirmation names the file count, mode, and preset.
+   - `Safe format for your players and apps` writes FLAC within the limits of
+     every player and app ticked in **Settings**. With nothing ticked, the limit
+     is 48 kHz and 24-bit. A selection without FLAC support opens a format
+     question. Traktor Pro 4 publishes no limits, and a tick beside it stops
+     the safe format.
+   - A quality warning appears before a transcode to MP3 and before a
+     compressed file becomes a lossless one. **Don't ask again** keeps the
+     answer until a reset in **Settings**.
    - `sibling_export` writes a `<name>_XDJ` copy next to each original.
    - `in_place_backed_up` replaces each original. Each replacement first
      takes a SHA-256 verified backup and records a journal entry.

@@ -1,0 +1,220 @@
+"""Format choice and quality warnings that a transcode batch asks before it starts (D219)."""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Final
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QCheckBox, QInputDialog, QMessageBox, QPushButton, QWidget
+
+from infiniteprep.adapters.transcoder.safe_transcoder import TranscodePreset
+from infiniteprep.config.settings import (
+    LOSS_ANSWER_ASK,
+    LOSS_ANSWER_CONVERT,
+    LOSS_ANSWER_LEAVE_OUT,
+    SAFE_FORMAT_CHOICE,
+    AppSettings,
+    SettingsManager,
+    split_transcode_targets,
+)
+from infiniteprep.db.repositories import Repository
+from infiniteprep.domain.conversion_choice import (
+    ConversionLoss,
+    list_blocking_names,
+    list_format_choices,
+    pick_preferred_format,
+)
+from infiniteprep.domain.device_profiles import (
+    DeviceCodec,
+    SafeFormat,
+    resolve_safe_file_policy,
+)
+from infiniteprep.services.transcode_batch import group_files_by_loss
+
+logger = logging.getLogger(__name__)
+
+ShowMessage = Callable[[QWidget | None, QMessageBox.Icon, str, str], None]
+
+MAX_LISTED_FILES: Final[int] = 10
+HERTZ_PER_KILOHERTZ: Final[int] = 1000
+FORMAT_QUESTION: Final[str] = (
+    "Your players and apps don't all play FLAC. Pick a format they all play:"
+)
+BLOCKED_ADVICE: Final[str] = (
+    "Change your players and apps, or pick another format, in Settings > Transcode."
+)
+NOTHING_LEFT_TEXT: Final[str] = (
+    "Your saved answers leave out every file, so there is nothing to transcode. Change the "
+    "answers in Settings > Transcode."
+)
+CONVERT_LABEL: Final[str] = "Convert anyway"
+LEAVE_OUT_LABEL: Final[str] = "Leave these files out"
+REMEMBER_LABEL: Final[str] = "Don't ask again. You can reset this in Settings > Transcode."
+# The settings field that remembers the answer to each warning.
+ANSWER_SETTINGS: Final[dict[ConversionLoss, str]] = {
+    ConversionLoss.LOSSLESS_TO_LOSSY: "lossless_to_lossy_answer",
+    ConversionLoss.LOSSY_TO_LOSSY: "lossy_to_lossy_answer",
+    ConversionLoss.LOSSY_TO_LOSSLESS: "lossy_to_lossless_answer",
+}
+LOSS_TEXTS: Final[dict[ConversionLoss, str]] = {
+    ConversionLoss.LOSSLESS_TO_LOSSY: (
+        "{count} lossless file(s) will become MP3. MP3 removes audio detail, and converting "
+        "back later doesn't restore it."
+    ),
+    ConversionLoss.LOSSY_TO_LOSSY: (
+        "{count} compressed file(s) will be compressed again as MP3. Each round lowers the "
+        "sound quality."
+    ),
+    ConversionLoss.LOSSY_TO_LOSSLESS: (
+        "{count} compressed file(s) will become lossless files. The new files are larger, but "
+        "they won't sound better than the originals."
+    ),
+}
+
+
+@dataclass(frozen=True)
+class ConversionPlan:
+    """The files a batch converts, the files it leaves out, and its safe format."""
+
+    file_ids: list[str]
+    left_out_count: int = 0
+    safe_format: SafeFormat | None = None
+
+
+def describe_safe_format(safe_format: SafeFormat) -> str:
+    """Return the format name with its limits, or its bitrate for MP3."""
+    name = safe_format.codec.value.upper()
+    if safe_format.codec is DeviceCodec.MP3:
+        return f"{name}, 320 kbps"
+    kilohertz = safe_format.max_sample_rate_hz / HERTZ_PER_KILOHERTZ
+    return f"{name}, up to {kilohertz:g} kHz and {safe_format.max_bit_depth}-bit"
+
+
+def describe_blocked_targets(targets: list[str]) -> str:
+    """Return a short reason why no safe format remains for the selected targets."""
+    names = list_blocking_names(targets)
+    if not names:
+        return "No safe format. " + " ".join(resolve_safe_file_policy(targets).warnings)
+    return f"No safe format. No published sample rate or bit depth limits for: {', '.join(names)}."
+
+
+def plan_conversion(
+    parent: QWidget | None,
+    repo: Repository,
+    file_ids: list[str],
+    settings_manager: SettingsManager,
+    preset: TranscodePreset,
+    *,
+    title: str,
+    show_message: ShowMessage,
+) -> ConversionPlan | None:
+    """Settle the format and each quality warning. Return None when the batch must not run."""
+    settings = settings_manager.load()
+    safe_format: SafeFormat | None = None
+    if settings.transcode_preset == SAFE_FORMAT_CHOICE:
+        safe_format = _choose_safe_format(parent, settings, title, show_message)
+        if safe_format is None:
+            return None
+    groups = group_files_by_loss(repo, file_ids, preset=preset, safe_format=safe_format)
+    left_out: set[str] = set()
+    for loss in ConversionLoss:
+        affected = groups.get(loss)
+        if not affected:
+            continue
+        answer = getattr(settings, ANSWER_SETTINGS[loss])
+        if answer == LOSS_ANSWER_ASK:
+            names = _list_file_names(repo, affected)
+            answer = _ask_about_loss(parent, title, loss, names, settings_manager)
+        if answer is None:
+            return None
+        if answer == LOSS_ANSWER_LEAVE_OUT:
+            left_out.update(affected)
+    kept = [file_id for file_id in file_ids if file_id not in left_out]
+    if kept:
+        return ConversionPlan(kept, len(left_out), safe_format)
+    if all(getattr(settings, ANSWER_SETTINGS[loss]) != LOSS_ANSWER_ASK for loss in groups):
+        show_message(parent, QMessageBox.Icon.Information, title, NOTHING_LEFT_TEXT)
+    return None
+
+
+def _choose_safe_format(
+    parent: QWidget | None, settings: AppSettings, title: str, show_message: ShowMessage
+) -> SafeFormat | None:
+    """Return FLAC where every target plays it, or the format the user picks."""
+    targets = split_transcode_targets(settings.transcode_targets)
+    policy = resolve_safe_file_policy(targets)
+    preferred = pick_preferred_format(policy)
+    if preferred is not None:
+        return preferred
+    choices = {describe_safe_format(choice): choice for choice in list_format_choices(policy)}
+    if not choices:
+        text = f"{describe_blocked_targets(targets)}\n\n{BLOCKED_ADVICE}"
+        show_message(parent, QMessageBox.Icon.Warning, title, text)
+        return None
+    label, accepted = QInputDialog.getItem(parent, title, FORMAT_QUESTION, list(choices), 0, False)
+    return choices[label] if accepted else None
+
+
+def _list_file_names(repo: Repository, file_ids: list[str]) -> list[str]:
+    """Return the file name of each identifier."""
+    assets = repo.files_by_id(file_ids)
+    return [Path(assets[file_id].current_path).name for file_id in file_ids if file_id in assets]
+
+
+def _build_loss_text(loss: ConversionLoss, names: list[str]) -> str:
+    """Return the warning with up to MAX_LISTED_FILES file names."""
+    lines = [LOSS_TEXTS[loss].format(count=len(names)), ""]
+    lines.extend(f"- {name}" for name in names[:MAX_LISTED_FILES])
+    hidden = len(names) - MAX_LISTED_FILES
+    if hidden > 0:
+        lines.append(f"- ...and {hidden} more file(s).")
+    return "\n".join(lines)
+
+
+def _ask_about_loss(
+    parent: QWidget | None,
+    title: str,
+    loss: ConversionLoss,
+    names: list[str],
+    settings_manager: SettingsManager,
+) -> str | None:
+    """Ask about one kind of loss and store a remembered answer. Return None on Cancel."""
+    box = QMessageBox(QMessageBox.Icon.Warning, title, _build_loss_text(loss, names))
+    if parent is not None:
+        box.setParent(parent, box.windowFlags())
+    # File names come from imported files, so the box never reads them as rich text.
+    box.setTextFormat(Qt.TextFormat.PlainText)
+    remember = QCheckBox(REMEMBER_LABEL, box)
+    box.setCheckBox(remember)
+    convert: QPushButton = box.addButton(CONVERT_LABEL, QMessageBox.ButtonRole.AcceptRole)
+    leave_out: QPushButton = box.addButton(LEAVE_OUT_LABEL, QMessageBox.ButtonRole.ActionRole)
+    cancel = box.addButton(QMessageBox.StandardButton.Cancel)
+    box.setDefaultButton(cancel)
+    box.setEscapeButton(cancel)
+    box.exec()
+    clicked = box.clickedButton()
+    if clicked is convert:
+        answer = LOSS_ANSWER_CONVERT
+    elif clicked is leave_out:
+        answer = LOSS_ANSWER_LEAVE_OUT
+    else:
+        return None
+    if remember.isChecked():
+        _store_answer(settings_manager, loss, answer)
+    return answer
+
+
+def _store_answer(settings_manager: SettingsManager, loss: ConversionLoss, answer: str) -> None:
+    """Remember an answer. A failed write only means that the app asks again."""
+    try:
+        settings_manager.update(**{ANSWER_SETTINGS[loss]: answer})
+    except OSError as error:
+        logger.warning(
+            "Could not save the %s answer (%s). Check the settings folder. The app asks again.",
+            loss.value,
+            error.strerror,
+        )
