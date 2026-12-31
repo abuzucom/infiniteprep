@@ -13,6 +13,7 @@ from typing import Final
 
 from infiniteprep.services.library_import.locations import format_display_name
 from infiniteprep.services.library_import.locator import LocatedLibrary
+from infiniteprep.services.library_import.relocation import RelocationResult
 
 WINDOW_TITLE: Final[str] = "Import DJ Library"
 READING_TRACKS_TITLE: Final[str] = "Reading tracks"
@@ -39,11 +40,23 @@ SOURCE_PREFIX_LABEL: Final[str] = "Library path"
 TARGET_PREFIX_LABEL: Final[str] = "This computer"
 ROOT_LABEL: Final[str] = "Keep inside"
 ROOT_PLACEHOLDER: Final[str] = "The folder your music lives in"
+SEARCH_FOLDER_LABEL: Final[str] = "Look for moved files in"
+SEARCH_FOLDER_PLACEHOLDER: Final[str] = "Optional: a folder inside your music folder"
+SEARCH_DEPTH_HINT: Final[str] = "Looks in this folder and three levels below it."
+SEARCH_FOLDER_TOOLTIP: Final[str] = (
+    f"Finds tracks that are already in your library but whose files moved. {SEARCH_DEPTH_HINT}"
+)
+CHOOSE_FOLDER_BUTTON: Final[str] = "Choose folder..."
+# Voice control matches the spoken label, so the name starts with the words on the button.
+CHOOSE_SEARCH_FOLDER_NAME: Final[str] = "Choose folder for moved files"
+CHOOSE_SEARCH_FOLDER_TITLE: Final[str] = "Choose the folder for moved files"
 ADD_MAPPING_BUTTON: Final[str] = "Add mapping"
 REMOVE_MAPPING_BUTTON: Final[str] = "Remove"
 CONFLICT_LABEL: Final[str] = "Conflicts"
 PENDING_LABEL: Final[str] = "Values waiting for storage"
 UNRESOLVED_LABEL: Final[str] = "Files not found"
+MOVED_LABEL: Final[str] = "Moved files found"
+MOVED_FILE_FORMAT: Final[str] = "{old_path} is now at {new_path}"
 CONFLICT_VALUE_FORMAT: Final[str] = (
     "{field_name}: library has {imported_value}, app has {stored_value}"
 )
@@ -111,6 +124,20 @@ def format_conflict(field_name: str, imported_value: str, stored_value: str) -> 
 def format_pending(field_name: str) -> str:
     """Return the line of one value that waits for its storage."""
     return PENDING_VALUE_FORMAT.format(field_name=field_name)
+
+
+def list_moved_files(relocations: Sequence[RelocationResult]) -> list[str]:
+    """Return one line per found file. Two tracks of one moved file share a line."""
+    lines = [
+        MOVED_FILE_FORMAT.format(old_path=result.original_path, new_path=result.found_path)
+        for result in relocations
+    ]
+    return list(dict.fromkeys(lines))
+
+
+def format_moved_count(count: int) -> str:
+    """Return the announcement for the number of found files."""
+    return format_count(count, "moved file found", "moved files found")
 
 
 def format_count(count: int, singular: str, plural: str) -> str:

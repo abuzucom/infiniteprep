@@ -21,6 +21,7 @@ Large windows give the sidebar and track details more width. Small windows place
    - Import reads tags and computes a SHA-256 content hash for each file. It never modifies the file.
    - Import detects duplicates across folders and flags files over 20 minutes as suspected continuous mixes.
    - Import groups files that share a folder into `SourceGroup` records.
+   - The DJ library import can look for moved files. Its optional search folder must sit inside the music folder. The search covers that folder and three levels below it. It finds only tracks that the library already holds.
    - Pioneer XDJ-RX3 warnings mark sample rates above 48 kHz, 32-bit float WAV files, and OGG containers.
 2. **Local analysis.**
    - `LocalDspAnalyzer` computes BPM, musical key, and a waveform overview with `numpy`, `scipy`, and `soundfile`.
