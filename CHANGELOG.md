@@ -14,10 +14,15 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `services/cue_edits.py` connects cues to the edit lifecycle. Drafts, undo, and redo of cue edits survive a restart. One undo returns an accepted candidate to the review list.
 - An accepted hot cue replaces the saved hot cue in its slot. Every other saved cue stays.
 - `tests/unit/test_cue_storage.py`, `tests/unit/test_cue_write_safety.py`, `tests/unit/test_cue_edits.py`, and `tests/unit/test_cue_colors.py` cover the storage, the edits, and the palette.
+- `tests/unit/test_library_import_list_names.py` covers the names of the lists in **Import DJ Library**.
 
 ### Changed
 
 - The version advances from 0.110.0 to 0.111.0 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+
+### Fixed
+
+- Screen readers announce each list and the mapping table of **Import DJ Library** by the visible title.
 
 ## [0.110.0] (2026-12-30)
 
