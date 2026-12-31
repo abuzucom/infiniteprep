@@ -64,12 +64,18 @@ CHANGED_DURING_PREVIEW_TEXT: Final[str] = (
     "The cues changed while the preview was open. Open the preview again."
 )
 STORE_FAILURE_TEXT: Final[str] = "The library didn't answer. Try again, or restart InfinitePrep."
+HALF_MILLISECOND_SECONDS: Final[float] = 0.0005
 EDIT_ERRORS: Final = (LookupError, ValueError, sqlite3.Error)
+
+
+def _format_cue_time(cue: CuePoint) -> str:
+    """Return the time to the closest millisecond. The player clock cuts, and 2.01 reads 2.009."""
+    return format_clock(cue.position_seconds + HALF_MILLISECOND_SECONDS)
 
 
 def describe_cue(cue: CuePoint) -> str:
     """Return the letter, the time, and the name of a cue on one line."""
-    parts = [format_cue_label(cue), format_clock(cue.position_seconds)]
+    parts = [format_cue_label(cue), _format_cue_time(cue)]
     if cue.name:
         parts.append(cue.name)
     return CUE_PART_SEPARATOR.join(parts)
@@ -88,7 +94,7 @@ def speak_cue(cue: CuePoint, *, candidate: bool) -> str:
     """Return the state, the type, the time, and the name of a cue for a screen reader."""
     state = "Suggested" if candidate else "Saved"
     kind = f"hot cue {format_cue_label(cue)}" if cue.kind is CueKind.HOT else "memory cue"
-    spoken = f"{state} {kind}, {format_clock(cue.position_seconds)}"
+    spoken = f"{state} {kind}, {_format_cue_time(cue)}"
     return f"{spoken}, {cue.name}" if cue.name else spoken
 
 
@@ -425,8 +431,13 @@ class CueReviewStrip(QWidget):
         reason = self.later_button.accessibleDescription()
         announce(self.cue_list, f"{spoken} {reason}".strip())
 
-    def _apply(self, action: str, edit: Callable[[CueSet], CueSet]) -> bool:
-        """Store one edit as the next draft step. Return whether it worked."""
+    def _apply(
+        self, action: str, edit: Callable[[CueSet], CueSet], moved_id: str | None = None
+    ) -> bool:
+        """Store one edit as the next draft step. Return whether it worked.
+
+        A screen reader hears the status line, after the new time of a moved cue.
+        """
         if self._file_id is None or not self._can_edit():
             return False
         try:
@@ -439,7 +450,9 @@ class CueReviewStrip(QWidget):
             self._report_failure(action, error)
             return False
         self._take_state(state, edited)
-        announce(self.status_label, self.status_label.text())
+        moved = next((cue for cue in self._listed_cues() if cue.id == moved_id), None)
+        prefix = f"{speak_cue(moved, candidate=self._is_candidate(moved))}. " if moved else ""
+        announce(self.status_label, f"{prefix}{self.status_label.text()}")
         return True
 
     def _run_history(self, step: Callable[[str], EditState]) -> None:
@@ -467,6 +480,7 @@ class CueReviewStrip(QWidget):
         self._apply(
             "Couldn't move the cue",
             lambda cues: move_cue(cues, cue_id, position_seconds, duration),
+            moved_id=cue_id,
         )
 
     def _nudge_target(self, cue: CuePoint, direction: int) -> float | None:
