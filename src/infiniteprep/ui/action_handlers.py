@@ -106,7 +106,7 @@ def build_transcode_confirmation_text(
 ) -> str:
     """Return the confirmation prompt naming the file count, mode, and output format."""
     target = f"with preset {preset.value}"
-    advice = "Change the mode and preset in Settings & Providers."
+    advice = "Change the mode and preset in Settings > Transcode."
     if plan is not None and plan.safe_format is not None:
         target = f"to {describe_safe_format(plan.safe_format)},"
         advice = "Change the mode and format in Settings > Transcode."

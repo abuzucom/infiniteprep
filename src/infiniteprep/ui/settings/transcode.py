@@ -26,6 +26,7 @@ from infiniteprep.domain.device_profiles import (
     DeviceTarget,
     resolve_safe_file_policy,
 )
+from infiniteprep.ui.accessible_names import announce, name_combo_box
 from infiniteprep.ui.conversion_dialogs import describe_blocked_targets, describe_safe_format
 from infiniteprep.ui.settings.base import FormSettingsTab
 
@@ -39,6 +40,9 @@ PRESET_LABELS: Final[dict[TranscodePreset, str]] = {
     TranscodePreset.FORCE_WAV_44K_16B: "WAV, 44.1 kHz, 16-bit",
     TranscodePreset.MP3_320_CBR: "MP3, 320 kbps",
 }
+TARGETS_LABEL: Final[str] = "Players and apps"
+# Tight rows leave room for a note of two lines at the smallest window size.
+TARGET_ROW_SPACING: Final[int] = 3
 SAFE_FORMAT_LABEL: Final[str] = "Safe format for your players and apps"
 ANSWER_LABELS: Final[dict[str, str]] = {
     LOSS_ANSWER_ASK: "Ask each time",
@@ -47,9 +51,9 @@ ANSWER_LABELS: Final[dict[str, str]] = {
 }
 # The settings field and the row label of each quality warning.
 WARNING_ROWS: Final[dict[str, str]] = {
-    "lossless_to_lossy_answer": "Lossless to MP3:",
-    "lossy_to_lossy_answer": "MP3 or Ogg to MP3:",
-    "lossy_to_lossless_answer": "MP3 or Ogg to lossless:",
+    "lossless_to_lossy_answer": "Lossless to MP3",
+    "lossy_to_lossy_answer": "MP3, M4A, or Ogg to MP3",
+    "lossy_to_lossless_answer": "MP3, M4A, or Ogg to lossless",
 }
 
 
@@ -100,19 +104,22 @@ class TranscodeTab(FormSettingsTab):
         """Add one checkbox per player or app, and the note that names the safe format."""
         stored = split_transcode_targets(settings.transcode_targets)
         holder = QWidget(self)
+        holder.setAccessibleName(TARGETS_LABEL)
         layout = QVBoxLayout(holder)
         layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(TARGET_ROW_SPACING)
         self.target_checkboxes: dict[DeviceTarget, QCheckBox] = {}
         for target, profile in DEVICE_PROFILES.items():
             checkbox = QCheckBox(profile.display_name, holder)
             checkbox.setChecked(target.value in stored)
-            checkbox.toggled.connect(self._refresh_safe_format_note)
+            checkbox.toggled.connect(self._announce_safe_format_note)
             layout.addWidget(checkbox)
             self.target_checkboxes[target] = checkbox
         self.safe_format_note = QLabel(holder)
         self.safe_format_note.setWordWrap(True)
         layout.addWidget(self.safe_format_note)
-        self.form.addRow("Players and apps:", holder)
+        self.transcode_preset_combo.currentIndexChanged.connect(self._refresh_safe_format_note)
+        self.form.addRow(f"{TARGETS_LABEL}:", holder)
         self._refresh_safe_format_note()
 
     def _add_warning_rows(self, settings: AppSettings) -> None:
@@ -123,12 +130,18 @@ class TranscodeTab(FormSettingsTab):
             for answer, label in ANSWER_LABELS.items():
                 combo.addItem(label, answer)
             combo.setCurrentIndex(max(0, combo.findData(getattr(settings, name))))
-            self.form.addRow(row_label, combo)
+            name_combo_box(combo, row_label)
+            self.form.addRow(f"{row_label}:", combo)
             self.answer_combos[name] = combo
 
     def _list_ticked_targets(self) -> list[str]:
         """Return the value of each ticked player or app, in profile order."""
         return [target.value for target, box in self.target_checkboxes.items() if box.isChecked()]
+
+    def _announce_safe_format_note(self) -> None:
+        """Refresh the note after a tick and let a screen reader speak it."""
+        self._refresh_safe_format_note()
+        announce(self.safe_format_note, self.safe_format_note.text())
 
     def _refresh_safe_format_note(self) -> None:
         """Name the safe format of the ticked players, or the reason why none remains."""
@@ -141,6 +154,8 @@ class TranscodeTab(FormSettingsTab):
             text = "These don't all play FLAC. You pick a format when you transcode."
         else:
             text = describe_blocked_targets(targets)
+        if self.transcode_preset_combo.currentData() != SAFE_FORMAT_CHOICE:
+            text += " Your selected format ignores this list."
         self.safe_format_note.setText(text)
 
     def apply_to(self, settings: AppSettings) -> None:

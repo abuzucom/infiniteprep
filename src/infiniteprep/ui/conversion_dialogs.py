@@ -125,6 +125,7 @@ def plan_conversion(
             return None
     groups = group_files_by_loss(repo, file_ids, preset=preset, safe_format=safe_format)
     left_out: set[str] = set()
+    remembered: dict[str, str] = {}
     for loss in ConversionLoss:
         affected = groups.get(loss)
         if not affected:
@@ -133,12 +134,15 @@ def plan_conversion(
         if answer == LOSS_ANSWER_ASK:
             names = _list_file_names(repo, affected)
             answer, remember = _ask_about_loss(parent, title, _build_loss_text(loss, names))
-            if remember and not _store_answer(settings_manager, loss, answer):
-                show_message(parent, QMessageBox.Icon.Warning, title, NOT_SAVED_TEXT)
+            if remember:
+                remembered[ANSWER_SETTINGS[loss]] = answer
         if answer is None:
             return None
         if answer == LOSS_ANSWER_LEAVE_OUT:
             left_out.update(affected)
+    # Cancel on a later warning returns above, so a stopped action stores no answer.
+    if remembered and not _store_answers(settings_manager, remembered):
+        show_message(parent, QMessageBox.Icon.Warning, title, NOT_SAVED_TEXT)
     kept = [file_id for file_id in file_ids if file_id not in left_out]
     if kept:
         return ConversionPlan(kept, len(left_out), safe_format)
@@ -203,14 +207,14 @@ def _ask_about_loss(parent: QWidget | None, title: str, text: str) -> tuple[str 
     return None, False
 
 
-def _store_answer(settings_manager: SettingsManager, loss: ConversionLoss, answer: str) -> bool:
-    """Remember an answer. Return False when the settings file refuses the write."""
+def _store_answers(settings_manager: SettingsManager, answers: dict[str, str]) -> bool:
+    """Remember the answers. Return False when the settings file refuses the write."""
     try:
-        settings_manager.update(**{ANSWER_SETTINGS[loss]: answer})
+        settings_manager.update(**answers)
     except OSError as error:
         logger.warning(
-            "Could not save the %s answer (%s). Check the settings folder. The app asks again.",
-            loss.value,
+            "Could not save the quality answers (%s). Check the settings folder. The app asks "
+            "again.",
             error.strerror,
         )
         return False

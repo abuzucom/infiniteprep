@@ -32,6 +32,14 @@ EXPECTED_TRANSCODE_ERRORS: Final[tuple[type[Exception], ...]] = (
     MemoryError,
 )
 
+# The output codec of each preset. The automatic preset can also write FLAC or AIFF. All
+# three are lossless, so WAV stands for the group.
+PRESET_OUTPUTS: Final[dict[TranscodePreset, DeviceCodec]] = {
+    TranscodePreset.XDJ_LOSSLESS_AUTO: DeviceCodec.WAV,
+    TranscodePreset.FORCE_WAV_48K_24B: DeviceCodec.WAV,
+    TranscodePreset.FORCE_WAV_44K_16B: DeviceCodec.WAV,
+    TranscodePreset.MP3_320_CBR: DeviceCodec.MP3,
+}
 
 CancelCheck = Callable[[], bool]
 ProgressCallback = Callable[[int, int, str], None]
@@ -78,12 +86,7 @@ def group_files_by_loss(
 
     A file ID without a library row stays out. The transcode itself reports it as failed.
     """
-    if safe_format is not None:
-        output = safe_format.codec
-    else:
-        # Every preset but the MP3 one writes PCM or FLAC, so WAV stands for all of them.
-        is_mp3 = preset == TranscodePreset.MP3_320_CBR
-        output = DeviceCodec.MP3 if is_mp3 else DeviceCodec.WAV
+    output = safe_format.codec if safe_format is not None else PRESET_OUTPUTS[preset]
     assets = repo.files_by_id(file_ids)
     groups: dict[ConversionLoss, list[str]] = {}
     for file_id in file_ids:

@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 import uuid
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 from pathlib import Path
 from typing import Any, Final
@@ -87,8 +87,13 @@ def resolve_safe_target(source_rate: int, safe_format: SafeFormat) -> tuple[int,
             f"InfinitePrep cannot write {safe_format.codec.value} files. Pick another format."
         )
     extension, soundfile_format = container
-    is_mp3 = safe_format.codec is DeviceCodec.MP3
-    subtype = MP3_SUBTYPE if is_mp3 else f"PCM_{pick_bit_depth(safe_format)}"
+    if safe_format.codec is DeviceCodec.MP3:
+        rates = safe_format.sample_rates_hz & MP3_SAMPLE_RATES
+        if not rates:
+            raise ValueError("No safe sample rate suits a 320 kbps MP3. Pick another format.")
+        rate = pick_sample_rate(source_rate, replace(safe_format, sample_rates_hz=rates))
+        return rate, MP3_SUBTYPE, extension, soundfile_format
+    subtype = f"PCM_{pick_bit_depth(safe_format)}"
     return pick_sample_rate(source_rate, safe_format), subtype, extension, soundfile_format
 
 
