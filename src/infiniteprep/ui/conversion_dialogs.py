@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
@@ -57,7 +57,9 @@ NOT_SAVED_TEXT: Final[str] = (
 )
 CONVERT_LABEL: Final[str] = "Convert anyway"
 LEAVE_OUT_LABEL: Final[str] = "Leave these files out"
-REMEMBER_LABEL: Final[str] = "Don't ask again. You can reset this in Settings > Transcode."
+REMEMBER_LABEL: Final[str] = (
+    "Don't ask again for files like these. You can reset this in Settings > Transcode."
+)
 # The settings field that remembers the answer to each warning.
 ANSWER_SETTINGS: Final[dict[ConversionLoss, str]] = {
     ConversionLoss.LOSSLESS_TO_LOSSY: "lossless_to_lossy_answer",
@@ -85,7 +87,7 @@ class ConversionPlan:
     """The files a batch converts, the files it leaves out, and its safe format."""
 
     file_ids: list[str]
-    left_out_count: int = 0
+    left_out_names: tuple[str, ...] = ()
     safe_format: SafeFormat | None = None
 
 
@@ -133,7 +135,7 @@ def plan_conversion(
         answer = getattr(settings, ANSWER_SETTINGS[loss])
         if answer == LOSS_ANSWER_ASK:
             names = _list_file_names(repo, affected)
-            answer, remember = _ask_about_loss(parent, title, _build_loss_text(loss, names))
+            answer, remember = _ask_about_loss(parent, title, loss, names)
             if remember:
                 remembered[ANSWER_SETTINGS[loss]] = answer
         if answer is None:
@@ -145,7 +147,8 @@ def plan_conversion(
         show_message(parent, QMessageBox.Icon.Warning, title, NOT_SAVED_TEXT)
     kept = [file_id for file_id in file_ids if file_id not in left_out]
     if kept:
-        return ConversionPlan(kept, len(left_out), safe_format)
+        left_out_names = _list_file_names(repo, [item for item in file_ids if item in left_out])
+        return ConversionPlan(kept, tuple(left_out_names), safe_format)
     show_message(parent, QMessageBox.Icon.Information, title, NOTHING_LEFT_TEXT)
     return None
 
@@ -174,19 +177,27 @@ def _list_file_names(repo: Repository, file_ids: list[str]) -> list[str]:
     return [Path(assets[file_id].current_path).name for file_id in file_ids if file_id in assets]
 
 
-def _build_loss_text(loss: ConversionLoss, names: list[str]) -> str:
-    """Return the warning with up to MAX_LISTED_FILES file names."""
-    lines = [LOSS_TEXTS[loss].format(count=len(names)), ""]
-    lines.extend(f"- {name}" for name in names[:MAX_LISTED_FILES])
+def format_name_list(names: Sequence[str]) -> str:
+    """Return one line per name, up to MAX_LISTED_FILES, and the count of the rest."""
+    lines = [f"- {name}" for name in names[:MAX_LISTED_FILES]]
     hidden = len(names) - MAX_LISTED_FILES
     if hidden > 0:
         lines.append(f"- ...and {hidden} more file(s).")
     return "\n".join(lines)
 
 
-def _ask_about_loss(parent: QWidget | None, title: str, text: str) -> tuple[str | None, bool]:
+def _build_loss_text(loss: ConversionLoss, names: list[str]) -> str:
+    """Return the warning with up to MAX_LISTED_FILES file names."""
+    return f"{LOSS_TEXTS[loss].format(count=len(names))}\n\n{format_name_list(names)}"
+
+
+def _ask_about_loss(
+    parent: QWidget | None, title: str, loss: ConversionLoss, names: list[str]
+) -> tuple[str | None, bool]:
     """Return the answer and whether to remember it. Cancel returns None and False."""
-    box = QMessageBox(QMessageBox.Icon.Warning, title, text)
+    box = QMessageBox(QMessageBox.Icon.Warning, title, _build_loss_text(loss, names))
+    if len(names) > MAX_LISTED_FILES:
+        box.setDetailedText("\n".join(names))
     if parent is not None:
         box.setParent(parent, box.windowFlags())
     # File names come from imported files, so the box never reads them as rich text.

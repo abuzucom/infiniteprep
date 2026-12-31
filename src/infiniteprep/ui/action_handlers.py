@@ -29,6 +29,7 @@ from infiniteprep.services.transcode_batch import (
 from infiniteprep.ui.conversion_dialogs import (
     ConversionPlan,
     describe_safe_format,
+    format_name_list,
     plan_conversion,
 )
 
@@ -115,8 +116,9 @@ def build_transcode_confirmation_text(
         f"Transcode {file_count} visible file(s) {target} "
         f"in mode {mode.value}?\n\n{note}\n\n{advice}"
     )
-    if plan is not None and plan.left_out_count:
-        base += f"\n\n{plan.left_out_count} file(s) stay as they are."
+    if plan is not None and plan.left_out_names:
+        names = plan.left_out_names
+        base += f"\n\n{len(names)} file(s) stay as they are:\n{format_name_list(names)}"
     if not preflight_warnings:
         return base
     listed = "\n".join(f"- {item}" for item in preflight_warnings[:MAX_LISTED_FAILURES])

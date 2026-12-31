@@ -157,6 +157,8 @@ class TranscodeTab(FormSettingsTab):
         if self.transcode_preset_combo.currentData() != SAFE_FORMAT_CHOICE:
             text += " Your selected format ignores this list."
         self.safe_format_note.setText(text)
+        for checkbox in self.target_checkboxes.values():
+            checkbox.setAccessibleDescription(f"{TARGETS_LABEL}. {text}")
 
     def apply_to(self, settings: AppSettings) -> None:
         """Copy the transcode and playlist export inputs into settings."""
