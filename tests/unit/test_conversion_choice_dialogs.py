@@ -230,6 +230,17 @@ def test_leaving_everything_out_explains(
     assert len(driver.texts) == 3
 
 
+@pytest.mark.parametrize("remember", [False, True])
+def test_empty_batch_stores_nothing(tmp_path: Path, crate: Any, drive: Any, remember: bool) -> None:
+    """A batch without files stores no ticked answer, and its message says so."""
+    manager = store_settings(tmp_path, transcode_preset="MP3_320_CBR")
+    driver = drive((LEAVE_OUT, remember), (LEAVE_OUT, False))
+
+    assert run_batch(tmp_path, crate, manager) is None
+    assert manager.load() == AppSettings(transcode_preset="MP3_320_CBR")
+    assert ("will ask again" in driver.texts[-1]) is remember
+
+
 def test_late_cancel_stores_nothing(tmp_path: Path, crate: Any, drive: Any) -> None:
     """Cancel on the second warning drops the remembered answer of the first."""
     manager = store_settings(tmp_path, transcode_preset="MP3_320_CBR")

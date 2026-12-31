@@ -136,6 +136,21 @@ def test_tick_announces_safe_format(open_tab: Any, monkeypatch: pytest.MonkeyPat
     assert {box.accessibleDescription() for box in tab.target_checkboxes.values()} == {""}
 
 
+def test_format_change_announces_note(open_tab: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A new transcode format speaks the note that it changes."""
+    tab = open_tab(transcode_targets="xdj_rx3")
+    spoken: list[str] = []
+    monkeypatch.setattr(
+        accessible_names.QAccessible,
+        "updateAccessibility",
+        lambda event: spoken.append(event.message()),
+    )
+    combo = tab.transcode_preset_combo
+    combo.setCurrentIndex(combo.findData(SAFE_FORMAT_CHOICE))
+    assert spoken == [tab.safe_format_note.text()]
+    assert "ignores this list" not in spoken[0]
+
+
 def test_unknown_answer_falls_back(tmp_path: Path) -> None:
     """A damaged stored answer asks again."""
     path = tmp_path / "settings.json"
