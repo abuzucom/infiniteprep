@@ -35,6 +35,7 @@ from infiniteprep.services.export.report import (
     list_unapproved_mappings,
 )
 from infiniteprep.ui.accessible_names import announce
+from infiniteprep.ui.detail_panel import plain_text_tooltip
 from infiniteprep.ui.export_report_model import (
     APPROVAL_REACH_FORMAT,
     APPROVE_FAILED_TEXT,
@@ -89,6 +90,7 @@ class ExportReportDialog(QDialog):
         root = QVBoxLayout(self)
         self.summary_label = _plain_label(self)
         self.summary_label.setText(summary_text(report))
+        self.setAccessibleDescription(self.summary_label.text())
         root.addWidget(self.summary_label)
         root.addWidget(self._build_tables(), stretch=1)
         root.addWidget(self._build_match_section())
@@ -138,6 +140,7 @@ class ExportReportDialog(QDialog):
         self.reach_label.setText(
             APPROVAL_REACH_FORMAT.format(destination=self._report.destination_name)
         )
+        self.match_list.setAccessibleDescription(self.reach_label.text())
         layout.addWidget(self.reach_label)
         layout.addWidget(self.match_list)
         layout.addLayout(buttons)
@@ -170,10 +173,12 @@ class ExportReportDialog(QDialog):
         track = self._selected_track()
         if track is None:
             self.path_label.clear()
+            self.detail_table.setAccessibleDescription("")
             self.message_label.setText(NO_SELECTION_TEXT if self._report.tracks else "")
             _fill_table(self.detail_table, [])
             return
         self.path_label.setText(track.path)
+        self.detail_table.setAccessibleDescription(track.path)
         self.message_label.setText(track_message(track))
         self._fill_details(track)
         if self._was_shown:
@@ -207,6 +212,7 @@ class ExportReportDialog(QDialog):
             item.setCheckState(Qt.CheckState.Unchecked)
             self.match_list.addItem(item)
         self.approval_label.setText(APPROVE_HINT_TEXT)
+        self.approve_btn.setAccessibleDescription(APPROVE_HINT_TEXT)
         self.match_section.setVisible(bool(matches))
         self._update_match_buttons()
 
@@ -282,7 +288,10 @@ def _fill_table(table: QTableWidget, rows: list[tuple[str, ...]]) -> None:
     table.setRowCount(len(rows))
     for row_index, row in enumerate(rows):
         for column_index, text in enumerate(row):
-            table.setItem(row_index, column_index, QTableWidgetItem(text))
+            item = QTableWidgetItem(text)
+            # A long word cannot wrap, so the cell can cut it.
+            item.setToolTip(plain_text_tooltip(text))
+            table.setItem(row_index, column_index, item)
     table.resizeColumnsToContents()
     for column_index in range(table.columnCount() - 1):
         if table.columnWidth(column_index) > MAX_COLUMN_WIDTH:

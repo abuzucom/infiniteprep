@@ -42,6 +42,7 @@ AUDIO_EXPORTED_TEXT: Final[str] = "Exported"
 AUDIO_NOT_EXPORTED_TEXT: Final[str] = "Not exported"
 NO_TRACKS_TEXT: Final[str] = "no tracks"
 NOTHING_LEFT_OUT_TEXT: Final[str] = "Nothing was left out of this track."
+NOTHING_TO_LEAVE_OUT_TEXT: Final[str] = "Nothing will be left out of this track."
 NO_REASON_TEXT: Final[str] = "The export gave no reason. Export this track again."
 NO_SELECTION_TEXT: Final[str] = "Pick a track to see what was left out."
 APPROVE_HINT_TEXT: Final[str] = "Check a match to approve it."
@@ -91,8 +92,10 @@ def track_message(track: TrackReport) -> str:
         return track.message
     if track.status in (ExportStatus.SKIPPED, ExportStatus.FAILED):
         return NO_REASON_TEXT
-    finished = track.status in (ExportStatus.EXPORTED, ExportStatus.EXPORTED_WITH_OMISSIONS)
-    return NOTHING_LEFT_OUT_TEXT if finished and not track.omissions else ""
+    if track.omissions:
+        return ""
+    is_planned = track.status is ExportStatus.PLANNED
+    return NOTHING_TO_LEAVE_OUT_TEXT if is_planned else NOTHING_LEFT_OUT_TEXT
 
 
 def spoken_summary(track: TrackReport, value_count: int) -> str:

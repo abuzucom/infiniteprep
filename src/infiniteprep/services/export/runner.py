@@ -35,6 +35,7 @@ REVIEW_ERROR_TEXT: Final[str] = (
     "Couldn't check this track for the destination, so it wasn't exported. Check that the "
     "destination is connected, then export again."
 )
+UNKNOWN_FILE_ERROR_TEXT: Final[str] = "The destination could not be written"
 ADAPTER_ERROR_TEXT: Final[str] = (
     "The export stopped because of an unexpected error. Export again. Report the problem if it "
     "happens a second time."
@@ -94,8 +95,8 @@ def _plan_track(
     """Review one track for the destination."""
     try:
         review = adapter.review_track(track)
-    except Exception:  # One unreadable track must not stop the others.
-        logger.exception("The export review of a track failed.")
+    except Exception as error:  # One unreadable track must not stop the others.
+        _log_review_failure(error)
         failed = TrackReport(
             track.file_id,
             track.path,
@@ -134,6 +135,15 @@ def _plan_track(
     return _PlannedTrack(ApprovedTrack(track, frozenset(usable)), report)
 
 
+def _log_review_failure(error: Exception) -> None:
+    """Log a defect with its traceback, and a file error by its type only."""
+    if isinstance(error, OSError):
+        # The error can hold a private path.
+        logger.warning("The export review of a track failed: %s", type(error).__name__)
+        return
+    logger.error("The export review of a track failed.", exc_info=error)
+
+
 def _collect_outcomes(
     adapter: ExportAdapter, tracks: Sequence[ApprovedTrack]
 ) -> tuple[dict[str, TrackOutcome], str]:
@@ -145,7 +155,8 @@ def _collect_outcomes(
     except OSError as error:
         # The error can hold a private path. The log names the type only.
         logger.warning("The export stopped partway: %s", type(error).__name__)
-        reason = (error.strerror or str(error)).rstrip(".")
+        # Only strerror is free of the path. The other texts can hold it.
+        reason = (error.strerror or UNKNOWN_FILE_ERROR_TEXT).rstrip(".")
         return outcomes, f"The export stopped: {reason}. Fix the cause, then export again."
     except Exception:  # An adapter defect must not lose the record of finished tracks.
         logger.exception("The export adapter failed unexpectedly.")

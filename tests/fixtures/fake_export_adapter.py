@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 from collections.abc import Iterator, Sequence
 
 from infiniteprep.domain.cue_colors import HotCueColor
@@ -75,7 +76,7 @@ class FakeExportAdapter:
         """Keep each track and report the result that the test set for it."""
         for number, approved in enumerate(tracks):
             if number == self._fail_after:
-                raise OSError("The fake drive is full.")
+                raise OSError(errno.ENOSPC, "The fake drive is full.")
             self.written.append(approved)
             result = self.results.get(approved.track.file_id, TrackResult.EXPORTED)
             yield TrackOutcome(
