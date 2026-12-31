@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Final
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QCheckBox, QInputDialog, QMessageBox, QPushButton, QWidget
+from PySide6.QtWidgets import QCheckBox, QComboBox, QInputDialog, QMessageBox, QPushButton, QWidget
 
 from infiniteprep.adapters.transcoder.safe_transcoder import TranscodePreset
 from infiniteprep.config.settings import (
@@ -33,7 +33,8 @@ from infiniteprep.domain.device_profiles import (
     SafeFormat,
     resolve_safe_file_policy,
 )
-from infiniteprep.services.transcode_batch import group_files_by_loss
+from infiniteprep.services.transcode_batch import PRESET_OUTPUTS, group_files_by_loss
+from infiniteprep.ui.accessible_names import name_combo_box
 
 logger = logging.getLogger(__name__)
 
@@ -76,7 +77,7 @@ LOSS_TEXTS: Final[dict[ConversionLoss, str]] = {
         "sound quality."
     ),
     ConversionLoss.LOSSY_TO_LOSSLESS: (
-        "{count} compressed file(s) will become lossless files. The new files are larger, but "
+        "{count} compressed file(s) will become {output}. The new files are larger, but "
         "they won't sound better than the originals."
     ),
 }
@@ -135,7 +136,9 @@ def plan_conversion(
         answer = getattr(settings, ANSWER_SETTINGS[loss])
         if answer == LOSS_ANSWER_ASK:
             names = _list_file_names(repo, affected)
-            answer, remember = _ask_about_loss(parent, title, loss, names)
+            answer, remember = _ask_about_loss(
+                parent, title, _build_loss_text(loss, names, preset, safe_format), names
+            )
             if remember:
                 remembered[ANSWER_SETTINGS[loss]] = answer
         if answer is None:
@@ -167,8 +170,14 @@ def _choose_safe_format(
         text = f"{describe_blocked_targets(targets)}\n\n{BLOCKED_ADVICE}"
         show_message(parent, QMessageBox.Icon.Warning, title, text)
         return None
-    label, accepted = QInputDialog.getItem(parent, title, FORMAT_QUESTION, list(choices), 0, False)
-    return choices[label] if accepted else None
+    dialog = QInputDialog(parent)
+    dialog.setWindowTitle(title)
+    dialog.setLabelText(FORMAT_QUESTION)
+    dialog.setComboBoxItems(list(choices))
+    # The open list is a popup of its own, and a screen reader needs a name for it.
+    name_combo_box(dialog.findChild(QComboBox), FORMAT_QUESTION)
+    accepted = dialog.exec()
+    return choices[dialog.textValue()] if accepted else None
 
 
 def _list_file_names(repo: Repository, file_ids: list[str]) -> list[str]:
@@ -186,16 +195,24 @@ def format_name_list(names: Sequence[str]) -> str:
     return "\n".join(lines)
 
 
-def _build_loss_text(loss: ConversionLoss, names: list[str]) -> str:
-    """Return the warning with up to MAX_LISTED_FILES file names."""
-    return f"{LOSS_TEXTS[loss].format(count=len(names))}\n\n{format_name_list(names)}"
+def _build_loss_text(
+    loss: ConversionLoss,
+    names: list[str],
+    preset: TranscodePreset,
+    safe_format: SafeFormat | None,
+) -> str:
+    """Return the warning with its output format and up to MAX_LISTED_FILES file names."""
+    # The automatic preset writes WAV for every compressed source.
+    output = safe_format.codec if safe_format is not None else PRESET_OUTPUTS[preset]
+    warning = LOSS_TEXTS[loss].format(count=len(names), output=output.value.upper())
+    return f"{warning}\n\n{format_name_list(names)}"
 
 
 def _ask_about_loss(
-    parent: QWidget | None, title: str, loss: ConversionLoss, names: list[str]
+    parent: QWidget | None, title: str, text: str, names: list[str]
 ) -> tuple[str | None, bool]:
     """Return the answer and whether to remember it. Cancel returns None and False."""
-    box = QMessageBox(QMessageBox.Icon.Warning, title, _build_loss_text(loss, names))
+    box = QMessageBox(QMessageBox.Icon.Warning, title, text)
     if len(names) > MAX_LISTED_FILES:
         box.setDetailedText("\n".join(names))
     if parent is not None:

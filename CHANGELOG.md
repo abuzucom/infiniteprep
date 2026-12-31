@@ -10,7 +10,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 
 - **Settings > Transcode** offers `Safe format for your players and apps` beside the existing formats. The safe format is FLAC within the limits of every ticked player and app. With nothing ticked, the limit is 48 kHz and 24-bit.
-- A selection that rejects FLAC opens a format question. It lists AIFF, then WAV, then MP3. A selection without any confirmed format stops the transcode and names the reason.
+- A selection that rejects FLAC opens a format question. It lists the formats that the selection plays, in the order AIFF, WAV, MP3. A selection without any confirmed format stops the transcode and names the reason.
 - A quality warning appears before a transcode from lossless to MP3, from a compressed file to MP3, and from a compressed file to a lossless format. Each warning offers to convert the files or to leave the files out. Cancel stops the transcode. A remembered answer covers its own warning until a reset in **Settings > Transcode**.
 - `domain/conversion_choice.py` holds the output order and the kinds of quality loss. `ui/conversion_dialogs.py` holds the questions.
 - `tests/unit/test_conversion_choice.py`, `tests/unit/test_safe_format_transcode.py`, `tests/unit/test_conversion_choice_dialogs.py`, and `tests/unit/test_safe_format_settings.py` cover the choices. A cut output fails the audio check in FLAC, AIFF, WAV, and MP3.
