@@ -36,6 +36,10 @@ REVIEW_ERROR_TEXT: Final[str] = (
     "Couldn't check this track for the destination, so it wasn't exported. Check that the "
     "destination is connected, then export again."
 )
+REVIEW_DEFECT_TEXT: Final[str] = (
+    "Couldn't check this track because of an unexpected error, so it wasn't exported. Export "
+    "again. Report the problem if it happens a second time."
+)
 UNKNOWN_FILE_ERROR_TEXT: Final[str] = "The destination could not be written"
 ADAPTER_ERROR_TEXT: Final[str] = (
     "The export stopped because of an unexpected error. Export again. Report the problem if it "
@@ -103,7 +107,7 @@ def _plan_track(
             track.path,
             ExportStatus.FAILED,
             omissions=track.held_back,
-            message=REVIEW_ERROR_TEXT,
+            message=REVIEW_ERROR_TEXT if isinstance(error, OSError) else REVIEW_DEFECT_TEXT,
         )
         return _PlannedTrack(None, failed)
     # Two cues can share a color. The report names each value once.

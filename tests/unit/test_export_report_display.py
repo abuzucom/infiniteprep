@@ -86,7 +86,8 @@ def test_approval_states_its_reach(qtbot: Any) -> None:
     dialog = open_dialog(qtbot, make_track("/a.wav", unapproved=(RED,)))
 
     assert dialog.reach_label.text() == (
-        "An approval covers every track, in this and later exports to Fake DJ."
+        "An approval covers every track, in this and later exports to Fake DJ. "
+        "An update of the exporter asks again."
     )
 
 

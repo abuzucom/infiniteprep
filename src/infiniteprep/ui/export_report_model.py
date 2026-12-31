@@ -36,7 +36,8 @@ APPROVED_MATCH_FORMAT: Final[str] = "Uses the closest match you approved: {targe
 UNSURE_GRID_TEXT: Final[str] = "Included, but marked unsure. Check this grid."
 MATCH_FORMAT: Final[str] = "{field}: {source} becomes {target} ({count} {tracks})"
 APPROVAL_REACH_FORMAT: Final[str] = (
-    "An approval covers every track, in this and later exports to {destination}."
+    "An approval covers every track, in this and later exports to {destination}. "
+    "An update of the exporter asks again."
 )
 AUDIO_EXPORTED_TEXT: Final[str] = "Exported"
 AUDIO_NOT_EXPORTED_TEXT: Final[str] = "Not exported"

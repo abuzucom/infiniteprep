@@ -217,9 +217,11 @@ class ExportReportDialog(QDialog):
         self._update_match_buttons()
 
     def _match_items(self) -> list[QListWidgetItem]:
+        """Return the matches that still wait."""
         return [self.match_list.item(row) for row in range(self.match_list.count())]
 
     def _checked_items(self) -> list[QListWidgetItem]:
+        """Return the matches with a check mark."""
         return [item for item in self._match_items() if item.checkState() == Qt.CheckState.Checked]
 
     def _update_match_buttons(self) -> None:

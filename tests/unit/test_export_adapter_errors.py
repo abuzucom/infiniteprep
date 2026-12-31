@@ -5,8 +5,13 @@ from __future__ import annotations
 from collections.abc import Iterator, Sequence
 
 from infiniteprep.db.repositories import Repository
-from infiniteprep.services.export.adapter import ApprovedTrack, TrackOutcome, TrackResult
-from infiniteprep.services.export.preparation import build_preparation_model
+from infiniteprep.services.export.adapter import (
+    ApprovedTrack,
+    TrackOutcome,
+    TrackResult,
+    TrackReview,
+)
+from infiniteprep.services.export.preparation import PreparedTrack, build_preparation_model
 from infiniteprep.services.export.report import ExportStatus
 from infiniteprep.services.export.runner import ADAPTER_ERROR_TEXT, run_export
 from tests.fixtures.fake_edit_feature import FILE_ID, OTHER_FILE_ID, add_track
@@ -47,3 +52,23 @@ def test_unexpected_error_keeps_report() -> None:
 def test_every_result_has_status() -> None:
     """Each adapter result names a report status."""
     assert {result.value for result in TrackResult} <= {status.value for status in ExportStatus}
+
+
+class DefectiveReviewAdapter(FakeExportAdapter):
+    """Raise a code defect in the review."""
+
+    def review_track(self, track: PreparedTrack) -> TrackReview:
+        """Raise the error of a wrong key."""
+        raise KeyError("missing")
+
+
+def test_review_defect_blames_no_connection() -> None:
+    """A code defect in the review never sends the DJ to check the destination."""
+    repository = build_repository()
+    model = build_preparation_model(repository, [FILE_ID])
+
+    (track,) = run_export(repository, model, DefectiveReviewAdapter()).tracks
+
+    assert track.status is ExportStatus.FAILED
+    assert "connected" not in track.message
+    assert "unexpected error" in track.message
