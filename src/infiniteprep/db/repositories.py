@@ -15,6 +15,7 @@ from typing import Any, Final
 from infiniteprep.db.collections import CollectionRepository
 from infiniteprep.db.connection import DatabaseManager
 from infiniteprep.db.edits import EditRepository
+from infiniteprep.db.export_mappings import ExportMappingRepository
 from infiniteprep.domain.cue_colors import read_cue_color
 from infiniteprep.domain.enums import (
     ApprovalOrigin,
@@ -139,6 +140,7 @@ class Repository:
         self._batch_state = threading.local()
         self.collections = CollectionRepository(self)
         self.edits = EditRepository(self)
+        self.export_mappings = ExportMappingRepository(self)
 
     def _now(self) -> datetime:
         """Return the current instant from the injected clock or the system clock."""
@@ -702,6 +704,10 @@ class Repository:
         """Return the saved cues and the candidates of a file. Both are empty when absent."""
         conn = self.db.connect()
         rows = conn.execute("SELECT * FROM cues WHERE file_id = ?", (file_id,)).fetchall()
+        return self._rows_to_cue_set(rows)
+
+    def _rows_to_cue_set(self, rows: Sequence[sqlite3.Row]) -> CueSet:
+        """Split the cue rows of one file by state."""
         cues: dict[CueState, list[CuePoint]] = {state: [] for state in CueState}
         for row in rows:
             cues[CueState(row["state"])].append(self._row_to_cue(row))
@@ -987,6 +993,30 @@ class Repository:
         for row in rows:
             grouped.setdefault(row["file_id"], []).append(self._row_to_analysis_result(row))
         return grouped
+
+    def cues_by_file(self, file_ids: Sequence[str] | None = None) -> dict[str, CueSet]:
+        """Return the cues of every file, or of file_ids. A file without cues has no key."""
+        rows = self._rows_for_files(
+            "SELECT * FROM cues",
+            "SELECT * FROM cues WHERE file_id IN (SELECT value FROM json_each(?))",
+            file_ids,
+        )
+        grouped: dict[str, list[sqlite3.Row]] = {}
+        for row in rows:
+            grouped.setdefault(row["file_id"], []).append(row)
+        return {file_id: self._rows_to_cue_set(members) for file_id, members in grouped.items()}
+
+    def saved_beat_grids_by_file(
+        self, file_ids: Sequence[str] | None = None
+    ) -> dict[str, BeatGrid]:
+        """Return the saved grid of every file, or of file_ids. No draft appears."""
+        rows = self._rows_for_files(
+            "SELECT * FROM beat_grids WHERE state = 'saved'",
+            "SELECT * FROM beat_grids WHERE state = 'saved' "
+            "AND file_id IN (SELECT value FROM json_each(?))",
+            file_ids,
+        )
+        return {row["file_id"]: self._row_to_beat_grid(row) for row in rows}
 
     def files_by_id(self, file_ids: Sequence[str]) -> dict[str, FileAsset]:
         """Return the stored assets among file_ids, keyed by file ID."""
