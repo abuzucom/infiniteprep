@@ -36,7 +36,11 @@ from infiniteprep.services.library_import.importer import NoImporterError, produ
 from infiniteprep.services.library_import.locations import format_display_name
 from infiniteprep.services.library_import.locator import LocatedLibrary, read_library_version
 from infiniteprep.services.library_import.path_mapping import PathMapping
-from infiniteprep.services.library_import.service import LibraryImportResult
+from infiniteprep.services.library_import.service import (
+    LibraryImportResult,
+    find_search_folder_problem,
+)
+from infiniteprep.ui.accessible_names import announce
 from infiniteprep.ui.action_handlers import show_plain_message
 from infiniteprep.ui.background_task import run_with_progress
 from infiniteprep.ui.library_import_model import (
@@ -44,12 +48,16 @@ from infiniteprep.ui.library_import_model import (
     BACK_BUTTON,
     CANCEL_BUTTON,
     CHOOSE_FILE_BUTTON,
+    CHOOSE_FOLDER_BUTTON,
+    CHOOSE_SEARCH_FOLDER_NAME,
+    CHOOSE_SEARCH_FOLDER_TITLE,
     COMMIT_BUTTON,
     CONFLICT_LABEL,
     EMPTY_CONFLICT_TEXT,
     EMPTY_LIST_TEXT,
     FORMAT_LABEL,
     MODIFIED_LABEL,
+    MOVED_LABEL,
     NEXT_BUTTON,
     PATH_LABEL,
     PENDING_LABEL,
@@ -57,6 +65,10 @@ from infiniteprep.ui.library_import_model import (
     REMOVE_MAPPING_BUTTON,
     ROOT_LABEL,
     ROOT_PLACEHOLDER,
+    SEARCH_DEPTH_HINT,
+    SEARCH_FOLDER_LABEL,
+    SEARCH_FOLDER_PLACEHOLDER,
+    SEARCH_FOLDER_TOOLTIP,
     SOURCE_PREFIX_LABEL,
     TARGET_PREFIX_LABEL,
     UNREADABLE_FILE_TEXT,
@@ -64,9 +76,11 @@ from infiniteprep.ui.library_import_model import (
     VERSION_LABEL,
     WINDOW_TITLE,
     format_conflict,
+    format_moved_count,
     format_pending,
     format_timestamp,
     format_version,
+    list_moved_files,
 )
 
 DIALOG_WIDTH: Final[int] = 760
@@ -132,12 +146,15 @@ class LibraryImportDialog(QDialog):
         self._pending_result: LibraryImportResult | None = None
         self._shown: list[LocatedLibrary] = []
         self._chosen: LocatedLibrary | None = None
+        self._search_folder: Path | None = None
 
         self.found_list = QListWidget(self)
         self.found_details = QLabel(self)
         self.choose_file_btn = QPushButton(CHOOSE_FILE_BUTTON, self)
         self.mappings_table = QTableWidget(self)
         self.root_edit = QLineEdit(self)
+        self.search_edit = QLineEdit(self)
+        self.choose_search_btn = QPushButton(CHOOSE_FOLDER_BUTTON, self)
         self.add_mapping_btn = QPushButton(ADD_MAPPING_BUTTON, self)
         self.remove_mapping_btn = QPushButton(REMOVE_MAPPING_BUTTON, self)
         self.conflicts_list = QListWidget(self)
@@ -172,6 +189,14 @@ class LibraryImportDialog(QDialog):
         """Return the folder every imported file must sit inside."""
         return self.root_edit.text().strip()
 
+    def search_folder(self) -> Path | None:
+        """Return the checked folder for moved files, or None without a search.
+
+        The dialog stores the folder before it starts the plan builder. A builder on a
+        worker thread can therefore read it without touching a widget.
+        """
+        return self._search_folder
+
     def pending_result(self) -> LibraryImportResult | None:
         """Return the built import plan waiting for commit, or None."""
         return self._pending_result
@@ -190,6 +215,12 @@ class LibraryImportDialog(QDialog):
         """Show the files the search did not find."""
         self.unresolved_list.clear()
         self.unresolved_list.addItems(unresolved_lines)
+
+    def set_moved(self, moved_lines: list[str]) -> None:
+        """Show the moved files the search found. An empty list hides the group."""
+        self.moved_list.clear()
+        self.moved_list.addItems(moved_lines)
+        self.moved_group.setVisible(bool(moved_lines))
 
     def _fill_found_list(self) -> None:
         """Add one row per located library the app can read."""
@@ -225,6 +256,7 @@ class LibraryImportDialog(QDialog):
         self.choose_file_btn.clicked.connect(self._choose_file)
         self.add_mapping_btn.clicked.connect(self._add_mapping)
         self.remove_mapping_btn.clicked.connect(self._remove_mapping)
+        self.choose_search_btn.clicked.connect(self._choose_search_folder)
         self.found_list.currentRowChanged.connect(self._on_found_row_changed)
         self.cancel_btn.setDefault(True)
         self.commit_btn.setAutoDefault(False)
@@ -259,7 +291,22 @@ class LibraryImportDialog(QDialog):
         root_row.addWidget(root_label)
         root_row.addWidget(self.root_edit)
         layout.addLayout(root_row)
+        layout.addLayout(self._build_search_row(page))
+        layout.addWidget(QLabel(SEARCH_DEPTH_HINT, page))
         return page
+
+    def _build_search_row(self, page: QWidget) -> QHBoxLayout:
+        """Return the row with the optional folder for moved files."""
+        self.search_edit.setPlaceholderText(SEARCH_FOLDER_PLACEHOLDER)
+        self.search_edit.setToolTip(SEARCH_FOLDER_TOOLTIP)
+        self.search_edit.setAccessibleName(SEARCH_FOLDER_LABEL)
+        self.search_edit.setAccessibleDescription(SEARCH_FOLDER_TOOLTIP)
+        self.choose_search_btn.setAccessibleName(CHOOSE_SEARCH_FOLDER_NAME)
+        row = QHBoxLayout()
+        row.addWidget(QLabel(SEARCH_FOLDER_LABEL, page))
+        row.addWidget(self.search_edit)
+        row.addWidget(self.choose_search_btn)
+        return row
 
     def _build_review_step(self) -> QWidget:
         """Return the step that shows the conflicts."""
@@ -267,6 +314,10 @@ class LibraryImportDialog(QDialog):
         layout = QVBoxLayout(page)
         layout.addWidget(self._titled_group(CONFLICT_LABEL, self.conflicts_list, page))
         layout.addWidget(self._titled_group(PENDING_LABEL, self.pending_list, page))
+        self.moved_list = QListWidget(page)
+        self.moved_group = self._titled_group(MOVED_LABEL, self.moved_list, page)
+        self.moved_group.hide()
+        layout.addWidget(self.moved_group)
         layout.addWidget(self._titled_group(UNRESOLVED_LABEL, self.unresolved_list, page))
         return page
 
@@ -328,6 +379,36 @@ class LibraryImportDialog(QDialog):
         if row >= 0:
             self.mappings_table.removeRow(row)
 
+    def _choose_search_folder(self) -> None:
+        """Let the DJ pick the folder for moved files. A canceled picker changes nothing."""
+        start_folder = self.search_edit.text().strip() or self.chosen_root()
+        chosen = QFileDialog.getExistingDirectory(self, CHOOSE_SEARCH_FOLDER_TITLE, start_folder)
+        if chosen:
+            self.search_edit.setText(chosen)
+
+    def _read_folders(self) -> str:
+        """Return the music folder after both folder checks, or an empty text after a warning."""
+        root_text = self.chosen_root()
+        if not root_text:
+            show_plain_message(
+                self, QMessageBox.Icon.Warning, WINDOW_TITLE, "Choose a music root folder first."
+            )
+            return ""
+        return root_text if self._store_search_folder(root_text) else ""
+
+    def _store_search_folder(self, root_text: str) -> bool:
+        """Check and keep the folder for moved files, or warn and return False."""
+        self._search_folder = None
+        search_text = self.search_edit.text().strip()
+        if not search_text:
+            return True
+        problem = find_search_folder_problem(Path(search_text), Path(root_text))
+        if problem:
+            show_plain_message(self, QMessageBox.Icon.Warning, WINDOW_TITLE, problem)
+            return False
+        self._search_folder = Path(search_text)
+        return True
+
     def _cell_text(self, row: int, column: int) -> str:
         """Return the plain text of one table cell."""
         item = self.mappings_table.item(row, column)
@@ -345,6 +426,9 @@ class LibraryImportDialog(QDialog):
             if has_builder and not self._build_review_plan():
                 return
             self.steps.setCurrentIndex(STEP_REVIEW)
+            moved_count = self.moved_list.count()
+            if moved_count:
+                announce(self.moved_list, format_moved_count(moved_count))
         self._apply_step_state(self.steps.currentIndex())
 
     def _build_review_plan(self) -> bool:
@@ -354,11 +438,8 @@ class LibraryImportDialog(QDialog):
                 self, QMessageBox.Icon.Warning, WINDOW_TITLE, "Pick a library first."
             )
             return False
-        root_text = self.chosen_root()
+        root_text = self._read_folders()
         if not root_text:
-            show_plain_message(
-                self, QMessageBox.Icon.Warning, WINDOW_TITLE, "Choose a music root folder first."
-            )
             return False
         try:
             result = self._create_plan(self._chosen, root_text)
@@ -378,6 +459,7 @@ class LibraryImportDialog(QDialog):
         )
         self.set_pending([format_pending_line(name) for name in result.pending_fields])
         self.set_unresolved(list(result.unresolved_paths))
+        self.set_moved(list_moved_files(result.relocations))
         self._pending_result = result
         return True
 

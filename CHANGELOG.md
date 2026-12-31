@@ -5,18 +5,26 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.109.4] (2026-12-30)
+## [0.110.0] (2026-12-30)
 
 ### Added
 
+- **Import DJ Library** has an optional folder for moved files in the step that maps the paths. The import finds library tracks there and updates each path. A folder outside the music folder gets a message.
+- The review step of **Import DJ Library** lists the old and the new path of each moved file that the search found.
+- **Import DJ Library** states the depth of the search for moved files below the field. A screen reader hears the number of found files.
+- The import service refuses a search folder outside the music folder too. The rule does not depend on the dialog.
+- `tests/unit/test_library_import_search_folder.py` and `tests/unit/test_library_import_search_boundary.py` cover the folder for moved files.
+- `tests/unit/test_playback_freeze_watch.py` covers a slow start and a frozen cycle of the freeze probe.
 - `tests/unit/test_edit_history_without_draft.py` covers a save and a discard without a draft after an outside change.
 - `tests/test_dmg_eject.py` runs the mount and eject part of the macOS DMG test with fake tools.
 
 ### Changed
 
+- The version advances from 0.109.1 to 0.110.0 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+- The status index test plans the statement that the repository runs.
+- The playback freeze probe gets 90 seconds to reach its first cycle. The limit for each cycle stays at 45 seconds.
 - The five persona review pins move from `agents-personas` 1.0.0 to 1.20.8. The 1.20.8 engine records `NEEDS-HUMAN` with the rejection reason for a model reply that stays invalid after the retry. The 1.0.0 engine ended that run without a verdict.
 - The 1.20.8 workflow posts a warning and a neutral check for a review that fails before a verdict. The 1.0.0 check failed in that case. A `BLOCK` verdict still fails the check.
-- The version advances from 0.109.1 to 0.109.4 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
 
 ### Fixed
 

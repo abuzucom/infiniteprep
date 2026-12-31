@@ -20,7 +20,9 @@ PROBE_MODULE = "tests.fixtures.playback_freeze_probe"
 # the freeze after 8 cycles. The freeze depends on timing, so a pass is no proof.
 WORKER_COUNT = 4
 PROBE_SECONDS = 30
-# A worker without a new heartbeat for this long is frozen. The limit covers the start too.
+# The app and the track load before the first cycle. A slow computer needs more time for that.
+START_SECONDS = 90
+# A started worker without a new heartbeat for this long is frozen.
 FREEZE_SECONDS = 45
 EXIT_GRACE_SECONDS = 90
 POLL_SECONDS = 0.5
@@ -34,12 +36,17 @@ class ProbeWorker:
     work_dir: Path
     cycles: int = 0
     last_change: float = 0.0
+    started: bool = False
 
     def update_heartbeat(self) -> None:
         """Read the finished cycle count and note the time of a change."""
         heartbeat = self.work_dir / "heartbeat.txt"
         if not heartbeat.exists():
             return
+        if not self.started:
+            # The probe creates the empty file right before its first cycle.
+            self.started = True
+            self.last_change = time.monotonic()
         cycles = len(heartbeat.read_text(encoding="utf-8").splitlines())
         if cycles != self.cycles:
             self.cycles = cycles
@@ -48,7 +55,8 @@ class ProbeWorker:
     def is_frozen(self) -> bool:
         """Return True when the running process stopped making progress."""
         idle = time.monotonic() - self.last_change
-        return self.process.poll() is None and idle > FREEZE_SECONDS
+        limit = FREEZE_SECONDS if self.started else START_SECONDS
+        return self.process.poll() is None and idle > limit
 
     def read_output(self) -> str:
         """Return the output of the process with the stacks of a frozen cycle."""
@@ -78,7 +86,7 @@ def start_worker(work_dir: Path) -> ProbeWorker:
 
 def watch_workers(workers: list[ProbeWorker]) -> ProbeWorker | None:
     """Return the first frozen worker, or None when every worker ends."""
-    deadline = time.monotonic() + PROBE_SECONDS + EXIT_GRACE_SECONDS
+    deadline = time.monotonic() + START_SECONDS + PROBE_SECONDS + EXIT_GRACE_SECONDS
     while time.monotonic() < deadline:
         for worker in workers:
             worker.update_heartbeat()
