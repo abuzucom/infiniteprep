@@ -5,6 +5,20 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.110.1] (2026-12-31)
+
+### Added
+
+- `tests/unit/test_library_import_list_names.py` covers the names of the lists in **Import DJ Library**.
+
+### Changed
+
+- The version advances from 0.110.0 to 0.110.1 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+
+### Fixed
+
+- Screen readers announce each list and the mapping table of **Import DJ Library** by the visible title.
+
 ## [0.110.0] (2026-12-30)
 
 ### Added
