@@ -282,11 +282,12 @@ def test_rejected_flac_asks_for_format(
     monkeypatch.setattr(conversion_dialogs, "resolve_safe_file_policy", lambda _targets: policy)
     offered: list[list[str]] = []
 
-    def answer_choice(*args: Any) -> tuple[str, bool]:
-        offered.append(list(args[3]))
-        return next(label for label in args[3] if label.startswith(picked)), accepted
+    def answer_choice(dialog: QInputDialog) -> int:
+        offered.append(dialog.comboBoxItems())
+        dialog.setTextValue(next(item for item in offered[-1] if item.startswith(picked)))
+        return int(accepted)
 
-    monkeypatch.setattr(QInputDialog, "getItem", answer_choice)
+    monkeypatch.setattr(QInputDialog, "exec", answer_choice)
     manager = store_settings(
         tmp_path, transcode_preset=SAFE_FORMAT_CHOICE, lossy_to_lossless_answer="convert"
     )
@@ -337,11 +338,29 @@ def test_format_question_has_label(
         [question] = dialog.findChildren(QComboBox)
         [label] = [item for item in dialog.findChildren(QLabel) if item.buddy() is question]
         labels.append((label.text(), bool(question.focusPolicy() & Qt.FocusPolicy.TabFocus)))
+        labels.append((question.view().accessibleName(), not question.isEditable()))
         dialog.reject()
 
     QTimer.singleShot(0, inspect_question)
     assert run_batch(tmp_path, crate, manager) is None
-    assert labels == [(conversion_dialogs.FORMAT_QUESTION, True)]
+    assert labels == [(conversion_dialogs.FORMAT_QUESTION, True)] * 2
+
+
+@pytest.mark.parametrize(
+    ("choice", "expected"),
+    [
+        (SAFE_FORMAT_CHOICE, "1 compressed file(s) will become FLAC."),
+        ("XDJ_LOSSLESS_AUTO", "1 compressed file(s) will become WAV."),
+    ],
+)
+def test_lossless_warning_names_format(
+    tmp_path: Path, crate: Any, drive: Any, choice: str, expected: str
+) -> None:
+    """The warning about a lossless output names that output for each choice."""
+    driver = drive(("Cancel", False))
+    manager = store_settings(tmp_path, transcode_preset=choice)
+    assert run_batch(tmp_path, crate, manager) is None
+    assert driver.texts[0].startswith(expected)
 
 
 def test_preset_advice_names_same_tab(tmp_path: Path, crate: Any, drive: Any) -> None:
