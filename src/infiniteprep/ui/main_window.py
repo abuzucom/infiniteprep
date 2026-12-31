@@ -1484,6 +1484,7 @@ class MainWindow(QMainWindow, LibraryRows):
                 format_id=library.format_id,
                 root=Path(root_text),
                 mappings=tuple(mappings),
+                relocation_root=dialog.search_folder(),
             )
             return service.build_plan(request, progress=progress, should_cancel=should_cancel)
 

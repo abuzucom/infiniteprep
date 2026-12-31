@@ -9,6 +9,7 @@ from pathlib import Path
 from infiniteprep.db.connection import DatabaseManager
 from infiniteprep.db.migrations import MIGRATIONS
 from infiniteprep.db.migrations.runner import migrate_database
+from infiniteprep.db.repositories import Repository
 from infiniteprep.domain.enums import OperationStatus
 
 VERSION_BEFORE_INDEX = 6
@@ -23,15 +24,18 @@ INSERT_RECORD_SQL = (
     "backup_reference, operation_status, timestamp) "
     "VALUES (?, 'file-a', '/music/a.wav', '/music/a.wav', '', ?, ?)"
 )
-# The repository runs this query to list the records in one status.
-STATUS_QUERY_PLAN_SQL = (
-    "EXPLAIN QUERY PLAN SELECT * FROM change_records WHERE operation_status = ? ORDER BY rowid DESC"
-)
 
 
-def read_status_query_plan(conn: sqlite3.Connection) -> str:
-    """Return the steps SQLite takes to list the records in one status."""
-    rows = conn.execute(STATUS_QUERY_PLAN_SQL, (str(OperationStatus.IN_PROGRESS),)).fetchall()
+def read_status_query_plan(manager: DatabaseManager) -> str:
+    """Return the steps SQLite takes for the query that the repository runs."""
+    repository = Repository(manager)
+    conn = manager.connect()
+    statements: list[str] = []
+    conn.set_trace_callback(statements.append)
+    repository.list_change_records_with_status(OperationStatus.IN_PROGRESS)
+    conn.set_trace_callback(None)
+    [status_query] = statements
+    rows = conn.execute(f"EXPLAIN QUERY PLAN {status_query}").fetchall()
     return "\n".join(row[3] for row in rows)
 
 
@@ -45,7 +49,7 @@ def assert_index_serves_query(plan: str) -> None:
 def test_new_library_searches_by_status(tmp_path: Path) -> None:
     """A new library finds the records in one status through the index."""
     with DatabaseManager(tmp_path / "library.sqlite3") as manager:
-        assert_index_serves_query(read_status_query_plan(manager.connect()))
+        assert_index_serves_query(read_status_query_plan(manager))
 
 
 def test_upgraded_library_searches_by_status(tmp_path: Path) -> None:
@@ -62,8 +66,8 @@ def test_upgraded_library_searches_by_status(tmp_path: Path) -> None:
             conn.executemany(INSERT_RECORD_SQL, [(*record, WRITE_TIME) for record in expected])
 
     with DatabaseManager(library) as manager:
+        plan = read_status_query_plan(manager)
         conn = manager.connect()
-        plan = read_status_query_plan(conn)
         rows = conn.execute(
             "SELECT operation_id, operation_status FROM change_records ORDER BY rowid"
         ).fetchall()
