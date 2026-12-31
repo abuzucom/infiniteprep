@@ -62,6 +62,7 @@ BULK_CANCEL_TEXT: Final[str] = "Cancel"
 CHANGED_DURING_PREVIEW_TEXT: Final[str] = (
     "The cues changed while the preview was open. Open the preview again."
 )
+STORE_FAILURE_TEXT: Final[str] = "The library didn't answer. Try again, or restart InfinitePrep."
 EDIT_ERRORS: Final = (LookupError, ValueError, sqlite3.Error)
 
 
@@ -384,9 +385,10 @@ class CueReviewStrip(QWidget):
 
     def _report_failure(self, action: str, error: Exception) -> None:
         """Show and announce a failed action. The last stored cues stay in place."""
-        logger.warning("%s: %s", action, type(error).__name__)
-        # str() puts quotes around the message of a KeyError only.
-        text = f"{action}. {error}"
+        logger.warning("%s.", action, exc_info=error)
+        # Database messages name tables. The other errors carry a message for the user.
+        reason = STORE_FAILURE_TEXT if isinstance(error, sqlite3.Error) else str(error)
+        text = f"{action}. {reason}"
         self._show_status(text)
         announce(self.status_label, text)
 
