@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -186,6 +187,58 @@ def test_nothing_left_shows_message(tmp_path: Path, crate: Any, drive: Any) -> N
     assert run_batch(tmp_path, crate, manager) is None
     assert len(driver.texts) == 1
     assert "Settings" in driver.texts[0]
+
+
+@pytest.mark.parametrize("remember", [False, True])
+def test_leaving_everything_out_explains(
+    tmp_path: Path, crate: Any, drive: Any, remember: bool
+) -> None:
+    """Answers that leave out every file never end the action in silence."""
+    manager = store_settings(tmp_path, transcode_preset="MP3_320_CBR")
+    driver = drive((LEAVE_OUT, remember), (LEAVE_OUT, remember))
+
+    assert run_batch(tmp_path, crate, manager) is None
+    assert "left out every file" in driver.texts[-1]
+    assert len(driver.texts) == 3
+
+
+def test_unsaved_answer_is_reported(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, crate: Any, drive: Any
+) -> None:
+    """A full disk keeps the answer for this batch and says that the app asks again."""
+    manager = store_settings(tmp_path)
+
+    def refuse_write(_settings: AppSettings) -> None:
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    monkeypatch.setattr(manager, "_write_unlocked", refuse_write)
+    driver = drive((CONVERT, True), ("Yes", False))
+
+    assert len(output_names(run_batch(tmp_path, crate, manager))) == 2
+    assert "couldn't be saved" in driver.texts[1]
+    assert manager.load().lossy_to_lossless_answer == "ask"
+
+
+def test_queue_label_names_safe_format(tmp_path: Path, crate: Any, drive: Any) -> None:
+    """The queue and the confirmation name the safe format, not a preset."""
+    manager = store_settings(
+        tmp_path, transcode_preset=SAFE_FORMAT_CHOICE, lossy_to_lossless_answer="convert"
+    )
+    driver = drive(("Yes", False))
+    labels: list[str] = []
+    repo, file_ids = crate
+
+    run_transcode_with_confirmation(
+        None,
+        repo,
+        SafeTranscoderAdapter(repo, backup_dir=tmp_path / "backups"),
+        file_ids,
+        manager,
+        queue_batch=lambda _kind, label, _body: labels.append(label),
+    )
+
+    assert labels == ["Transcode 2 file(s) to FLAC, up to 48 kHz and 24-bit"]
+    assert "preset" not in driver.texts[0]
 
 
 def test_blocked_players_explain_why(tmp_path: Path, crate: Any, drive: Any) -> None:

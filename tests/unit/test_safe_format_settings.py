@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from PySide6.QtCore import Qt
 
 from infiniteprep.adapters.transcoder.safe_transcoder import TranscodePreset
 from infiniteprep.config.settings import SAFE_FORMAT_CHOICE, AppSettings, SettingsManager
@@ -73,6 +74,30 @@ def test_note_follows_ticked_players(open_tab: Any) -> None:
     tab.target_checkboxes[DeviceTarget.TRAKTOR_PRO_4].setChecked(True)
     assert "Traktor Pro 4" in tab.safe_format_note.text()
     assert "up to" not in tab.safe_format_note.text()
+
+
+def test_new_controls_have_names(open_tab: Any) -> None:
+    """A screen reader names each new control, and the keyboard reaches it."""
+    tab = open_tab()
+    boxes = list(tab.target_checkboxes.values())
+    combos = list(tab.answer_combos.values())
+    labels = [tab.form.labelForField(combo) for combo in combos]
+    assert [box.text() for box in boxes] == [
+        "Traktor Pro 4",
+        "XDJ-RX3",
+        "CDJ-3000",
+        "Serato DJ Pro",
+        "djay Pro",
+        "CDJ-3000X",
+    ]
+    assert [label.text() for label in labels] == [
+        "Lossless to MP3:",
+        "MP3 or Ogg to MP3:",
+        "MP3 or Ogg to lossless:",
+    ]
+    # Qt reads the buddy label of a list to a screen reader.
+    assert [label.buddy() for label in labels] == combos
+    assert all(control.focusPolicy() & Qt.FocusPolicy.TabFocus for control in [*boxes, *combos])
 
 
 def test_unknown_answer_falls_back(tmp_path: Path) -> None:
