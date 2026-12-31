@@ -17,7 +17,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - With open controls, Tab reaches the waveform. Up and Down select a cue. Left and Right move it by 10 milliseconds, and Shift by 100. A screen reader hears each cue and each change.
 - Cue edits stay a draft until **Save cues**. Undo and redo cover every cue edit.
 - `domain/cue_review.py`, `ui/cue_markers.py`, and `ui/cue_review.py` hold the rules, the markers, and the controls.
-- `tests/unit/test_cue_review_rules.py`, `tests/unit/test_cue_kind_change.py`, `tests/unit/test_cue_nudge_and_delete.py`, `tests/unit/test_cue_review_strip.py`, `tests/unit/test_cue_markers.py`, `tests/unit/test_cue_review_access.py`, and `tests/unit/test_cue_review_window.py` cover the cue review.
+- `tests/unit/test_cue_review_rules.py`, `tests/unit/test_cue_kind_change.py`, `tests/unit/test_cue_nudge_and_delete.py`, `tests/unit/test_cue_review_strip.py`, `tests/unit/test_cue_markers.py`, `tests/unit/test_cue_review_access.py`, `tests/unit/test_cue_selection_speech.py`, `tests/unit/test_cue_move_interruptions.py`, and `tests/unit/test_cue_review_window.py` cover the cue review.
 - The library database stores saved and candidate cues. A cue holds a position, an optional name, an optional color, and its source. A hot cue also holds its slot. Schema migration 10 adds the table. Older app versions refuse a library after this step.
 - `domain/cue_colors.py` holds the rekordbox cue colors. Memory cues take eight named colors. Hot cues take 62 numbered shades. The app and the database both refuse any other color.
 - `services/cue_edits.py` connects cues to the edit lifecycle. Drafts, undo, and redo of cue edits survive a restart. One undo returns an accepted candidate to the review list.

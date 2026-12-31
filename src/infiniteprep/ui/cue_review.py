@@ -50,6 +50,7 @@ CUE_LIST_NAME: Final[str] = "Cues"
 STRIP_NAME: Final[str] = "Cue controls"
 NO_CUES_TEXT: Final[str] = "No cues yet"
 FIRST_CUE_TEXT: Final[str] = "No cues yet. Add cue places one at the playhead."
+CUE_PART_SEPARATOR: Final[str] = "  "
 SUGGESTED_TEXT: Final[str] = "suggested"
 UNSAVED_TEXT: Final[str] = "Unsaved changes."
 NO_TEMPO_TOOLTIP: Final[str] = "This track has no BPM yet."
@@ -69,7 +70,7 @@ def describe_cue(cue: CuePoint) -> str:
     parts = [format_cue_label(cue), format_clock(cue.position_seconds)]
     if cue.name:
         parts.append(cue.name)
-    return "  ".join(parts)
+    return CUE_PART_SEPARATOR.join(parts)
 
 
 def describe_bulk_plan(plan: BulkAcceptPlan) -> list[str]:
@@ -230,7 +231,7 @@ class CueReviewStrip(QWidget):
     def _connect_signals(self) -> None:
         """Connect the controls and the markers on the waveform."""
         self.cue_list.currentIndexChanged.connect(self._on_list_index_changed)
-        self._layer.cue_selected.connect(self._select_cue)
+        self._layer.cue_selected.connect(self._select_from_waveform)
         self._layer.cue_moved.connect(self._move_cue)
         self.play_button.clicked.connect(self._play_selected)
         self.earlier_button.clicked.connect(lambda: self._nudge_selected(-1))
@@ -285,7 +286,12 @@ class CueReviewStrip(QWidget):
         self._update_layer_lock()
 
     def set_edits_locked(self, locked: bool) -> None:
-        """Turn every edit off while a batch runs (D387). Playback from a cue stays on."""
+        """Turn every edit off while a batch runs (D387). Playback from a cue stays on.
+
+        A cue in the hand keeps its new place. The move is stored before the lock.
+        """
+        if locked and self._layer.dragging:
+            self._layer.release()
         self._locked = locked
         self._show_state()
 
@@ -397,6 +403,16 @@ class CueReviewStrip(QWidget):
         blocker.unblock()
         self._layer.select(cue_id)
         self._update_buttons()
+
+    def _select_from_waveform(self, cue_id: str) -> None:
+        """Select and speak a cue. The focus is not on the list, so the list stays silent."""
+        self._select_cue(cue_id)
+        cue = self._selected_cue()
+        if cue is None:
+            return
+        spoken = f"{speak_cue(cue, candidate=self._is_candidate(cue))}."
+        reason = self.later_button.accessibleDescription()
+        announce(self.cue_list, f"{spoken} {reason}".strip())
 
     def _apply(self, action: str, edit: Callable[[CueSet], CueSet]) -> bool:
         """Store one edit as the next draft step. Return whether it worked."""

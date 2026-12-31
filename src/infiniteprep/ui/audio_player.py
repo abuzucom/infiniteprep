@@ -1039,6 +1039,7 @@ class AudioPreviewWidget(QWidget):
         self.current_file_path: Path | None = None
         self.duration_sec: float = 0.0
         self.current_position_sec: float = 0.0
+        self._play_position_after_load: float | None = None
         self.cue_positions: dict[str, float] = compute_cue_jump_positions(0.0)
         self.enable_multimedia_backend = enable_multimedia_backend
         self.settings_manager = settings_manager or SettingsManager()
@@ -1267,6 +1268,7 @@ class AudioPreviewWidget(QWidget):
             self.player.positionChanged.connect(self._on_media_position_changed)
             self.player.durationChanged.connect(self._on_media_duration_changed)
             self.player.errorOccurred.connect(self._on_player_error)
+            self.player.mediaStatusChanged.connect(self._on_media_status_changed)
             self.player.playbackStateChanged.connect(self._on_playback_state_changed)
 
     def show_status(self, text: str) -> None:
@@ -1303,6 +1305,7 @@ class AudioPreviewWidget(QWidget):
         if self._waveform_seek is not None:
             self._waveform_seek.cancel()
         self.current_file_path = file_path
+        self._play_position_after_load = None
         self.current_position_sec = 0.0
         self.loaded_track_label.setText(f"{LOADED_TRACK_LABEL_PREFIX}{file_path.name}")
         if self._in_deck:
@@ -1390,8 +1393,23 @@ class AudioPreviewWidget(QWidget):
         """Play the loaded track from a position. A running track fades to it."""
         if self.current_file_path is None:
             return
+        if self.player is not None:
+            loading = self.player.mediaStatus() == QMediaPlayer.MediaStatus.LoadingMedia
+            if loading:
+                # A player that still loads drops the position and plays from the start.
+                self._play_position_after_load = position_sec
+                return
         self._seek_position(position_sec, fade=True)
         self.start_playback()
+
+    def _on_media_status_changed(self, status: QMediaPlayer.MediaStatus) -> None:
+        """Start the playback that waited for the track to load."""
+        position = self._play_position_after_load
+        if position is None or status == QMediaPlayer.MediaStatus.LoadingMedia:
+            return
+        self._play_position_after_load = None
+        if status != QMediaPlayer.MediaStatus.InvalidMedia:
+            self.play_from_seconds(position)
 
     def _handle_file_id_dropped(self, file_id: str) -> None:
         """Pass a dropped library file to the owner of the widget."""
@@ -1422,6 +1440,7 @@ class AudioPreviewWidget(QWidget):
 
     def stop_playback(self) -> None:
         """Stop playback and reset playhead to 0.0."""
+        self._play_position_after_load = None
         # Restore the gain before stop() tears down the audio output.
         if self._waveform_seek is not None:
             self._waveform_seek.cancel()

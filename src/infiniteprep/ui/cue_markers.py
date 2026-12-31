@@ -116,10 +116,11 @@ class CueMarkerLayer(QObject):
         return self._drag is not None
 
     def set_markers(self, markers: tuple[CueMarker, ...], selected_id: str | None) -> None:
-        """Replace the markers. A running drag ends, because its cue can be gone."""
+        """Replace the markers. A running drag goes on while its cue exists."""
         self.markers = markers
         self.selected_id = selected_id
-        self._drag = None
+        if self._drag is not None and self._drag.cue_id not in {m.cue_id for m in markers}:
+            self._drag = None
         self.changed.emit()
 
     def select(self, cue_id: str) -> None:
@@ -160,7 +161,7 @@ class CueMarkerLayer(QObject):
         drag.moved = True
         start, end = window
         target = start + (x + drag.grab_offset) * (end - start) / max(1, size.width())
-        drag.position_seconds = max(0.0, min(duration, target))
+        drag.position_seconds = _clamp_to_track(target, duration)
         self.changed.emit()
 
     def release(self) -> None:
@@ -204,7 +205,8 @@ class CueMarkerLayer(QObject):
             return
         if self._drag is None:
             self._drag = _Drag(marker.cue_id, 0.0, 0.0, marker.position_seconds, moved=True)
-        self._drag.position_seconds = max(0.0, min(duration, self._drag.position_seconds + step))
+        target = self._drag.position_seconds + step
+        self._drag.position_seconds = _clamp_to_track(target, duration)
         self.changed.emit()
 
     def paint(self, painter: QPainter, size: QSize, window: tuple[float, float]) -> None:
@@ -218,6 +220,9 @@ class CueMarkerLayer(QObject):
 
     def _place_flag(self, marker: CueMarker, size: QSize, window: tuple[float, float]) -> QRectF:
         """Return the flag of a marker. The press and the paint share this place."""
+        if window[1] <= window[0]:
+            # An unknown track length gives no place to a cue.
+            return QRectF()
         x = _time_to_x(self._shown_position(marker), size.width(), window)
         if not 0 <= x <= size.width():
             return QRectF()
@@ -254,6 +259,11 @@ class CueMarkerLayer(QObject):
         text_fill = self._background if marker.candidate else fill
         painter.setPen(QColor(readable_text_color(text_fill)))
         painter.drawText(flag, Qt.AlignmentFlag.AlignCenter, marker.label)
+
+
+def _clamp_to_track(seconds: float, duration: float) -> float:
+    """Return the time inside the track. A duration of zero is unknown and sets no end."""
+    return max(0.0, min(duration, seconds) if duration > 0 else seconds)
 
 
 def _time_to_x(seconds: float, width: int, window: tuple[float, float]) -> float:
