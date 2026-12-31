@@ -5,10 +5,18 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.112.0] (2026-12-31)
+## [0.113.0] (2026-12-31)
 
 ### Added
 
+- The waveform shows the cues of the loaded track in **Overview** and **Zoom**. A saved cue has a solid line and a filled flag. A suggested cue has a dashed line and a hollow flag. The flag holds the pad letter of a hot cue or `M` for a memory cue.
+- A **Cues** button in the player opens the cue controls under the waveform. The controls play, add, move, accept, reject, and delete cues. The library table gives up the height, and the waveform keeps its height.
+- With open controls, a drag of a flag moves a cue. The **-1 beat** and **+1 beat** buttons follow the saved beat grid. Without a grid, the BPM sets the step. Without both, the buttons stay off.
+- **Accept all** lists each added, replaced, and remaining cue before a change. **Cancel** is the default.
+- A cue that changes between hot and memory takes the closest color of the other set by hue (D340).
+- Cue edits stay a draft until **Save cues**. Undo and redo cover every cue edit.
+- `domain/cue_review.py`, `ui/cue_markers.py`, and `ui/cue_review.py` hold the rules, the markers, and the controls.
+- `tests/unit/test_cue_review_rules.py`, `tests/unit/test_cue_kind_change.py`, `tests/unit/test_cue_nudge_and_delete.py`, `tests/unit/test_cue_review_strip.py`, `tests/unit/test_cue_markers.py`, and `tests/unit/test_cue_review_window.py` cover the cue review.
 - The library database stores saved and candidate cues. A cue holds a position, an optional name, an optional color, and its source. A hot cue also holds its slot. Schema migration 10 adds the table. Older app versions refuse a library after this step.
 - `domain/cue_colors.py` holds the rekordbox cue colors. Memory cues take eight named colors. Hot cues take 62 numbered shades. The app and the database both refuse any other color.
 - `services/cue_edits.py` connects cues to the edit lifecycle. Drafts, undo, and redo of cue edits survive a restart. One undo returns an accepted candidate to the review list.
@@ -18,7 +26,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- The version advances from 0.110.0 to 0.110.1, 0.110.2, 0.111.1, and then 0.112.0 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+- The version advances from 0.110.0 to 0.110.1, 0.110.2, 0.111.1, 0.112.0, and then 0.113.0 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
 - Decision D340 allows two cue color sets, as rekordbox does. Hot cues take 62 numbered shades. Memory cues take eight named colors.
 - This entry includes the library import list name changes from #441. Main recorded those changes under 0.110.1 on the same date.
 - `platformdirs` moves to 4.16.0 in the runtime dependencies and in `requirements-lock.txt`. The release adds a null byte check on the application name, the author, and the version. The application passes the constant `InfinitePrep` to every platformdirs call. The check never fires.

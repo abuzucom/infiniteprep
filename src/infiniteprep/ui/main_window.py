@@ -607,6 +607,7 @@ class MainWindow(QMainWindow, LibraryRows):
         self.workflow_bar.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         root_layout.addWidget(self.workflow_bar)
         self.detail_panel.audio_player.place_in_deck()
+        self.detail_panel.audio_player.cue_review_toggled.connect(self._resize_player_deck)
         root_layout.addWidget(self.detail_panel.audio_player)
         content = QWidget(central)
         content_layout = QVBoxLayout(content)
@@ -888,7 +889,9 @@ class MainWindow(QMainWindow, LibraryRows):
         """Size the deck by window height and the active text size."""
         lower, upper = PLAYER_DECK_STANDARD_BOUNDS
         height = max(lower, min(upper, round(self.height() * PLAYER_DECK_HEIGHT_SHARE)))
-        self.detail_panel.audio_player.setFixedHeight(scaled_size(height, self._text_size))
+        player = self.detail_panel.audio_player
+        # An open cue strip takes its height from the library, never from the waveform.
+        player.setFixedHeight(scaled_size(height, self._text_size) + player.cue_strip_height())
 
     def _restore_table_layouts(self) -> None:
         """Restore saved file and detail column layouts when column counts match."""
@@ -1533,7 +1536,7 @@ class MainWindow(QMainWindow, LibraryRows):
     def _update_action_locks(self) -> None:
         """Disable the library changes that run outside the queue while a batch is active.
 
-        Transcode, journal restore, Bulk Approve, and field edits stay off until the
+        Transcode, journal restore, Bulk Approve, field edits, and cue edits stay off until the
         queue is idle. Browsing, playback, filtering, and playlist export stay on.
         """
         idle = not self.batch_queue.is_busy()
@@ -1547,6 +1550,7 @@ class MainWindow(QMainWindow, LibraryRows):
             self.detail_panel.fields_table,
         ):
             widget.setEnabled(idle)
+        self.detail_panel.cue_review.set_edits_locked(not idle)
 
     def show_batch_result(self, batch: QueuedBatch) -> None:
         """Open the result of a finished batch. Nothing opens it automatically."""

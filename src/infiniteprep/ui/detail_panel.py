@@ -55,6 +55,7 @@ from infiniteprep.ui.action_handlers import show_plain_message
 from infiniteprep.ui.audio_player import AudioPreviewWidget
 from infiniteprep.ui.collapsible_section import CollapsibleSection
 from infiniteprep.ui.column_sizing import WeightedColumnSizer
+from infiniteprep.ui.cue_review import CueReviewStrip
 from infiniteprep.ui.detail_badges import (
     build_track_badges,
     is_field_changed,
@@ -444,6 +445,9 @@ class DetailPanel(QWidget):
         )
         self.audio_player.on_play_selection_requested = self._on_player_play_requested
         self.audio_player.on_file_dropped = self._on_file_id_dropped
+        self.cue_review = CueReviewStrip(repository, self.audio_player)
+        self.audio_player.cue_review_toggled.connect(self.cue_review.set_open)
+        self.audio_player.attach_cue_review(self.cue_review)
         self._build_waveform_pool()
         self.fields_table = QTableWidget(0, FIELDS_TABLE_COLUMN_COUNT, self)
         self.other_tags_table = QTableWidget(0, OTHER_TAGS_COLUMN_COUNT, self)
@@ -594,6 +598,9 @@ class DetailPanel(QWidget):
         self._populate_other_tags(asset)
         self._populate_candidates_list(file_id)
         self.play_selected_btn.setEnabled(True)
+        if file_id == self._loaded_audio_id:
+            # A field approval or an import can change the BPM or the cues.
+            self.cue_review.refresh()
         return asset
 
     def show_issues(self) -> QWidget:
@@ -687,6 +694,7 @@ class DetailPanel(QWidget):
         self._loaded_audio_id = asset.id
         self._analysis_file_id = None
         self.audio_player.load_file(Path(asset.current_path), fallback_duration_sec=asset.duration)
+        self.cue_review.show_track(asset.id)
 
     def _load_audio_if_changed(self, asset: FileAsset) -> None:
         """Load the asset into the player only when a different file ID is selected.
