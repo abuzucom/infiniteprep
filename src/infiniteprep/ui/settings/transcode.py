@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Final
 
-from PySide6.QtWidgets import QCheckBox, QComboBox, QLabel, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QCheckBox, QComboBox, QGridLayout, QGroupBox, QLabel, QWidget
 
 from infiniteprep.adapters.transcoder.safe_transcoder import (
     LEGACY_LOSSLESS_AUTO_VALUE,
@@ -41,8 +41,8 @@ PRESET_LABELS: Final[dict[TranscodePreset, str]] = {
     TranscodePreset.MP3_320_CBR: "MP3, 320 kbps",
 }
 TARGETS_LABEL: Final[str] = "Players and apps"
-# Tight rows leave room for a note of two lines at the smallest window size.
-TARGET_ROW_SPACING: Final[int] = 3
+# Two columns leave room for a note of two lines at the smallest window size.
+TARGET_COLUMNS: Final[int] = 2
 SAFE_FORMAT_LABEL: Final[str] = "Safe format for your players and apps"
 ANSWER_LABELS: Final[dict[str, str]] = {
     LOSS_ANSWER_ASK: "Ask each time",
@@ -103,23 +103,21 @@ class TranscodeTab(FormSettingsTab):
     def _add_target_rows(self, settings: AppSettings) -> None:
         """Add one checkbox per player or app, and the note that names the safe format."""
         stored = split_transcode_targets(settings.transcode_targets)
-        holder = QWidget(self)
-        holder.setAccessibleName(TARGETS_LABEL)
-        layout = QVBoxLayout(holder)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(TARGET_ROW_SPACING)
+        self.target_group = QGroupBox(TARGETS_LABEL, self)
+        self.target_group.setAccessibleName(TARGETS_LABEL)
+        layout = QGridLayout(self.target_group)
         self.target_checkboxes: dict[DeviceTarget, QCheckBox] = {}
-        for target, profile in DEVICE_PROFILES.items():
-            checkbox = QCheckBox(profile.display_name, holder)
+        for index, (target, profile) in enumerate(DEVICE_PROFILES.items()):
+            checkbox = QCheckBox(profile.display_name, self.target_group)
             checkbox.setChecked(target.value in stored)
             checkbox.toggled.connect(self._announce_safe_format_note)
-            layout.addWidget(checkbox)
+            layout.addWidget(checkbox, *divmod(index, TARGET_COLUMNS))
             self.target_checkboxes[target] = checkbox
-        self.safe_format_note = QLabel(holder)
+        self.safe_format_note = QLabel(self.target_group)
         self.safe_format_note.setWordWrap(True)
-        layout.addWidget(self.safe_format_note)
+        layout.addWidget(self.safe_format_note, layout.rowCount(), 0, 1, TARGET_COLUMNS)
         self.transcode_preset_combo.currentIndexChanged.connect(self._refresh_safe_format_note)
-        self.form.addRow(f"{TARGETS_LABEL}:", holder)
+        self.form.addRow(self.target_group)
         self._refresh_safe_format_note()
 
     def _add_warning_rows(self, settings: AppSettings) -> None:
@@ -157,8 +155,8 @@ class TranscodeTab(FormSettingsTab):
         if self.transcode_preset_combo.currentData() != SAFE_FORMAT_CHOICE:
             text += " Your selected format ignores this list."
         self.safe_format_note.setText(text)
-        for checkbox in self.target_checkboxes.values():
-            checkbox.setAccessibleDescription(f"{TARGETS_LABEL}. {text}")
+        # A screen reader reads the group and its description once on entry to the list.
+        self.target_group.setAccessibleDescription(text)
 
     def apply_to(self, settings: AppSettings) -> None:
         """Copy the transcode and playlist export inputs into settings."""

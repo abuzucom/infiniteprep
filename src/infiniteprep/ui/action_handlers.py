@@ -27,10 +27,12 @@ from infiniteprep.services.transcode_batch import (
     transcode_files,
 )
 from infiniteprep.ui.conversion_dialogs import (
+    SAVED_LEFT_OUT_TEXT,
     ConversionPlan,
     describe_safe_format,
     format_name_list,
     plan_conversion,
+    store_answers,
 )
 
 logger = logging.getLogger(__name__)
@@ -119,6 +121,8 @@ def build_transcode_confirmation_text(
     if plan is not None and plan.left_out_names:
         names = plan.left_out_names
         base += f"\n\n{len(names)} file(s) stay as they are:\n{format_name_list(names)}"
+        if plan.saved_left_out:
+            base += f"\n\n{SAVED_LEFT_OUT_TEXT}"
     if not preflight_warnings:
         return base
     listed = "\n".join(f"- {item}" for item in preflight_warnings[:MAX_LISTED_FAILURES])
@@ -140,6 +144,21 @@ def build_transcode_summary_text(repo: Repository, summary: TranscodeBatchSummar
     if hidden_failures > 0:
         lines.append(f"{hidden_failures} more failure(s) appear in the application log.")
     return "\n".join(lines)
+
+
+def _confirm_plan(
+    parent: QWidget | None,
+    settings_manager: SettingsManager,
+    plan: ConversionPlan,
+    confirmation: str,
+) -> bool:
+    """Ask the last question. Only Yes stores the answers that the user chose to remember."""
+    title = TRANSCODE_DIALOG_TITLE
+    # The confirmation and the summary both list file names from imported files.
+    if not ask_plain_question(parent, title, confirmation):
+        return False
+    store_answers(parent, settings_manager, plan.remembered, title, show_plain_message)
+    return True
 
 
 def run_transcode_with_confirmation(
@@ -177,8 +196,7 @@ def run_transcode_with_confirmation(
     confirmation = build_transcode_confirmation_text(
         len(plan.file_ids), mode, preset, preflight_warnings=preflight_warnings, plan=plan
     )
-    # The confirmation and the summary both list file names from imported files.
-    if not ask_plain_question(parent, TRANSCODE_DIALOG_TITLE, confirmation):
+    if not _confirm_plan(parent, settings_manager, plan, confirmation):
         return None
     run_batch = partial(
         transcode_files,

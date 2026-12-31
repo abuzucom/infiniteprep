@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Final
 
@@ -56,6 +56,9 @@ NOT_SAVED_TEXT: Final[str] = (
     "Your answer applies now, but it couldn't be saved. InfinitePrep will ask again next time. "
     "Check that the settings folder is writable."
 )
+SAVED_LEFT_OUT_TEXT: Final[str] = (
+    "A saved answer left files out. You can reset it in Settings > Transcode."
+)
 CONVERT_LABEL: Final[str] = "Convert anyway"
 LEAVE_OUT_LABEL: Final[str] = "Leave these files out"
 REMEMBER_LABEL: Final[str] = (
@@ -85,11 +88,26 @@ LOSS_TEXTS: Final[dict[ConversionLoss, str]] = {
 
 @dataclass(frozen=True)
 class ConversionPlan:
-    """The files a batch converts, the files it leaves out, and its safe format."""
+    """The files a batch converts, the files it leaves out, its safe format, and new answers.
+
+    The caller stores remembered after the user confirms the batch. saved_left_out states
+    that an answer from the settings left files out.
+    """
 
     file_ids: list[str]
     left_out_names: tuple[str, ...] = ()
     safe_format: SafeFormat | None = None
+    saved_left_out: bool = False
+    remembered: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass
+class _LossAnswers:
+    """The answers to the quality warnings of one batch."""
+
+    left_out: list[ConversionLoss] = field(default_factory=list)
+    saved_left_out: bool = False
+    remembered: dict[str, str] = field(default_factory=dict)
 
 
 def describe_safe_format(safe_format: SafeFormat) -> str:
@@ -127,33 +145,55 @@ def plan_conversion(
         if safe_format is None:
             return None
     groups = group_files_by_loss(repo, file_ids, preset=preset, safe_format=safe_format)
-    left_out: set[str] = set()
-    remembered: dict[str, str] = {}
-    for loss in ConversionLoss:
-        affected = groups.get(loss)
-        if not affected:
-            continue
-        answer = getattr(settings, ANSWER_SETTINGS[loss])
-        if answer == LOSS_ANSWER_ASK:
-            names = _list_file_names(repo, affected)
-            answer, remember = _ask_about_loss(
-                parent, title, _build_loss_text(loss, names, preset, safe_format), names
-            )
-            if remember:
-                remembered[ANSWER_SETTINGS[loss]] = answer
-        if answer is None:
-            return None
-        if answer == LOSS_ANSWER_LEAVE_OUT:
-            left_out.update(affected)
-    # Cancel on a later warning returns above, so a stopped action stores no answer.
-    if remembered and not _store_answers(settings_manager, remembered):
-        show_message(parent, QMessageBox.Icon.Warning, title, NOT_SAVED_TEXT)
+    # The automatic preset writes WAV for every compressed source.
+    output = safe_format.codec if safe_format is not None else PRESET_OUTPUTS[preset]
+    names = {loss: _list_file_names(repo, affected) for loss, affected in groups.items()}
+    answers = _collect_answers(parent, title, settings, names, output)
+    if answers is None:
+        return None
+    left_out = {file_id for loss in answers.left_out for file_id in groups[loss]}
     kept = [file_id for file_id in file_ids if file_id not in left_out]
     if kept:
-        left_out_names = _list_file_names(repo, [item for item in file_ids if item in left_out])
-        return ConversionPlan(kept, tuple(left_out_names), safe_format)
+        left_out_ids = [file_id for file_id in file_ids if file_id in left_out]
+        return ConversionPlan(
+            kept,
+            tuple(_list_file_names(repo, left_out_ids)),
+            safe_format,
+            answers.saved_left_out,
+            answers.remembered,
+        )
+    # No confirmation follows, so the last answer settles the action.
+    store_answers(parent, settings_manager, answers.remembered, title, show_message)
     show_message(parent, QMessageBox.Icon.Information, title, NOTHING_LEFT_TEXT)
     return None
+
+
+def _collect_answers(
+    parent: QWidget | None,
+    title: str,
+    settings: AppSettings,
+    names: dict[ConversionLoss, list[str]],
+    output: DeviceCodec,
+) -> _LossAnswers | None:
+    """Settle each quality warning from its saved answer or a question. Cancel returns None."""
+    answers = _LossAnswers()
+    for loss in ConversionLoss:
+        if loss not in names:
+            continue
+        setting = ANSWER_SETTINGS[loss]
+        answer = getattr(settings, setting)
+        is_saved = answer != LOSS_ANSWER_ASK
+        if not is_saved:
+            text = _build_loss_text(loss, names[loss], output)
+            answer, remember = _ask_about_loss(parent, title, text, names[loss])
+            if answer is None:
+                return None
+            if remember:
+                answers.remembered[setting] = answer
+        if answer == LOSS_ANSWER_LEAVE_OUT:
+            answers.left_out.append(loss)
+            answers.saved_left_out |= is_saved
+    return answers
 
 
 def _choose_safe_format(
@@ -195,15 +235,8 @@ def format_name_list(names: Sequence[str]) -> str:
     return "\n".join(lines)
 
 
-def _build_loss_text(
-    loss: ConversionLoss,
-    names: list[str],
-    preset: TranscodePreset,
-    safe_format: SafeFormat | None,
-) -> str:
+def _build_loss_text(loss: ConversionLoss, names: list[str], output: DeviceCodec) -> str:
     """Return the warning with its output format and up to MAX_LISTED_FILES file names."""
-    # The automatic preset writes WAV for every compressed source.
-    output = safe_format.codec if safe_format is not None else PRESET_OUTPUTS[preset]
     warning = LOSS_TEXTS[loss].format(count=len(names), output=output.value.upper())
     return f"{warning}\n\n{format_name_list(names)}"
 
@@ -235,8 +268,16 @@ def _ask_about_loss(
     return None, False
 
 
-def _store_answers(settings_manager: SettingsManager, answers: dict[str, str]) -> bool:
-    """Remember the answers. Return False when the settings file refuses the write."""
+def store_answers(
+    parent: QWidget | None,
+    settings_manager: SettingsManager,
+    answers: dict[str, str],
+    title: str,
+    show_message: ShowMessage,
+) -> None:
+    """Remember the answers. A message reports a settings file that refuses the write."""
+    if not answers:
+        return
     try:
         settings_manager.update(**answers)
     except OSError as error:
@@ -245,5 +286,4 @@ def _store_answers(settings_manager: SettingsManager, answers: dict[str, str]) -
             "again.",
             error.strerror,
         )
-        return False
-    return True
+        show_message(parent, QMessageBox.Icon.Warning, title, NOT_SAVED_TEXT)
