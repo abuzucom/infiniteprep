@@ -37,7 +37,7 @@ PIP_TIMEOUT_SECONDS = 120
 # pip prints this line when an artifact's bytes match no committed digest.
 HASH_MISMATCH_TEXT = "THESE PACKAGES DO NOT MATCH THE HASHES"
 UPGRADED_PACKAGE = "pyinstaller-hooks-contrib"
-UPGRADED_VERSION = "2026.10"
+UPGRADED_VERSION = "2026.11"
 
 
 class LockEntry:
