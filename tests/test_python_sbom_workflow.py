@@ -101,7 +101,7 @@ class PythonSbomWorkflowTest(unittest.TestCase):
         self.assertFalse(pending_lines)
         self.assertEqual(len(package_entries), 33)
         self.assertTrue(any(entry.startswith("cyclonedx-bom==9.0.2 ") for entry in package_entries))
-        self.assertTrue(any(entry.startswith("chardet==7.7.0 ") for entry in package_entries))
+        self.assertTrue(any(entry.startswith("chardet==7.8.0 ") for entry in package_entries))
 
 
 if __name__ == "__main__":

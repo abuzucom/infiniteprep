@@ -79,7 +79,7 @@ Other runtime dependencies
 - keyring 25.7.0: MIT. Copyright (c) 2025 <copyright holders>.
 - MarkupSafe 3.0.4: BSD-3-Clause. Copyright 2010 Pallets.
 - more-itertools 11.2.1: MIT. Copyright (c) 2012 Erik Rose.
-- platformdirs 4.14.9: MIT.
+- platformdirs 4.16.0: MIT.
   Copyright (c) 2010-202x The platformdirs developers.
 - pycparser 3.12: BSD-3-Clause. Copyright (c) 2008-2027, Eli Bendersky.
 - pywin32-ctypes 0.2.3 (Windows): BSD-3-Clause.
@@ -638,7 +638,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-platformdirs 4.14.9 wheel license
+platformdirs 4.16.0 wheel license
 
 MIT License
 

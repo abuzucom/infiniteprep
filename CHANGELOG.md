@@ -5,7 +5,7 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.110.1] (2026-12-31)
+## [0.110.2] (2026-12-31)
 
 ### Added
 
@@ -13,7 +13,15 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- The version advances from 0.110.0 to 0.110.1 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+- The version advances from 0.110.0 to 0.110.1 and then 0.110.2 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+- The 0.110.1 library import list name changes from #441 join this entry under 0.110.2. Main advanced from 0.110.0 to 0.110.1 for those changes.
+- `platformdirs` moves to 4.16.0 in the runtime dependencies and in `requirements-lock.txt`. The release adds a null byte check on the application name, the author, and the version. The application passes the constant `InfinitePrep` to every platformdirs call. The check never fires.
+- `coverage` moves to 7.18.1 and `ruff` moves to 0.17.8 in the development dependencies and in `requirements-lock.txt`. The coverage release fixes the report totals for a tree with only empty files and the branch measurement of a failed assert. The ruff release updates the category of 224 rules. The lint run and the format check pass on the new ruff release.
+- `Pygments` moves to 2.21.1 in `requirements-lock.txt`. The release fixes superlinear regular expression blowups in many lexers. The package stays out of the bundle.
+- `PyYAML` moves to 6.0.5 in `requirements-checkers.txt`. The 75 hashes match every 6.0.5 file on PyPI. The release repairs the merge key regressions of 6.0.4 and limits the base60 integer construction places.
+- The SBOM build environment moves to `chardet` 7.8.0, `idna` 3.22, `jsonpointer` 3.13, and `pyparsing` 3.3.4. The `chardet` entry keeps the five CPython 3.12 wheels for the package-build runners, as the 7.7.0 entry did.
+- `pyinstaller-hooks-contrib` moves to 2026.11 in `requirements-lock.txt`. The release adds build hooks for new packages and updates existing ones.
+- `NOTICE` names the new `platformdirs` version.
 
 ### Fixed
 
