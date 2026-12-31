@@ -2,11 +2,25 @@
 
 from __future__ import annotations
 
+import json
+from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 if TYPE_CHECKING:
     from infiniteprep.db.repositories import Repository
+
+
+# The feature name of a draft row in the grid table.
+GRID_DRAFT_FEATURE: Final[str] = "beat_grid"
+
+
+@dataclass(frozen=True)
+class OpenDraft:
+    """Name one unsaved edit."""
+
+    file_id: str
+    feature: str
 
 
 @dataclass(frozen=True)
@@ -110,3 +124,19 @@ class EditRepository:
             (feature,),
         )
         return [row["file_id"] for row in rows]
+
+    def list_open_drafts(self, file_ids: Sequence[str]) -> list[OpenDraft]:
+        """Return the unsaved edits of file_ids in every feature.
+
+        The grid table can hold a draft of its own, so the query reads both tables.
+        """
+        # One bound JSON array keeps the query a fixed string at any number of files.
+        chosen = json.dumps(list(file_ids))
+        rows = self._repository.db.connect().execute(
+            "SELECT file_id, feature FROM edit_states WHERE position IS NOT saved_position "
+            "AND file_id IN (SELECT value FROM json_each(?)) "
+            "UNION SELECT file_id, ? FROM beat_grids WHERE state = 'draft' "
+            "AND file_id IN (SELECT value FROM json_each(?)) ORDER BY 1, 2",
+            (chosen, GRID_DRAFT_FEATURE, chosen),
+        )
+        return [OpenDraft(row["file_id"], row["feature"]) for row in rows]
