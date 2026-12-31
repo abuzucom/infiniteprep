@@ -7,6 +7,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final
 
+from infiniteprep.domain.enums import BeatGridState
+
 if TYPE_CHECKING:
     from infiniteprep.db.repositories import Repository
 
@@ -135,8 +137,8 @@ class EditRepository:
         rows = self._repository.db.connect().execute(
             "SELECT file_id, feature FROM edit_states WHERE position IS NOT saved_position "
             "AND file_id IN (SELECT value FROM json_each(?)) "
-            "UNION SELECT file_id, ? FROM beat_grids WHERE state = 'draft' "
+            "UNION SELECT file_id, ? FROM beat_grids WHERE state = ? "
             "AND file_id IN (SELECT value FROM json_each(?)) ORDER BY 1, 2",
-            (chosen, GRID_DRAFT_FEATURE, chosen),
+            (chosen, GRID_DRAFT_FEATURE, str(BeatGridState.DRAFT), chosen),
         )
         return [OpenDraft(row["file_id"], row["feature"]) for row in rows]

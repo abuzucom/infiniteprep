@@ -1,7 +1,8 @@
 """Build the one reviewed preparation model that every export destination reads (D124).
 
 The model holds saved cues, saved grids, approved field values, and the tags of the file. A
-pending proposal or a draft never reaches it. The report lists what the model holds back.
+pending proposal or a draft never reaches it. The omission types name what stays out, with its
+reason and its source value (D102, D168).
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ from infiniteprep.domain.enums import AudioFormat, BeatGridSource, CueKind, Fiel
 from infiniteprep.domain.models import ApprovedField, BeatGrid, CuePoint, CueSet, FileAsset
 
 CUE_FIELD: Final[str] = "cue"
-# An adapter that cannot hold a grid reports its omission under this name.
+# An adapter that cannot hold a grid reports it under this name with the describe_grid() text.
 GRID_FIELD: Final[str] = "beat_grid"
 MILLISECONDS_PER_SECOND: Final[int] = 1000
 SECONDS_PER_MINUTE: Final[int] = 60

@@ -42,11 +42,13 @@ AUDIO_EXPORTED_TEXT: Final[str] = "Exported"
 AUDIO_NOT_EXPORTED_TEXT: Final[str] = "Not exported"
 NO_TRACKS_TEXT: Final[str] = "no tracks"
 NOTHING_LEFT_OUT_TEXT: Final[str] = "Nothing was left out of this track."
+NO_REASON_TEXT: Final[str] = "The export gave no reason. Export this track again."
 NO_SELECTION_TEXT: Final[str] = "Pick a track to see what was left out."
 APPROVE_HINT_TEXT: Final[str] = "Check a match to approve it."
 APPROVED_TEXT: Final[str] = "Approved for every track. Export again to include these values."
 APPROVE_FAILED_TEXT: Final[str] = (
-    "Couldn't save your approval. Close other copies of InfinitePrep and try again."
+    "Couldn't save your approval. Close other copies of InfinitePrep, check that your disk has "
+    "free space, and try again."
 )
 
 DetailRow = tuple[str, str, str]
@@ -87,6 +89,8 @@ def track_message(track: TrackReport) -> str:
     """Return the line above the values of a track. Empty when the values say it all."""
     if track.message:
         return track.message
+    if track.status in (ExportStatus.SKIPPED, ExportStatus.FAILED):
+        return NO_REASON_TEXT
     finished = track.status in (ExportStatus.EXPORTED, ExportStatus.EXPORTED_WITH_OMISSIONS)
     return NOTHING_LEFT_OUT_TEXT if finished and not track.omissions else ""
 

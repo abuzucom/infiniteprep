@@ -27,7 +27,10 @@ from infiniteprep.services.export.report import DestinationReport, ExportStatus,
 
 logger = logging.getLogger(__name__)
 
-NO_OUTCOME_TEXT: Final[str] = "The export ended without a result for this track. Export it again."
+NO_OUTCOME_TEXT: Final[str] = (
+    "The export ended without a result for this track, so it may be incomplete in the "
+    "destination. Check it there, then export it again."
+)
 REVIEW_ERROR_TEXT: Final[str] = (
     "Couldn't check this track for the destination, so it wasn't exported. Check that the "
     "destination is connected, then export again."
@@ -77,7 +80,10 @@ def run_export(
 def _plan_tracks(
     repository: Repository, model: PreparationModel, adapter: ExportAdapter
 ) -> list[_PlannedTrack]:
-    """Split the approximate values of each track by the stored approvals."""
+    """Split the approximate values of each track by the stored approvals.
+
+    The approvals load once. An approval during the export applies to the next one.
+    """
     approved = repository.export_mappings.list_approved(adapter.key)
     return [_plan_track(track, adapter, approved) for track in model.tracks]
 
@@ -88,8 +94,8 @@ def _plan_track(
     """Review one track for the destination."""
     try:
         review = adapter.review_track(track)
-    except Exception as error:  # One unreadable track must not stop the others.
-        logger.warning("The export review of a track failed: %s", type(error).__name__)
+    except Exception:  # One unreadable track must not stop the others.
+        logger.exception("The export review of a track failed.")
         failed = TrackReport(
             track.file_id,
             track.path,
@@ -110,10 +116,12 @@ def _plan_track(
             for item in waiting
         ),
     )
-    grid_omitted = any(item.field_name == GRID_FIELD for item in omissions)
     unsure_grid = ""
-    if track.grid is not None and track.grid.unsure and not grid_omitted:
+    if track.grid is not None and track.grid.unsure:
         unsure_grid = describe_grid(track.grid)
+    # Another source value names a part of the grid. The rest still reaches the destination.
+    if any((item.field_name, item.source_value) == (GRID_FIELD, unsure_grid) for item in omissions):
+        unsure_grid = ""
     report = TrackReport(
         file_id=track.file_id,
         path=track.path,
@@ -139,8 +147,8 @@ def _collect_outcomes(
         logger.warning("The export stopped partway: %s", type(error).__name__)
         reason = (error.strerror or str(error)).rstrip(".")
         return outcomes, f"The export stopped: {reason}. Fix the cause, then export again."
-    except Exception as error:  # An adapter defect must not lose the record of finished tracks.
-        logger.error("The export adapter failed unexpectedly: %s", type(error).__name__)
+    except Exception:  # An adapter defect must not lose the record of finished tracks.
+        logger.exception("The export adapter failed unexpectedly.")
         return outcomes, ADAPTER_ERROR_TEXT
     return outcomes, NO_OUTCOME_TEXT
 
