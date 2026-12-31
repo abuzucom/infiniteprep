@@ -117,8 +117,8 @@ def _collect_outcomes(
     except OSError as error:
         # The error can hold a private path. The log names the type only.
         logger.warning("The export stopped partway: %s", type(error).__name__)
-        reason = error.strerror or str(error)
-        return outcomes, f"The export stopped: {reason} Fix the cause, then export again."
+        reason = (error.strerror or str(error)).rstrip(".")
+        return outcomes, f"The export stopped: {reason}. Fix the cause, then export again."
     except Exception as error:  # An adapter defect must not lose the record of finished tracks.
         logger.error("The export adapter failed unexpectedly: %s", type(error).__name__)
         return outcomes, ADAPTER_ERROR_TEXT

@@ -60,6 +60,8 @@ class PreparedTrack:
     fields: Mapping[FieldName, str]
     cues: tuple[CuePoint, ...] = ()
     grid: BeatGrid | None = None
+    # Fields that the DJ approved as blank. fields leaves them out, as it does an unknown field.
+    cleared_fields: frozenset[FieldName] = frozenset()
     # Values that no destination gets.
     held_back: tuple[Omission, ...] = ()
 
@@ -187,6 +189,11 @@ def _prepare_track(
         fields=_resolve_fields(asset, approved),
         cues=cues.saved,
         grid=grid,
+        cleared_fields=frozenset(
+            field_name
+            for field_name in FieldName
+            if field_name in approved and not approved[field_name].approved_value.strip()
+        ),
         held_back=tuple(held_back),
     )
 

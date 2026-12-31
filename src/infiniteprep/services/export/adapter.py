@@ -50,6 +50,10 @@ class TrackOutcome:
     # Plain text that tells the DJ why the track was skipped or failed.
     message: str = ""
 
+    def __post_init__(self) -> None:
+        """Turn plain text into a result, and refuse a result that the report cannot show."""
+        object.__setattr__(self, "result", TrackResult(self.result))
+
 
 class ExportAdapter(Protocol):
     """Write the reviewed tracks to one destination."""
