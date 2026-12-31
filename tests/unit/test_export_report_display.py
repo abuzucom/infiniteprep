@@ -125,3 +125,28 @@ def test_busy_library_keeps_match(qtbot: Any) -> None:
 
     assert dialog.approval_label.text() == APPROVE_FAILED_TEXT
     assert dialog.match_list.count() == 1
+
+
+def test_listed_values_are_spoken(qtbot: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A screen reader hears the first track on opening, and the value count of each track."""
+    spoken: list[str] = []
+    monkeypatch.setattr(export_report_dialog, "announce", lambda _widget, text: spoken.append(text))
+    cue = Omission("cue", OmissionReason.UNSUPPORTED, "Intro")
+    dialog = open_dialog(
+        qtbot, make_track("/a.wav", omissions=(cue,)), make_track("/b.wav", omissions=(cue, cue))
+    )
+    assert spoken == ["1 value listed"]
+
+    dialog.track_table.selectRow(1)
+    dialog.hide()
+    dialog.show()
+
+    assert spoken == ["1 value listed", "2 values listed"]
+
+
+def test_approve_hint_is_visible(qtbot: Any) -> None:
+    """The section says how to turn the disabled button on."""
+    dialog = open_dialog(qtbot, make_track("/a.wav", unapproved=(RED,)))
+
+    assert not dialog.approve_btn.isEnabled()
+    assert dialog.approval_label.text() == "Check a match to approve it."

@@ -12,6 +12,7 @@ from collections.abc import Callable
 from typing import Final
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QShowEvent
 from PySide6.QtWidgets import (
     QDialog,
     QHBoxLayout,
@@ -37,12 +38,14 @@ from infiniteprep.ui.accessible_names import announce
 from infiniteprep.ui.export_report_model import (
     APPROVAL_REACH_FORMAT,
     APPROVE_FAILED_TEXT,
+    APPROVE_HINT_TEXT,
     APPROVED_TEXT,
     NO_SELECTION_TEXT,
     STATUS_LABELS,
     audio_text,
     detail_rows,
     match_text,
+    spoken_summary,
     summary_text,
     track_message,
     track_names,
@@ -80,6 +83,7 @@ class ExportReportDialog(QDialog):
         self._report = report
         self._approve = approve
         self._just_approved: set[ValueMapping] = set()
+        self._was_shown = False
         self.setWindowTitle(WINDOW_TITLE)
         self.resize(DIALOG_WIDTH, DIALOG_HEIGHT)
         root = QVBoxLayout(self)
@@ -169,13 +173,24 @@ class ExportReportDialog(QDialog):
             self.message_label.setText(NO_SELECTION_TEXT if self._report.tracks else "")
             _fill_table(self.detail_table, [])
             return
-        message = track_message(track)
         self.path_label.setText(track.path)
-        self.message_label.setText(message)
+        self.message_label.setText(track_message(track))
         self._fill_details(track)
-        # The first track fills the dialog before it opens. Nothing changed for the DJ yet.
-        if self.isVisible():
-            announce(self.message_label, message)
+        if self._was_shown:
+            self._speak_selected_track()
+
+    def _speak_selected_track(self) -> None:
+        """Speak the message and the value count of the chosen track."""
+        track = self._selected_track()
+        if track is not None:
+            announce(self.message_label, spoken_summary(track, self.detail_table.rowCount()))
+
+    def showEvent(self, event: QShowEvent) -> None:
+        """Speak the first track once the dialog opens. A hidden dialog cannot speak."""
+        super().showEvent(event)
+        if not self._was_shown:
+            self._was_shown = True
+            self._speak_selected_track()
 
     def _fill_details(self, track: TrackReport) -> None:
         """Show the reported values of a track with the approvals given so far."""
@@ -191,6 +206,7 @@ class ExportReportDialog(QDialog):
             item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
             item.setCheckState(Qt.CheckState.Unchecked)
             self.match_list.addItem(item)
+        self.approval_label.setText(APPROVE_HINT_TEXT)
         self.match_section.setVisible(bool(matches))
         self._update_match_buttons()
 

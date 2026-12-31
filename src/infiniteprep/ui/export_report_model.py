@@ -43,6 +43,7 @@ AUDIO_NOT_EXPORTED_TEXT: Final[str] = "Not exported"
 NO_TRACKS_TEXT: Final[str] = "no tracks"
 NOTHING_LEFT_OUT_TEXT: Final[str] = "Nothing was left out of this track."
 NO_SELECTION_TEXT: Final[str] = "Pick a track to see what was left out."
+APPROVE_HINT_TEXT: Final[str] = "Check a match to approve it."
 APPROVED_TEXT: Final[str] = "Approved for every track. Export again to include these values."
 APPROVE_FAILED_TEXT: Final[str] = (
     "Couldn't save your approval. Close other copies of InfinitePrep and try again."
@@ -88,6 +89,12 @@ def track_message(track: TrackReport) -> str:
         return track.message
     finished = track.status in (ExportStatus.EXPORTED, ExportStatus.EXPORTED_WITH_OMISSIONS)
     return NOTHING_LEFT_OUT_TEXT if finished and not track.omissions else ""
+
+
+def spoken_summary(track: TrackReport, value_count: int) -> str:
+    """Return what a screen reader says about a chosen track: its message and its values."""
+    values = f"{value_count} {'value' if value_count == 1 else 'values'} listed"
+    return " ".join(part for part in (track_message(track), values if value_count else "") if part)
 
 
 def detail_rows(
