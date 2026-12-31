@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QGroupBox
 
 from infiniteprep.adapters.transcoder.safe_transcoder import TranscodePreset
 from infiniteprep.config.settings import SAFE_FORMAT_CHOICE, AppSettings, SettingsManager
@@ -127,9 +128,12 @@ def test_tick_announces_safe_format(open_tab: Any, monkeypatch: pytest.MonkeyPat
     tab.target_checkboxes[DeviceTarget.TRAKTOR_PRO_4].setChecked(True)
     assert spoken == [tab.safe_format_note.text()]
     assert "Traktor Pro 4" in spoken[0]
-    # Focus on any player reads the list name and the note again.
-    described = {box.accessibleDescription() for box in tab.target_checkboxes.values()}
-    assert described == {f"Players and apps. {tab.safe_format_note.text()}"}
+    # A screen reader reads the group name and the note once on entry to the list.
+    [group] = {box.parentWidget() for box in tab.target_checkboxes.values()}
+    assert isinstance(group, QGroupBox)
+    assert group.title() == "Players and apps"
+    assert group.accessibleDescription() == tab.safe_format_note.text()
+    assert {box.accessibleDescription() for box in tab.target_checkboxes.values()} == {""}
 
 
 def test_unknown_answer_falls_back(tmp_path: Path) -> None:

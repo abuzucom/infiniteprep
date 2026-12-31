@@ -156,14 +156,41 @@ def test_each_warning_remembers_alone(
     warning_count = 2 if preset == "MP3_320_CBR" else 1
     manager = store_settings(tmp_path, transcode_preset=preset)
     answers = [(CONVERT, index == position) for index in range(warning_count)]
-    drive(*answers, ("No", False))
-    assert run_batch(tmp_path, crate, manager) is None
+    drive(*answers, ("Yes", False))
+    first_outputs = output_names(run_batch(tmp_path, crate, manager))
+    assert len(first_outputs) == 2
+    # A second batch refuses to overwrite the outputs of the first one.
+    for output_name in first_outputs:
+        (tmp_path / "crate" / output_name).unlink()
 
     restarted = SettingsManager(tmp_path / "settings.json")
     assert restarted.load() == AppSettings(transcode_preset=preset, **{name: "convert"})
     second = drive(*[(CONVERT, False)] * (warning_count - 1), ("Yes", False))
     assert len(output_names(run_batch(tmp_path, crate, restarted))) == 2
     assert second.answers == []
+
+
+def test_refused_batch_stores_nothing(tmp_path: Path, crate: Any, drive: Any) -> None:
+    """No on the final confirmation drops a ticked answer."""
+    manager = store_settings(tmp_path)
+    drive((CONVERT, True), ("No", False))
+
+    assert run_batch(tmp_path, crate, manager) is None
+    assert manager.load() == AppSettings()
+
+
+@pytest.mark.parametrize("saved", [False, True])
+def test_confirmation_names_saved_answer(
+    tmp_path: Path, crate: Any, drive: Any, saved: bool
+) -> None:
+    """The confirmation blames a saved answer only for the files that it left out."""
+    answers = [("No", False)] if saved else [(LEAVE_OUT, False), ("No", False)]
+    driver = drive(*answers)
+    manager = store_settings(tmp_path, lossy_to_lossless_answer="leave_out" if saved else "ask")
+
+    assert run_batch(tmp_path, crate, manager) is None
+    assert "stay as they are" in driver.texts[-1]
+    assert ("A saved answer left files out" in driver.texts[-1]) is saved
 
 
 def test_remembered_leave_out_applies(tmp_path: Path, crate: Any, drive: Any) -> None:
@@ -225,7 +252,7 @@ def test_unsaved_answer_is_reported(
     driver = drive((CONVERT, True), ("Yes", False))
 
     assert len(output_names(run_batch(tmp_path, crate, manager))) == 2
-    assert "couldn't be saved" in driver.texts[1]
+    assert "couldn't be saved" in driver.texts[2]
     assert manager.load().lossy_to_lossless_answer == "ask"
 
 
