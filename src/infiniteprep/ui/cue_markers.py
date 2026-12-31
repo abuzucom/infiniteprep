@@ -140,6 +140,9 @@ class CueMarkerLayer(QObject):
         """Take a press on a flag. Return False for a press that belongs to the seek."""
         if not self._editable:
             return False
+        if self.dragging:
+            # A held arrow key still waits for its release. The new press would drop that move.
+            self.release()
         hits = [m for m in self._paint_order() if self._place_flag(m, size, window).contains(point)]
         if not hits:
             return False
