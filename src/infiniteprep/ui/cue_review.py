@@ -53,6 +53,7 @@ FIRST_CUE_TEXT: Final[str] = "No cues yet. Add cue places one at the playhead."
 CUE_PART_SEPARATOR: Final[str] = "  "
 SUGGESTED_TEXT: Final[str] = "suggested"
 UNSAVED_TEXT: Final[str] = "Unsaved changes."
+UNREAD_CUES_TEXT: Final[str] = "Cues not read"
 NO_TEMPO_TOOLTIP: Final[str] = "This track has no BPM yet."
 NUDGE_KEPT_TEXT: Final[str] = "The cue stayed in place. The next beat is outside the track."
 MAKE_HOT_TEXT: Final[str] = "Make hot cue"
@@ -175,7 +176,6 @@ class CueReviewStrip(QWidget):
         """Create the cue list, the buttons, and the status line."""
         self.cue_list = QComboBox(self)
         name_combo_box(self.cue_list, CUE_LIST_NAME)
-        self.cue_list.setPlaceholderText(NO_CUES_TEXT)
         self.cue_list.setMinimumContentsLength(CUE_LIST_MIN_CHARACTERS)
         self.cue_list.setSizeAdjustPolicy(
             QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
@@ -352,6 +352,7 @@ class CueReviewStrip(QWidget):
         self.cue_list.setCurrentIndex(self.cue_list.findData(self._selected_id))
         blocker.unblock()
         self.cue_list.setEnabled(self.cue_list.count() > 0)
+        self.cue_list.setPlaceholderText(NO_CUES_TEXT if self._readable else UNREAD_CUES_TEXT)
         self._layer.set_markers(build_cue_markers(self._cues), self._selected_id)
         self._update_layer_lock()
         self._update_buttons()
