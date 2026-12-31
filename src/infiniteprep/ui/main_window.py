@@ -91,6 +91,7 @@ from infiniteprep.ui.batch_queue_dock import BatchQueueDock
 from infiniteprep.ui.batch_queue_strip import BatchQueueStrip
 from infiniteprep.ui.collection_pane import CollectionPane
 from infiniteprep.ui.column_sizing import WeightedColumnSizer
+from infiniteprep.ui.cue_review import CueReviewStrip
 from infiniteprep.ui.detail_panel import DetailPanel
 from infiniteprep.ui.folder_import import FolderImportController, ImportReportDialog
 from infiniteprep.ui.icon_loader import cached_themed_icon, themed_icon
@@ -606,8 +607,8 @@ class MainWindow(QMainWindow, LibraryRows):
         root_layout = QVBoxLayout(central)
         self.workflow_bar.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         root_layout.addWidget(self.workflow_bar)
+        self._add_cue_review()
         self.detail_panel.audio_player.place_in_deck()
-        self.detail_panel.audio_player.cue_review_toggled.connect(self._resize_player_deck)
         root_layout.addWidget(self.detail_panel.audio_player)
         content = QWidget(central)
         content_layout = QVBoxLayout(content)
@@ -637,6 +638,16 @@ class MainWindow(QMainWindow, LibraryRows):
         self.detail_splitter.splitterMoved.connect(lambda: setattr(self, "_detail_moved", True))
         root_layout.addWidget(self.body_splitter, 1)
         self.setCentralWidget(central)
+
+    def _add_cue_review(self) -> None:
+        """Give the player a cue strip that follows the loaded track."""
+        player = self.detail_panel.audio_player
+        self.cue_review = CueReviewStrip(self.repo, player)
+        player.attach_cue_review(self.cue_review)
+        # The strip opens first. The deck then reads its height.
+        player.cue_review_toggled.connect(self.cue_review.set_open)
+        player.cue_review_toggled.connect(self._resize_player_deck)
+        self.detail_panel.player_track_shown.connect(self.cue_review.show_track)
 
     def _build_filter_row(self) -> QHBoxLayout:
         """Return the row above the table: sidebar toggle, search, key notation, and sort."""
@@ -1550,7 +1561,7 @@ class MainWindow(QMainWindow, LibraryRows):
             self.detail_panel.fields_table,
         ):
             widget.setEnabled(idle)
-        self.detail_panel.cue_review.set_edits_locked(not idle)
+        self.cue_review.set_edits_locked(not idle)
 
     def show_batch_result(self, batch: QueuedBatch) -> None:
         """Open the result of a finished batch. Nothing opens it automatically."""

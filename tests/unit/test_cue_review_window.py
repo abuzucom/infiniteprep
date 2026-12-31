@@ -12,8 +12,8 @@ from pytestqt.qtbot import QtBot
 from qt_material.resources import generate
 
 from infiniteprep.config.settings import TEXT_SIZE_LARGE, TEXT_SIZE_STANDARD
-from infiniteprep.domain.enums import CueKind
-from infiniteprep.domain.models import CuePoint, CueSet
+from infiniteprep.domain.enums import ApprovalOrigin, CueKind, FieldName
+from infiniteprep.domain.models import ApprovedField, CuePoint, CueSet
 from infiniteprep.services.job_orchestrator import BatchKind
 from infiniteprep.ui import detail_panel as detail_panel_module
 from infiniteprep.ui import main_window as main_window_module
@@ -57,7 +57,7 @@ def test_open_strip_fits_deck(
     window.show()
     window.resize(width, height)
     panel = window.detail_panel
-    player, strip = panel.audio_player, panel.cue_review
+    player, strip = panel.audio_player, window.cue_review
     panel.load_track_paused(file_ids[0])
     qtbot.waitUntil(lambda: player.width() > width - 40)
     closed_deck, closed_waveform = player.height(), player.waveform_bar.height()
@@ -87,7 +87,7 @@ def test_running_batch_locks_strip(
     monkeypatch.setattr(detail_panel_module, "SettingsManager", lambda: manager)
     window, repository = build_window(qtbot, tmp_path, ("one.wav",))
     window.detail_panel.load_track_paused(repository.list_files()[0].id)
-    strip = window.detail_panel.cue_review
+    strip = window.cue_review
     assert strip.add_button.isEnabled()
     jobs = GatedJobs()
     try:
@@ -143,7 +143,7 @@ def test_themed_strip_shows_labels(
     window.show()
     window.reload_settings()
     window.resize(width, height)
-    player, strip = window.detail_panel.audio_player, window.detail_panel.cue_review
+    player, strip = window.detail_panel.audio_player, window.cue_review
     window.detail_panel.load_track_paused(file_id)
     player.cue_review_button.click()
     qtbot.waitUntil(lambda: strip.isVisible() and strip.width() > width - 40)
@@ -152,3 +152,33 @@ def test_themed_strip_shows_labels(
     for button in (*strip.findChildren(QPushButton), player.cue_review_button):
         qtbot.waitUntil(lambda button=button: button.width() >= button.sizeHint().width())
     assert strip.cue_list.width() >= strip.cue_list.minimumSizeHint().width()
+
+
+def test_approved_bpm_enables_nudge(
+    qtbot: QtBot, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A BPM that arrives for the loaded track turns the beat buttons on and keeps the cue."""
+    manager = MemorySettingsManager()
+    monkeypatch.setattr(main_window_module, "SettingsManager", lambda: manager)
+    monkeypatch.setattr(detail_panel_module, "SettingsManager", lambda: manager)
+    window, repository = build_window(qtbot, tmp_path, ("one.wav",))
+    file_id = repository.list_files()[0].id
+    repository.remove_approved_field(file_id, FieldName.BPM.value)
+    later = CuePoint(id="later", position_seconds=0.4)
+    repository.replace_cues(file_id, CueSet((CUE, later)))
+    window.detail_panel.load_track_paused(file_id)
+    select_cue(window.cue_review, later.id)
+    assert not window.cue_review.later_button.isEnabled()
+
+    repository.upsert_approved_field(
+        ApprovedField(
+            file_id,
+            FieldName.BPM.value,
+            "120",
+            ApprovalOrigin.USER_EDITED,
+            "2026-12-31T00:00:00+00:00",
+        )
+    )
+    window.detail_panel.select_file_asset(file_id)
+    assert window.cue_review.later_button.isEnabled()
+    assert window.cue_review.cue_list.currentData() == later.id

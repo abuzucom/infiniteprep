@@ -228,9 +228,10 @@ class CueReviewStrip(QWidget):
         return self._cues
 
     def show_track(self, file_id: str | None) -> None:
-        """Show the cues of the track that the player loaded."""
+        """Show the cues of the track in the player. The same track keeps its selected cue."""
+        if file_id != self._file_id:
+            self._selected_id = None
         self._file_id = file_id
-        self._selected_id = None
         self.refresh()
 
     def refresh(self) -> None:
