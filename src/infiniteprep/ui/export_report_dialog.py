@@ -11,7 +11,7 @@ import sqlite3
 from collections.abc import Callable
 from typing import Final
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QShowEvent
 from PySide6.QtWidgets import (
     QDialog,
@@ -86,7 +86,10 @@ class ExportReportDialog(QDialog):
         self._just_approved: set[ValueMapping] = set()
         self._was_shown = False
         self.setWindowTitle(WINDOW_TITLE)
-        self.resize(DIALOG_WIDTH, DIALOG_HEIGHT)
+        # A scaled laptop screen can be smaller than the usual size.
+        self.resize(
+            QSize(DIALOG_WIDTH, DIALOG_HEIGHT).boundedTo(self.screen().availableGeometry().size())
+        )
         root = QVBoxLayout(self)
         self.summary_label = _plain_label(self)
         self.summary_label.setText(summary_text(report))
@@ -95,6 +98,8 @@ class ExportReportDialog(QDialog):
         root.addWidget(self._build_tables(), stretch=1)
         root.addWidget(self._build_match_section())
         self.close_btn = QPushButton("Close", self)
+        # Enter must not close the report, because the check marks would be lost.
+        self.close_btn.setAutoDefault(False)
         root.addWidget(self.close_btn, alignment=Qt.AlignmentFlag.AlignRight)
         self.close_btn.clicked.connect(self.accept)
         self._fill_tracks()
@@ -132,7 +137,7 @@ class ExportReportDialog(QDialog):
         buttons = QHBoxLayout()
         buttons.addWidget(self.approval_label, stretch=1)
         for button in (self.check_all_btn, self.approve_btn):
-            # Enter closes the dialog. An approval takes an explicit press.
+            # An approval takes an explicit press of its button.
             button.setAutoDefault(False)
             buttons.addWidget(button)
         layout.addWidget(QLabel(MATCHES_TITLE, self.match_section))
@@ -254,6 +259,8 @@ class ExportReportDialog(QDialog):
         track = self._selected_track()
         if track is not None:
             self._fill_details(track)
+        # Approve is off now, so the focus needs a new place.
+        (self.match_list if self.match_list.count() else self.close_btn).setFocus()
         self._show_approval_result(APPROVED_TEXT)
 
     def _show_approval_result(self, text: str) -> None:

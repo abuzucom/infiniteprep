@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from PySide6.QtCore import Qt
+import pytest
+from PySide6.QtCore import QRect, Qt
+from PySide6.QtGui import QScreen
 from PySide6.QtWidgets import QApplication, QWidget
 
 from infiniteprep.domain.export_mappings import ExporterKey, ValueMapping
@@ -13,11 +15,16 @@ from infiniteprep.ui.export_report_dialog import ExportReportDialog
 
 KEY = ExporterKey("fake-exporter", "1.0", "fake-profile")
 RED = ValueMapping("hot_cue_color", "Color 9", "Red")
+BLUE = ValueMapping("hot_cue_color", "Color 1", "Blue")
 
 
-def open_dialog(qtbot: Any, approvals: list[tuple[ValueMapping, ...]]) -> ExportReportDialog:
-    """Show a report of one track with one open match."""
-    track = TrackReport("1", "/a.wav", ExportStatus.EXPORTED_WITH_OMISSIONS, unapproved=(RED,))
+def open_dialog(
+    qtbot: Any,
+    approvals: list[tuple[ValueMapping, ...]],
+    matches: tuple[ValueMapping, ...] = (RED,),
+) -> ExportReportDialog:
+    """Show a report of one track with its open matches."""
+    track = TrackReport("1", "/a.wav", ExportStatus.EXPORTED_WITH_OMISSIONS, unapproved=matches)
     dialog = ExportReportDialog(
         DestinationReport(KEY, "Fake DJ", (track,)),
         lambda _key, mappings: approvals.append(mappings),
@@ -60,3 +67,37 @@ def test_keys_approve_a_match(qtbot: Any) -> None:
     assert approvals == [(RED,)]
     qtbot.keyClick(dialog, Qt.Key.Key_Escape)
     assert not dialog.isVisible()
+
+
+def test_enter_keeps_checked_matches(qtbot: Any) -> None:
+    """Enter in the match list never closes the report, so a check mark stays."""
+    dialog = open_dialog(qtbot, [])
+    dialog.match_list.setFocus()
+    dialog.match_list.item(0).setCheckState(Qt.CheckState.Checked)
+
+    qtbot.keyClick(dialog.match_list, Qt.Key.Key_Return)
+
+    assert dialog.isVisible()
+    assert dialog.match_list.item(0).checkState() == Qt.CheckState.Checked
+
+
+def test_focus_returns_to_matches(qtbot: Any) -> None:
+    """After an approval the focus goes to the matches that still wait, then to Close."""
+    dialog = open_dialog(qtbot, [], matches=(RED, BLUE))
+
+    for expected in (dialog.match_list, dialog.close_btn):
+        dialog.match_list.item(0).setCheckState(Qt.CheckState.Checked)
+        dialog.approve_btn.setFocus()
+        qtbot.keyClick(dialog.approve_btn, Qt.Key.Key_Space)
+        assert QApplication.focusWidget() is expected
+
+
+def test_dialog_fits_small_screen(qtbot: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The report never opens larger than the free area of the screen."""
+    small_area = QRect(0, 0, 911, 480)
+    monkeypatch.setattr(QScreen, "availableGeometry", lambda _screen: small_area)
+
+    dialog = open_dialog(qtbot, [])
+
+    assert dialog.width() <= small_area.width()
+    assert dialog.height() <= small_area.height()
