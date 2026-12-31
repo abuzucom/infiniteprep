@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import errno
 import logging
+import os
 from collections.abc import Iterator, Sequence
 
 import pytest
@@ -68,3 +70,16 @@ def test_empty_reason_reads_cleanly() -> None:
     (track,) = run_export(repository, model, FailingAdapter(OSError(), in_review=False)).tracks
 
     assert "stopped: ." not in track.message
+
+
+def test_numbered_error_hides_text() -> None:
+    """The text of a numbered error can hold a path. The report uses the number."""
+    repository = build_memory_repository()
+    add_track(repository, FILE_ID)
+    model = build_preparation_model(repository, [FILE_ID])
+    error = OSError(errno.EIO, f"cannot write {PRIVATE_PATH}")
+
+    (track,) = run_export(repository, model, FailingAdapter(error, in_review=False)).tracks
+
+    assert PRIVATE_PATH not in track.message
+    assert os.strerror(errno.EIO) in track.message

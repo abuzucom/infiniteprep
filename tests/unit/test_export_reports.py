@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import errno
+import os
 from dataclasses import replace
 
 import pytest
@@ -150,7 +152,7 @@ def test_write_error_fails_rest(repo: Repository, model: PreparationModel) -> No
     first, second = report.tracks
     assert first.status is ExportStatus.EXPORTED_WITH_OMISSIONS
     assert second.status is ExportStatus.FAILED
-    assert "The fake drive is full." in second.message
+    assert os.strerror(errno.ENOSPC) in second.message
 
 
 def test_silent_adapter_fails_track(repo: Repository, model: PreparationModel) -> None:

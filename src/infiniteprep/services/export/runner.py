@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from typing import Final
@@ -155,8 +156,8 @@ def _collect_outcomes(
     except OSError as error:
         # The error can hold a private path. The log names the type only.
         logger.warning("The export stopped partway: %s", type(error).__name__)
-        # Only strerror is free of the path. The other texts can hold it.
-        reason = (error.strerror or UNKNOWN_FILE_ERROR_TEXT).rstrip(".")
+        # Every text on the error can hold the path. The text for its number cannot.
+        reason = UNKNOWN_FILE_ERROR_TEXT if error.errno is None else os.strerror(error.errno)
         return outcomes, f"The export stopped: {reason}. Fix the cause, then export again."
     except Exception:  # An adapter defect must not lose the record of finished tracks.
         logger.exception("The export adapter failed unexpectedly.")

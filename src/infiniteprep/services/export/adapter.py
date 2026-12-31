@@ -75,6 +75,7 @@ class ExportAdapter(Protocol):
     def write(self, tracks: Sequence[ApprovedTrack]) -> Iterable[TrackOutcome]:
         """Write the tracks and yield one outcome per track once that track is safe.
 
-        An OSError ends the export, and its text reaches the DJ. Any other exception ends it
-        too, with a general text. The report marks each track without an outcome as failed.
+        An OSError ends the export. The DJ sees the meaning of its number, not its text. Any
+        other exception ends it too, with a general text. The report marks each track without an
+        outcome as failed.
         """
