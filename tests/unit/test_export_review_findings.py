@@ -8,10 +8,15 @@ import pytest
 
 from infiniteprep.domain.enums import ApprovalOrigin, FieldName
 from infiniteprep.domain.models import ApprovedField
-from infiniteprep.services.export.adapter import ApprovedTrack, TrackOutcome, TrackResult
-from infiniteprep.services.export.preparation import build_preparation_model
+from infiniteprep.services.export.adapter import (
+    ApprovedTrack,
+    TrackOutcome,
+    TrackResult,
+    TrackReview,
+)
+from infiniteprep.services.export.preparation import PreparedTrack, build_preparation_model
 from infiniteprep.services.export.report import ExportStatus
-from infiniteprep.services.export.runner import run_export
+from infiniteprep.services.export.runner import REVIEW_ERROR_TEXT, preview_export, run_export
 from tests.fixtures.fake_edit_feature import FILE_ID, OTHER_FILE_ID, add_track
 from tests.fixtures.fake_export_adapter import FakeExportAdapter
 from tests.fixtures.memory_repository import build_memory_repository
@@ -79,3 +84,34 @@ def test_cleared_field_is_named() -> None:
 
     assert track.cleared_fields == {FieldName.GENRE}
     assert FieldName.GENRE not in track.fields
+
+
+class BlindAdapter(FakeExportAdapter):
+    """Fail the review of the first track."""
+
+    def review_track(self, track: PreparedTrack) -> TrackReview:
+        """Raise for one track and review the other."""
+        if track.file_id == FILE_ID:
+            raise OSError(5, "Input/output error", "/private/path")
+        return super().review_track(track)
+
+
+def test_failed_review_fails_track() -> None:
+    """A track without a review never reaches the write. The other tracks still export."""
+    repository = build_memory_repository()
+    for file_id in (FILE_ID, OTHER_FILE_ID):
+        add_track(repository, file_id)
+    model = build_preparation_model(repository, [FILE_ID, OTHER_FILE_ID])
+    adapter = BlindAdapter()
+
+    preview = preview_export(repository, model, adapter)
+    first, second = run_export(repository, model, adapter).tracks
+
+    assert [track.status for track in preview.tracks] == [
+        ExportStatus.FAILED,
+        ExportStatus.PLANNED,
+    ]
+    assert first.status is ExportStatus.FAILED
+    assert first.message == REVIEW_ERROR_TEXT
+    assert second.status is ExportStatus.EXPORTED
+    assert [approved.track.file_id for approved in adapter.written] == [OTHER_FILE_ID]

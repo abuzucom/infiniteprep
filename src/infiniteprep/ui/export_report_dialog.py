@@ -218,7 +218,8 @@ class ExportReportDialog(QDialog):
         mappings = tuple(item.data(Qt.ItemDataRole.UserRole) for item in items)
         try:
             self._approve(self._report.key, mappings)
-        except sqlite3.Error as error:
+        except (sqlite3.Error, RuntimeError) as error:
+            # An open library batch refuses the write with a RuntimeError.
             logger.warning("Export mapping approval failed: %s", type(error).__name__)
             self._show_approval_result(APPROVE_FAILED_TEXT)
             return

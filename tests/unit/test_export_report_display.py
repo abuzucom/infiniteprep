@@ -12,7 +12,7 @@ from infiniteprep.services.export.preparation import Omission, OmissionReason
 from infiniteprep.services.export.report import DestinationReport, ExportStatus, TrackReport
 from infiniteprep.ui import export_report_dialog
 from infiniteprep.ui.export_report_dialog import MAX_COLUMN_WIDTH, ExportReportDialog
-from infiniteprep.ui.export_report_model import detail_rows
+from infiniteprep.ui.export_report_model import APPROVE_FAILED_TEXT, detail_rows
 
 KEY = ExporterKey("fake-exporter", "1.0", "fake-profile")
 RED = ValueMapping("hot_cue_color", "Color 9", "Red")
@@ -108,3 +108,20 @@ def test_approval_updates_details(qtbot: Any) -> None:
     dialog.approve_btn.click()
 
     assert dialog.detail_table.item(0, 2).text() == "Approved. Export again to use Red."
+
+
+def test_busy_library_keeps_match(qtbot: Any) -> None:
+    """An open library batch refuses the approval, and the dialog says so."""
+
+    def refuse(_key: ExporterKey, _mappings: tuple[ValueMapping, ...]) -> None:
+        raise RuntimeError("A repository batch is already open on this thread.")
+
+    report = DestinationReport(KEY, "Fake DJ", (make_track("/a.wav", unapproved=(RED,)),))
+    dialog = ExportReportDialog(report, refuse)
+    qtbot.addWidget(dialog)
+
+    dialog.check_all_btn.click()
+    dialog.approve_btn.click()
+
+    assert dialog.approval_label.text() == APPROVE_FAILED_TEXT
+    assert dialog.match_list.count() == 1

@@ -28,6 +28,10 @@ from infiniteprep.services.export.report import DestinationReport, ExportStatus,
 logger = logging.getLogger(__name__)
 
 NO_OUTCOME_TEXT: Final[str] = "The export ended without a result for this track. Export it again."
+REVIEW_ERROR_TEXT: Final[str] = (
+    "Couldn't check this track for the destination, so it wasn't exported. Check that the "
+    "destination is connected, then export again."
+)
 ADAPTER_ERROR_TEXT: Final[str] = (
     "The export stopped because of an unexpected error. Export again. Report the problem if it "
     "happens a second time."
@@ -38,7 +42,8 @@ ADAPTER_ERROR_TEXT: Final[str] = (
 class _PlannedTrack:
     """One track as the adapter gets it, with its report before the write."""
 
-    approved: ApprovedTrack
+    # None after a failed review. The track then stays out of the write.
+    approved: ApprovedTrack | None
     report: TrackReport
 
 
@@ -55,11 +60,15 @@ def run_export(
 ) -> DestinationReport:
     """Write the model through the adapter and report every track."""
     plan = _plan_tracks(repository, model, adapter)
-    outcomes, failure_text = _collect_outcomes(adapter, [item.approved for item in plan])
+    outcomes, failure_text = _collect_outcomes(
+        adapter, [item.approved for item in plan if item.approved is not None]
+    )
     return _build_report(
         adapter,
         [
-            _finish_report(item.report, outcomes.get(item.report.file_id), failure_text)
+            item.report
+            if item.approved is None
+            else _finish_report(item.report, outcomes.get(item.report.file_id), failure_text)
             for item in plan
         ],
     )
@@ -77,7 +86,18 @@ def _plan_track(
     track: PreparedTrack, adapter: ExportAdapter, approved: frozenset[ValueMapping]
 ) -> _PlannedTrack:
     """Review one track for the destination."""
-    review = adapter.review_track(track)
+    try:
+        review = adapter.review_track(track)
+    except Exception as error:  # One unreadable track must not stop the others.
+        logger.warning("The export review of a track failed: %s", type(error).__name__)
+        failed = TrackReport(
+            track.file_id,
+            track.path,
+            ExportStatus.FAILED,
+            omissions=track.held_back,
+            message=REVIEW_ERROR_TEXT,
+        )
+        return _PlannedTrack(None, failed)
     # Two cues can share a color. The report names each value once.
     mappings = tuple(dict.fromkeys(review.approximations))
     usable = tuple(mapping for mapping in mappings if mapping in approved)

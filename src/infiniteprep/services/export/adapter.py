@@ -67,7 +67,10 @@ class ExportAdapter(Protocol):
         """Return the destination name that the report shows."""
 
     def review_track(self, track: PreparedTrack) -> TrackReview:
-        """Report what the destination cannot hold exactly. This call writes nothing."""
+        """Report what the destination cannot hold exactly. This call writes nothing.
+
+        An exception fails this track alone. write() then never gets the track.
+        """
 
     def write(self, tracks: Sequence[ApprovedTrack]) -> Iterable[TrackOutcome]:
         """Write the tracks and yield one outcome per track once that track is safe.
