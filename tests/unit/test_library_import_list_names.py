@@ -35,7 +35,9 @@ def test_mapping_table_carries_title(qtbot: Any) -> None:
 
 def test_dialog_has_no_unnamed_list(qtbot: Any) -> None:
     """Every list that the dialog holds has a name."""
-    names = [widget.accessibleName() for widget in open_dialog(qtbot).findChildren(QListWidget)]
+    dialog = open_dialog(qtbot)
+
+    names = [widget.accessibleName() for widget in dialog.findChildren(QListWidget)]
 
     assert names
     assert all(names)
