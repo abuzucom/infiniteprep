@@ -116,7 +116,7 @@ class TranscodeTab(FormSettingsTab):
         self.safe_format_note = QLabel(self.target_group)
         self.safe_format_note.setWordWrap(True)
         layout.addWidget(self.safe_format_note, layout.rowCount(), 0, 1, TARGET_COLUMNS)
-        self.transcode_preset_combo.currentIndexChanged.connect(self._refresh_safe_format_note)
+        self.transcode_preset_combo.currentIndexChanged.connect(self._announce_safe_format_note)
         self.form.addRow(self.target_group)
         self._refresh_safe_format_note()
 
@@ -137,7 +137,7 @@ class TranscodeTab(FormSettingsTab):
         return [target.value for target, box in self.target_checkboxes.items() if box.isChecked()]
 
     def _announce_safe_format_note(self) -> None:
-        """Refresh the note after a tick and let a screen reader speak it."""
+        """Refresh the note after a tick or a format change and let a screen reader speak it."""
         self._refresh_safe_format_note()
         announce(self.safe_format_note, self.safe_format_note.text())
 

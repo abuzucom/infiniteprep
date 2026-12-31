@@ -52,6 +52,7 @@ NOTHING_LEFT_TEXT: Final[str] = (
     "Your answers left out every file, so there is nothing to transcode. You can change saved "
     "answers in Settings > Transcode."
 )
+NOT_KEPT_TEXT: Final[str] = "Because nothing was transcoded, InfinitePrep will ask again next time."
 NOT_SAVED_TEXT: Final[str] = (
     "Your answer applies now, but it couldn't be saved. InfinitePrep will ask again next time. "
     "Check that the settings folder is writable."
@@ -162,9 +163,9 @@ def plan_conversion(
             answers.saved_left_out,
             answers.remembered,
         )
-    # No confirmation follows, so the last answer settles the action.
-    store_answers(parent, settings_manager, answers.remembered, title, show_message)
-    show_message(parent, QMessageBox.Icon.Information, title, NOTHING_LEFT_TEXT)
+    # Only Yes on the final confirmation stores an answer, and an empty batch has none.
+    text = f"{NOTHING_LEFT_TEXT}\n\n{NOT_KEPT_TEXT}" if answers.remembered else NOTHING_LEFT_TEXT
+    show_message(parent, QMessageBox.Icon.Information, title, text)
     return None
 
 
