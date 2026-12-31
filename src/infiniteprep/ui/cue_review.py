@@ -282,9 +282,15 @@ class CueReviewStrip(QWidget):
         self._take_state(state, cues)
 
     def set_open(self, is_open: bool) -> None:
-        """Show or hide the strip. Only an open strip lets the mouse move a cue."""
+        """Show or hide the strip. Only an open strip lets the mouse move a cue.
+
+        Opening reads the cues again. A failed read then gets a retry from the strip itself.
+        """
         self.setVisible(is_open)
-        self._update_layer_lock()
+        if is_open:
+            self.refresh()
+        else:
+            self._update_layer_lock()
 
     def set_edits_locked(self, locked: bool) -> None:
         """Turn every edit off while a batch runs (D387). Playback from a cue stays on.
@@ -382,6 +388,8 @@ class CueReviewStrip(QWidget):
     def _show_status(self, text: str) -> None:
         self.status_label.setText(text)
         self.status_label.setToolTip(text)
+        # A screen reader reaches the list first. The focus never visits the status line.
+        self.cue_list.setAccessibleDescription(text)
 
     def _report_failure(self, action: str, error: Exception) -> None:
         """Show and announce a failed action. The last stored cues stay in place."""
