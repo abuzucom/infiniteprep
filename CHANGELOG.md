@@ -5,7 +5,7 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.110.2] (2026-12-31)
+## [0.111.1] (2026-12-31)
 
 ### Added
 
@@ -13,7 +13,8 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- The version advances from 0.110.0 to 0.110.1 and then 0.110.2 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+- The version advances from 0.110.0 to 0.110.1, 0.110.2, and then 0.111.1 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+- Decision D340 allows two cue color sets, as rekordbox does. Hot cues take 62 numbered shades. Memory cues take eight named colors.
 - This entry includes the library import list name changes from #441. Main recorded those changes under 0.110.1 on the same date.
 - `platformdirs` moves to 4.16.0 in the runtime dependencies and in `requirements-lock.txt`. The release adds a null byte check on the application name, the author, and the version. The application passes the constant `InfinitePrep` to every platformdirs call. The check never fires.
 - `coverage` moves to 7.18.1 and `ruff` moves to 0.17.8 in the development dependencies and in `requirements-lock.txt`. The coverage release fixes the report totals for a tree with only empty files and the branch measurement of a failed assert. The ruff release updates the category of 224 rules. The lint run and the format check pass on the new ruff release.
