@@ -172,7 +172,7 @@ def test_remembered_leave_out_applies(tmp_path: Path, crate: Any, drive: Any) ->
     driver = drive(("Yes", False))
 
     assert output_names(run_batch(tmp_path, crate, manager)) == ["lossless_XDJ.wav"]
-    assert "1 file(s) stay as they are" in driver.texts[0]
+    assert "1 file(s) stay as they are:\n- lossy.mp3" in driver.texts[0]
 
 
 def test_nothing_left_shows_message(tmp_path: Path, crate: Any, drive: Any) -> None:
@@ -349,6 +349,33 @@ def test_preset_advice_names_same_tab(tmp_path: Path, crate: Any, drive: Any) ->
     driver = drive((CONVERT, False), ("No", False))
     assert run_batch(tmp_path, crate, store_settings(tmp_path)) is None
     assert "Change the mode and preset in Settings > Transcode." in driver.texts[1]
+
+
+def test_long_warning_details_every_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, qtbot: Any
+) -> None:
+    """The warning lists ten names, and its details hold every name."""
+    folder = tmp_path / "crate"
+    folder.mkdir()
+    names = [f"track_{index:02}.mp3" for index in range(conversion_dialogs.MAX_LISTED_FILES + 2)]
+    # Each file differs in length, since the import refuses identical content.
+    for index, name in enumerate(names):
+        tone = 0.5 * np.sin(2 * np.pi * 220 * np.arange(RATE + index * RATE // 10) / RATE)
+        sf.write(str(folder / name), tone, RATE, format="MP3")
+    repo = build_memory_repository()
+    report = ImportService(repo, MetadataTagAdapter()).import_paths([folder / n for n in names])
+    file_ids = [asset.id for asset in report.imported_files]
+    seen: list[tuple[str, str]] = []
+
+    def inspect_box(box: QMessageBox) -> int:
+        seen.append((box.text(), box.detailedText()))
+        return 0
+
+    monkeypatch.setattr(QMessageBox, "exec", inspect_box)
+    assert run_batch(tmp_path, (repo, file_ids), store_settings(tmp_path)) is None
+    [(text, details)] = seen
+    assert "...and 2 more file(s)" in text
+    assert sorted(details.splitlines()) == names
 
 
 def test_replacement_always_asks(tmp_path: Path, crate: Any, drive: Any) -> None:

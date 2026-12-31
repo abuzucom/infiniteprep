@@ -127,6 +127,9 @@ def test_tick_announces_safe_format(open_tab: Any, monkeypatch: pytest.MonkeyPat
     tab.target_checkboxes[DeviceTarget.TRAKTOR_PRO_4].setChecked(True)
     assert spoken == [tab.safe_format_note.text()]
     assert "Traktor Pro 4" in spoken[0]
+    # Focus on any player reads the list name and the note again.
+    described = {box.accessibleDescription() for box in tab.target_checkboxes.values()}
+    assert described == {f"Players and apps. {tab.safe_format_note.text()}"}
 
 
 def test_unknown_answer_falls_back(tmp_path: Path) -> None:
