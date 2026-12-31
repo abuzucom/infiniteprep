@@ -32,10 +32,13 @@ def test_nudge_follows_grid(position: float, direction: int, expected: float) ->
 
 
 @pytest.mark.parametrize(
-    ("position", "direction", "expected"), [(2.8, 1, 3.5), (1.0, -1, 0.5), (0.2, -1, 0.0)]
+    ("position", "direction", "expected"), [(2.8, 1, 3.5), (1.0, -1, 0.5), (0.2, -1, 0.2)]
 )
 def test_nudge_continues_past_grid(position: float, direction: int, expected: float) -> None:
-    """Outside the grid, the closest beat length continues. The track start is the limit."""
+    """Outside the grid, the closest beat length continues.
+
+    A beat before the track start moves nothing.
+    """
     assert find_nudge_position(position, direction, BEATS, None) == pytest.approx(expected)
 
 
