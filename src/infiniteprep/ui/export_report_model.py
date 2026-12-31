@@ -7,6 +7,8 @@ the dialog renders every text from this module as plain text.
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Collection, Sequence
+from pathlib import PurePath
 from typing import Final
 
 from infiniteprep.domain.export_mappings import ValueMapping
@@ -28,15 +30,20 @@ REASON_TEXTS: Final[dict[OmissionReason, str]] = {
     OmissionReason.ESTIMATED_GRID: "Left out. This grid is only an estimate.",
 }
 NEEDS_APPROVAL_FORMAT: Final[str] = "Left out until you approve the closest match: {target}"
+NO_EXACT_MATCH_FORMAT: Final[str] = "Left out. {destination} has no exact match for it."
+JUST_APPROVED_FORMAT: Final[str] = "Approved. Export again to use {target}."
 APPROVED_MATCH_FORMAT: Final[str] = "Uses the closest match you approved: {target}"
 UNSURE_GRID_TEXT: Final[str] = "Included, but marked unsure. Check this grid."
 MATCH_FORMAT: Final[str] = "{field}: {source} becomes {target} ({count} {tracks})"
+APPROVAL_REACH_FORMAT: Final[str] = (
+    "An approval covers every track, in this and later exports to {destination}."
+)
 AUDIO_EXPORTED_TEXT: Final[str] = "Exported"
 AUDIO_NOT_EXPORTED_TEXT: Final[str] = "Not exported"
 NO_TRACKS_TEXT: Final[str] = "no tracks"
 NOTHING_LEFT_OUT_TEXT: Final[str] = "Nothing was left out of this track."
 NO_SELECTION_TEXT: Final[str] = "Pick a track to see what was left out."
-APPROVED_TEXT: Final[str] = "Approved. Export again to include these values."
+APPROVED_TEXT: Final[str] = "Approved for every track. Export again to include these values."
 APPROVE_FAILED_TEXT: Final[str] = (
     "Couldn't save your approval. Close other copies of InfinitePrep and try again."
 )
@@ -61,6 +68,15 @@ def summary_text(report: DestinationReport) -> str:
     return f"{report.destination_name}: {', '.join(parts) or NO_TRACKS_TEXT}"
 
 
+def track_names(tracks: Sequence[TrackReport]) -> list[str]:
+    """Return the file name of each track. A repeated name also shows its folder."""
+    paths = [PurePath(track.path) for track in tracks]
+    counts = Counter(path.name for path in paths)
+    return [
+        path.name if counts[path.name] == 1 else f"{path.name} ({path.parent})" for path in paths
+    ]
+
+
 def audio_text(track: TrackReport) -> str:
     """Return whether the audio file of a track reached the destination."""
     return AUDIO_EXPORTED_TEXT if track.audio_exported else AUDIO_NOT_EXPORTED_TEXT
@@ -74,14 +90,26 @@ def track_message(track: TrackReport) -> str:
     return NOTHING_LEFT_OUT_TEXT if finished and not track.omissions else ""
 
 
-def detail_rows(track: TrackReport, destination_name: str) -> list[DetailRow]:
-    """Return the field, the source value, and the result of each reported value."""
-    targets = {(item.field_name, item.source_value): item.target_value for item in track.unapproved}
+def detail_rows(
+    track: TrackReport,
+    destination_name: str,
+    just_approved: Collection[ValueMapping] = frozenset(),
+) -> list[DetailRow]:
+    """Return the field, the source value, and the result of each reported value.
+
+    just_approved holds the matches that got their approval after the export.
+    """
+    match_texts = {
+        (item.field_name, item.source_value): (
+            JUST_APPROVED_FORMAT if item in just_approved else NEEDS_APPROVAL_FORMAT
+        ).format(target=item.target_value)
+        for item in track.unapproved
+    }
     rows = [
         (
             value_label(item.field_name),
             item.source_value,
-            _omission_text(item, targets, destination_name),
+            _omission_text(item, match_texts, destination_name),
         )
         for item in track.omissions
     ]
@@ -99,12 +127,12 @@ def detail_rows(track: TrackReport, destination_name: str) -> list[DetailRow]:
 
 
 def _omission_text(
-    omission: Omission, targets: dict[tuple[str, str], str], destination_name: str
+    omission: Omission, match_texts: dict[tuple[str, str], str], destination_name: str
 ) -> str:
     """Return why one value stayed out."""
     if omission.reason is OmissionReason.NEEDS_APPROVAL:
-        target = targets.get((omission.field_name, omission.source_value), "")
-        return NEEDS_APPROVAL_FORMAT.format(target=target)
+        no_match = NO_EXACT_MATCH_FORMAT.format(destination=destination_name)
+        return match_texts.get((omission.field_name, omission.source_value), no_match)
     return REASON_TEXTS[omission.reason].format(destination=destination_name)
 
 

@@ -28,6 +28,10 @@ from infiniteprep.services.export.report import DestinationReport, ExportStatus,
 logger = logging.getLogger(__name__)
 
 NO_OUTCOME_TEXT: Final[str] = "The export ended without a result for this track. Export it again."
+ADAPTER_ERROR_TEXT: Final[str] = (
+    "The export stopped because of an unexpected error. Export again. Report the problem if it "
+    "happens a second time."
+)
 
 
 @dataclass(frozen=True)
@@ -115,6 +119,9 @@ def _collect_outcomes(
         logger.warning("The export stopped partway: %s", type(error).__name__)
         reason = error.strerror or str(error)
         return outcomes, f"The export stopped: {reason} Fix the cause, then export again."
+    except Exception as error:  # An adapter defect must not lose the record of finished tracks.
+        logger.error("The export adapter failed unexpectedly: %s", type(error).__name__)
+        return outcomes, ADAPTER_ERROR_TEXT
     return outcomes, NO_OUTCOME_TEXT
 
 

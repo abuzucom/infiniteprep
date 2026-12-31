@@ -9,7 +9,6 @@ from __future__ import annotations
 import logging
 import sqlite3
 from collections.abc import Callable
-from pathlib import PurePath
 from typing import Final
 
 from PySide6.QtCore import Qt
@@ -29,9 +28,14 @@ from PySide6.QtWidgets import (
 )
 
 from infiniteprep.domain.export_mappings import ExporterKey, ValueMapping
-from infiniteprep.services.export.report import DestinationReport, list_unapproved_mappings
+from infiniteprep.services.export.report import (
+    DestinationReport,
+    TrackReport,
+    list_unapproved_mappings,
+)
 from infiniteprep.ui.accessible_names import announce
 from infiniteprep.ui.export_report_model import (
+    APPROVAL_REACH_FORMAT,
     APPROVE_FAILED_TEXT,
     APPROVED_TEXT,
     NO_SELECTION_TEXT,
@@ -41,6 +45,7 @@ from infiniteprep.ui.export_report_model import (
     match_text,
     summary_text,
     track_message,
+    track_names,
 )
 
 logger = logging.getLogger(__name__)
@@ -58,6 +63,8 @@ APPROVE_LABEL: Final[str] = "Approve checked"
 # The track side takes the left share of the dialog. The value side takes the rest.
 TRACK_STRETCH: Final[int] = 2
 DETAIL_STRETCH: Final[int] = 3
+# A longer text wraps in its cell, so the last column stays in view.
+MAX_COLUMN_WIDTH: Final[int] = 240
 
 ApproveMappings = Callable[[ExporterKey, tuple[ValueMapping, ...]], None]
 
@@ -72,6 +79,7 @@ class ExportReportDialog(QDialog):
         super().__init__(parent)
         self._report = report
         self._approve = approve
+        self._just_approved: set[ValueMapping] = set()
         self.setWindowTitle(WINDOW_TITLE)
         self.resize(DIALOG_WIDTH, DIALOG_HEIGHT)
         root = QVBoxLayout(self)
@@ -95,8 +103,10 @@ class ExportReportDialog(QDialog):
         detail = QWidget(splitter)
         layout = QVBoxLayout(detail)
         layout.setContentsMargins(0, 0, 0, 0)
+        self.path_label = _plain_label(detail)
         self.message_label = _plain_label(detail)
         self.detail_table = _build_table(DETAIL_HEADERS, DETAIL_TABLE_NAME, detail)
+        layout.addWidget(self.path_label)
         layout.addWidget(self.message_label)
         layout.addWidget(self.detail_table, stretch=1)
         splitter.setStretchFactor(0, TRACK_STRETCH)
@@ -120,6 +130,11 @@ class ExportReportDialog(QDialog):
             button.setAutoDefault(False)
             buttons.addWidget(button)
         layout.addWidget(QLabel(MATCHES_TITLE, self.match_section))
+        self.reach_label = _plain_label(self.match_section)
+        self.reach_label.setText(
+            APPROVAL_REACH_FORMAT.format(destination=self._report.destination_name)
+        )
+        layout.addWidget(self.reach_label)
         layout.addWidget(self.match_list)
         layout.addLayout(buttons)
         self.match_list.itemChanged.connect(self._update_match_buttons)
@@ -130,8 +145,10 @@ class ExportReportDialog(QDialog):
     def _fill_tracks(self) -> None:
         """Add one row per track and choose the first."""
         rows = [
-            (PurePath(track.path).name, STATUS_LABELS[track.status], audio_text(track))
-            for track in self._report.tracks
+            (name, STATUS_LABELS[track.status], audio_text(track))
+            for name, track in zip(
+                track_names(self._report.tracks), self._report.tracks, strict=True
+            )
         ]
         _fill_table(self.track_table, rows)
         if rows:
@@ -139,16 +156,31 @@ class ExportReportDialog(QDialog):
         else:
             self._show_selected_track()
 
+    def _selected_track(self) -> TrackReport | None:
+        """Return the chosen track, or None after a click cleared the selection."""
+        rows = self.track_table.selectionModel().selectedRows()
+        return self._report.tracks[rows[0].row()] if rows else None
+
     def _show_selected_track(self) -> None:
         """Show the message and the values of the chosen track."""
-        rows = self.track_table.selectionModel().selectedRows()
-        if not rows:
+        track = self._selected_track()
+        if track is None:
+            self.path_label.clear()
             self.message_label.setText(NO_SELECTION_TEXT if self._report.tracks else "")
             _fill_table(self.detail_table, [])
             return
-        track = self._report.tracks[rows[0].row()]
-        self.message_label.setText(track_message(track))
-        _fill_table(self.detail_table, detail_rows(track, self._report.destination_name))
+        message = track_message(track)
+        self.path_label.setText(track.path)
+        self.message_label.setText(message)
+        self._fill_details(track)
+        # The first track fills the dialog before it opens. Nothing changed for the DJ yet.
+        if self.isVisible():
+            announce(self.message_label, message)
+
+    def _fill_details(self, track: TrackReport) -> None:
+        """Show the reported values of a track with the approvals given so far."""
+        rows = detail_rows(track, self._report.destination_name, self._just_approved)
+        _fill_table(self.detail_table, rows)
 
     def _fill_matches(self) -> None:
         """Add one unchecked row per closest match, or hide the section without any."""
@@ -193,6 +225,10 @@ class ExportReportDialog(QDialog):
         for item in items:
             self.match_list.takeItem(self.match_list.row(item))
         self._update_match_buttons()
+        self._just_approved.update(mappings)
+        track = self._selected_track()
+        if track is not None:
+            self._fill_details(track)
         self._show_approval_result(APPROVED_TEXT)
 
     def _show_approval_result(self, text: str) -> None:
@@ -231,3 +267,7 @@ def _fill_table(table: QTableWidget, rows: list[tuple[str, ...]]) -> None:
         for column_index, text in enumerate(row):
             table.setItem(row_index, column_index, QTableWidgetItem(text))
     table.resizeColumnsToContents()
+    for column_index in range(table.columnCount() - 1):
+        if table.columnWidth(column_index) > MAX_COLUMN_WIDTH:
+            table.setColumnWidth(column_index, MAX_COLUMN_WIDTH)
+    table.resizeRowsToContents()
