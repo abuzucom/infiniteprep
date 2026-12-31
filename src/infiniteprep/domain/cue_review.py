@@ -55,7 +55,8 @@ def add_cue(cues: CueSet, position_seconds: float) -> CueSet:
 def change_cue_kind(cues: CueSet, cue_id: str, kind: CueKind) -> CueSet:
     """Return the set with one cue as a hot cue or a memory cue, in the closest color (D340).
 
-    A new hot cue takes the first slot that no saved cue holds.
+    A new hot cue takes the first slot that no cue holds. With suggestions on the rest, it takes
+    the first slot that no saved cue holds.
     """
 
     def convert(cue: CuePoint) -> CuePoint:
@@ -69,9 +70,11 @@ def change_cue_kind(cues: CueSet, cue_id: str, kind: CueKind) -> CueSet:
 
 def _find_free_slot(cues: CueSet) -> int:
     taken = {cue.slot for cue in cues.saved}
-    for slot in range(HOT_CUE_SLOT_COUNT):
-        if slot not in taken:
-            return slot
+    free = [slot for slot in range(HOT_CUE_SLOT_COUNT) if slot not in taken]
+    if free:
+        # An accepted suggestion replaces the saved cue in its slot.
+        claimed = {cue.slot for cue in cues.candidates}
+        return next((slot for slot in free if slot not in claimed), free[0])
     raise ValueError(
         f"All {HOT_CUE_SLOT_COUNT} hot cue slots hold a cue. "
         "Change a hot cue to a memory cue first."
