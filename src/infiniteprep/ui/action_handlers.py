@@ -106,12 +106,14 @@ def build_transcode_confirmation_text(
 ) -> str:
     """Return the confirmation prompt naming the file count, mode, and output format."""
     target = f"with preset {preset.value}"
+    advice = "Change the mode and preset in Settings & Providers."
     if plan is not None and plan.safe_format is not None:
         target = f"to {describe_safe_format(plan.safe_format)},"
+        advice = "Change the mode and format in Settings > Transcode."
     note = IN_PLACE_WARNING if mode == TranscodeMode.IN_PLACE_BACKED_UP else SIBLING_EXPORT_NOTE
     base = (
         f"Transcode {file_count} visible file(s) {target} "
-        f"in mode {mode.value}?\n\n{note}\n\nChange the mode and preset in Settings & Providers."
+        f"in mode {mode.value}?\n\n{note}\n\n{advice}"
     )
     if plan is not None and plan.left_out_count:
         base += f"\n\n{plan.left_out_count} file(s) stay as they are."
@@ -185,9 +187,10 @@ def run_transcode_with_confirmation(
         safe_format=plan.safe_format,
     )
     if queue_batch is not None:
+        target = "XDJ" if plan.safe_format is None else describe_safe_format(plan.safe_format)
         return queue_batch(
             BatchKind.TRANSCODE,
-            f"Transcode {len(plan.file_ids)} file(s) to XDJ",
+            f"Transcode {len(plan.file_ids)} file(s) to {target}",
             lambda should_cancel, progress: run_batch(
                 should_cancel=should_cancel, progress=progress
             ),

@@ -48,8 +48,12 @@ BLOCKED_ADVICE: Final[str] = (
     "Change your players and apps, or pick another format, in Settings > Transcode."
 )
 NOTHING_LEFT_TEXT: Final[str] = (
-    "Your saved answers leave out every file, so there is nothing to transcode. Change the "
+    "Your answers left out every file, so there is nothing to transcode. You can change saved "
     "answers in Settings > Transcode."
+)
+NOT_SAVED_TEXT: Final[str] = (
+    "Your answer applies now, but it couldn't be saved. InfinitePrep will ask again next time. "
+    "Check that the settings folder is writable."
 )
 CONVERT_LABEL: Final[str] = "Convert anyway"
 LEAVE_OUT_LABEL: Final[str] = "Leave these files out"
@@ -128,7 +132,9 @@ def plan_conversion(
         answer = getattr(settings, ANSWER_SETTINGS[loss])
         if answer == LOSS_ANSWER_ASK:
             names = _list_file_names(repo, affected)
-            answer = _ask_about_loss(parent, title, loss, names, settings_manager)
+            answer, remember = _ask_about_loss(parent, title, _build_loss_text(loss, names))
+            if remember and not _store_answer(settings_manager, loss, answer):
+                show_message(parent, QMessageBox.Icon.Warning, title, NOT_SAVED_TEXT)
         if answer is None:
             return None
         if answer == LOSS_ANSWER_LEAVE_OUT:
@@ -136,8 +142,7 @@ def plan_conversion(
     kept = [file_id for file_id in file_ids if file_id not in left_out]
     if kept:
         return ConversionPlan(kept, len(left_out), safe_format)
-    if all(getattr(settings, ANSWER_SETTINGS[loss]) != LOSS_ANSWER_ASK for loss in groups):
-        show_message(parent, QMessageBox.Icon.Information, title, NOTHING_LEFT_TEXT)
+    show_message(parent, QMessageBox.Icon.Information, title, NOTHING_LEFT_TEXT)
     return None
 
 
@@ -175,15 +180,9 @@ def _build_loss_text(loss: ConversionLoss, names: list[str]) -> str:
     return "\n".join(lines)
 
 
-def _ask_about_loss(
-    parent: QWidget | None,
-    title: str,
-    loss: ConversionLoss,
-    names: list[str],
-    settings_manager: SettingsManager,
-) -> str | None:
-    """Ask about one kind of loss and store a remembered answer. Return None on Cancel."""
-    box = QMessageBox(QMessageBox.Icon.Warning, title, _build_loss_text(loss, names))
+def _ask_about_loss(parent: QWidget | None, title: str, text: str) -> tuple[str | None, bool]:
+    """Return the answer and whether to remember it. Cancel returns None and False."""
+    box = QMessageBox(QMessageBox.Icon.Warning, title, text)
     if parent is not None:
         box.setParent(parent, box.windowFlags())
     # File names come from imported files, so the box never reads them as rich text.
@@ -198,18 +197,14 @@ def _ask_about_loss(
     box.exec()
     clicked = box.clickedButton()
     if clicked is convert:
-        answer = LOSS_ANSWER_CONVERT
-    elif clicked is leave_out:
-        answer = LOSS_ANSWER_LEAVE_OUT
-    else:
-        return None
-    if remember.isChecked():
-        _store_answer(settings_manager, loss, answer)
-    return answer
+        return LOSS_ANSWER_CONVERT, remember.isChecked()
+    if clicked is leave_out:
+        return LOSS_ANSWER_LEAVE_OUT, remember.isChecked()
+    return None, False
 
 
-def _store_answer(settings_manager: SettingsManager, loss: ConversionLoss, answer: str) -> None:
-    """Remember an answer. A failed write only means that the app asks again."""
+def _store_answer(settings_manager: SettingsManager, loss: ConversionLoss, answer: str) -> bool:
+    """Remember an answer. Return False when the settings file refuses the write."""
     try:
         settings_manager.update(**{ANSWER_SETTINGS[loss]: answer})
     except OSError as error:
@@ -218,3 +213,5 @@ def _store_answer(settings_manager: SettingsManager, loss: ConversionLoss, answe
             loss.value,
             error.strerror,
         )
+        return False
+    return True
