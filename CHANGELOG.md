@@ -5,10 +5,11 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.109.4] (2026-12-30)
+## [0.109.5] (2026-12-30)
 
 ### Added
 
+- `tests/unit/test_library_import_list_names.py` covers the names of the lists in **Import DJ Library**.
 - `tests/unit/test_edit_history_without_draft.py` covers a save and a discard without a draft after an outside change.
 - `tests/test_dmg_eject.py` runs the mount and eject part of the macOS DMG test with fake tools.
 
@@ -16,10 +17,11 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - The five persona review pins move from `agents-personas` 1.0.0 to 1.20.8. The 1.20.8 engine records `NEEDS-HUMAN` with the rejection reason for a model reply that stays invalid after the retry. The 1.0.0 engine ended that run without a verdict.
 - The 1.20.8 workflow posts a warning and a neutral check for a review that fails before a verdict. The 1.0.0 check failed in that case. A `BLOCK` verdict still fails the check.
-- The version advances from 0.109.1 to 0.109.4 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+- The version advances from 0.109.1 to 0.109.5 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
 
 ### Fixed
 
+- Screen readers announce each list and the mapping table of **Import DJ Library** by the visible title.
 - A save or a discard without a draft leaves the edit history alone. Both calls replaced the step that redo holds after an outside change.
 - The macOS package build tries up to five times to eject the tested DMG. One busy moment no longer fails the build. A DMG that stays busy still fails the build, and the log lists the processes that use it.
 

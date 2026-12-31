@@ -49,6 +49,8 @@ from infiniteprep.ui.library_import_model import (
     EMPTY_CONFLICT_TEXT,
     EMPTY_LIST_TEXT,
     FORMAT_LABEL,
+    FOUND_LIST_LABEL,
+    MAPPINGS_LABEL,
     MODIFIED_LABEL,
     NEXT_BUTTON,
     PATH_LABEL,
@@ -233,7 +235,8 @@ class LibraryImportDialog(QDialog):
         """Return the step that lists the installed libraries."""
         page = QWidget(self)
         layout = QVBoxLayout(page)
-        layout.addWidget(QLabel("Installed DJ libraries", page))
+        layout.addWidget(QLabel(FOUND_LIST_LABEL, page))
+        self.found_list.setAccessibleName(FOUND_LIST_LABEL)
         layout.addWidget(self.found_list)
         self.found_details.setTextFormat(Qt.TextFormat.PlainText)
         layout.addWidget(self.found_details)
@@ -244,7 +247,8 @@ class LibraryImportDialog(QDialog):
         """Return the step that maps the library paths."""
         page = QWidget(self)
         layout = QVBoxLayout(page)
-        layout.addWidget(QLabel("Map the library paths onto this computer", page))
+        layout.addWidget(QLabel(MAPPINGS_LABEL, page))
+        self.mappings_table.setAccessibleName(MAPPINGS_LABEL)
         self.mappings_table.setColumnCount(MAPPING_COLUMNS)
         self.mappings_table.setHorizontalHeaderLabels([SOURCE_PREFIX_LABEL, TARGET_PREFIX_LABEL])
         layout.addWidget(self.mappings_table)
@@ -271,7 +275,8 @@ class LibraryImportDialog(QDialog):
         return page
 
     def _titled_group(self, title: str, widget: QListWidget, page: QWidget) -> QGroupBox:
-        """Return a titled group holding one list."""
+        """Return a titled group holding one list, and name the list after the title."""
+        widget.setAccessibleName(title)
         group = QGroupBox(title, page)
         layout = QVBoxLayout(group)
         layout.addWidget(widget)
