@@ -63,7 +63,10 @@ class CueMarker:
 
 @dataclass
 class _Drag:
-    """A press on a flag. The cue follows the mouse once the mouse leaves the start range."""
+    """A press on a flag or a held arrow key.
+
+    After a press, the cue follows the mouse once the mouse leaves the start range.
+    """
 
     cue_id: str
     press_x: float
@@ -71,6 +74,7 @@ class _Drag:
     grab_offset: float
     position_seconds: float
     moved: bool = False
+    from_keyboard: bool = False
 
 
 def build_cue_markers(cues: CueSet) -> tuple[CueMarker, ...]:
@@ -157,7 +161,8 @@ class CueMarkerLayer(QObject):
     def move(self, x: float, size: QSize, window: tuple[float, float], duration: float) -> None:
         """Let the held cue follow the mouse inside the track."""
         drag = self._drag
-        if drag is None:
+        if drag is None or drag.from_keyboard:
+            # The mouse can cross the waveform while an arrow key is down.
             return
         if not drag.moved and abs(x - drag.press_x) < DRAG_START_PX:
             return
@@ -207,7 +212,9 @@ class CueMarkerLayer(QObject):
         if marker is None:
             return
         if self._drag is None:
-            self._drag = _Drag(marker.cue_id, 0.0, 0.0, marker.position_seconds, moved=True)
+            self._drag = _Drag(
+                marker.cue_id, 0.0, 0.0, marker.position_seconds, moved=True, from_keyboard=True
+            )
         target = self._drag.position_seconds + step
         self._drag.position_seconds = _clamp_to_track(target, duration)
         self.changed.emit()

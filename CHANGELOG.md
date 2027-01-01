@@ -18,7 +18,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Cue edits stay a draft until **Save cues**. Undo and redo cover every cue edit.
 - Each open of the cue controls reads the cues again. A failed read then gets a retry.
 - `domain/cue_review.py`, `ui/cue_markers.py`, and `ui/cue_review.py` hold the rules, the markers, and the controls.
-- `tests/unit/test_cue_review_rules.py`, `tests/unit/test_cue_kind_change.py`, `tests/unit/test_cue_pad_claims.py`, `tests/unit/test_cue_nudge_and_delete.py`, `tests/unit/test_cue_nudge_limits.py`, `tests/unit/test_cue_review_strip.py`, `tests/unit/test_cue_markers.py`, `tests/unit/test_cue_review_access.py`, `tests/unit/test_cue_selection_speech.py`, `tests/unit/test_cue_move_interruptions.py`, `tests/unit/test_cue_key_then_mouse.py`, `tests/unit/test_cue_move_speech.py`, `tests/unit/test_cue_store_failure.py`, `tests/unit/test_cue_read_failure_text.py`, `tests/unit/test_cue_strip_opening.py`, and `tests/unit/test_cue_review_window.py` cover the cue review.
+- `tests/unit/test_cue_review_rules.py`, `tests/unit/test_cue_kind_change.py`, `tests/unit/test_cue_pad_claims.py`, `tests/unit/test_cue_nudge_and_delete.py`, `tests/unit/test_cue_nudge_limits.py`, `tests/unit/test_cue_review_strip.py`, `tests/unit/test_cue_markers.py`, `tests/unit/test_cue_review_access.py`, `tests/unit/test_cue_selection_speech.py`, `tests/unit/test_cue_move_interruptions.py`, `tests/unit/test_cue_key_then_mouse.py`, `tests/unit/test_cue_key_and_hover.py`, `tests/unit/test_cue_move_speech.py`, `tests/unit/test_cue_store_failure.py`, `tests/unit/test_cue_read_failure_text.py`, `tests/unit/test_cue_strip_opening.py`, and `tests/unit/test_cue_review_window.py` cover the cue review.
 
 ### Changed
 
