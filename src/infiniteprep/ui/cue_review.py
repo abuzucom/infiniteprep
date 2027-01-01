@@ -270,6 +270,7 @@ class CueReviewStrip(QWidget):
     def refresh(self) -> None:
         """Read the cues again. Another part of the app can change them or the BPM."""
         if self._file_id is None:
+            self._readable = True
             self._state = EditState(payload=None)
             self._cues = CueSet()
             self._show_state()
