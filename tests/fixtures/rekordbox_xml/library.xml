@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<DJ_PLAYLISTS Version="1.0.0">
+  <PRODUCT Name="rekordbox" Version="7.0.4" Company="AlphaTheta"/>
+  <COLLECTION Entries="4">
+    <TRACK TrackID="1" Name="First &amp; Last" Artist="Ana Example" Composer="C. Writer"
+           Album="Night EP" Grouping="Peak" Genre="House" Kind="MP3 File" Size="9000000"
+           TotalTime="300" DiscNumber="1" TrackNumber="3" Year="2019" AverageBpm="128.00"
+           DateAdded="2026-01-02" BitRate="320" SampleRate="44100" Comments="warm /* Vocal / Opener */"
+           PlayCount="7" Rating="204" Location="file://localhost/Volumes/Music/First%20%26%20Last.mp3"
+           Remixer="Bo Example" Tonality="8A" Label="Example Records" Mix="Extended Mix"
+           Colour="0xFF007F">
+      <TEMPO Inizio="0.025" Bpm="128.00" Metro="4/4" Battito="1"/>
+      <TEMPO Inizio="120.025" Bpm="127.50" Metro="4/4" Battito="3"/>
+      <POSITION_MARK Name="Drop" Type="0" Start="60.025" Num="0" Red="40" Green="226" Blue="20"/>
+      <POSITION_MARK Name="" Type="0" Start="15.025" Num="-1"/>
+      <POSITION_MARK Name="Break" Type="0" Start="90.025" Num="-1" Red="255" Green="0" Blue="0"/>
+      <POSITION_MARK Name="Odd" Type="0" Start="95.5" Num="1" Red="1" Green="2" Blue="3"/>
+      <POSITION_MARK Name="Roll" Type="4" Start="100.025" End="101.9" Num="2"/>
+      <POSITION_MARK Name="In" Type="1" Start="1.0" Num="-1"/>
+    </TRACK>
+    <TRACK TrackID="2" Name="Second" Artist="Ana Example" Kind="WAV File" TotalTime="200"
+           DiscNumber="0" TrackNumber="0" Year="0" AverageBpm="0.00" PlayCount="0" Rating="0"
+           Location="file://localhost/C:/Music/Caf%C3%A9.wav" Tonality=""/>
+    <TRACK TrackID="3" Name="Shared" Location="file://localhost//server/share/track.mp3"/>
+    <TRACK TrackID="4" Name="Nowhere"/>
+  </COLLECTION>
+  <PLAYLISTS>
+    <NODE Type="0" Name="ROOT" Count="2">
+      <NODE Type="0" Name="Clubs" Count="2">
+        <NODE Type="1" Name="Friday" KeyType="0" Entries="4">
+          <TRACK Key="2"/>
+          <TRACK Key="1"/>
+          <TRACK Key="2"/>
+          <TRACK Key="99"/>
+        </NODE>
+        <NODE Type="0" Name="Empty" Count="0"/>
+      </NODE>
+      <NODE Type="1" Name="By path" KeyType="1" Entries="1">
+        <TRACK Key="file://localhost/C:/Music/Caf%C3%A9.wav"/>
+      </NODE>
+    </NODE>
+  </PLAYLISTS>
+</DJ_PLAYLISTS>
