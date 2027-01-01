@@ -19,9 +19,11 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from tests.shard_guard_timeout import read_guard_timeout_seconds
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 HOOK_PATH = REPO_ROOT / "hooks" / "reinject_agents_policy.py"
-HOOK_TIMEOUT_SECONDS = 30
+HOOK_TIMEOUT_SECONDS = read_guard_timeout_seconds()
 DISCLOSURE_MARKER = "COMPACTION TEXT DISCLOSURE"
 FENCE = "```"
 LONG_FENCE = "````"
@@ -117,10 +119,10 @@ class CompactionDisclosureStopTest(TranscriptCase):
         path = self.transcript([BOUNDARY, summary(), disclosure(), assistant("next")])
         self.assertPasses(run_stop(path))
 
-    def test_disclosure_matches_across_whitespace_changes(self):
+    def test_reflowed_disclosure_copy_blocks(self):
         reflowed = " ".join(SUMMARY_TEXT.split())
         path = self.transcript([BOUNDARY, summary(), disclosure(body=reflowed)])
-        self.assertPasses(run_stop(path))
+        self.assertBlocks(run_stop(path))
 
     def test_missing_disclosure_blocks(self):
         path = self.transcript([BOUNDARY, summary(), assistant("resumed")])

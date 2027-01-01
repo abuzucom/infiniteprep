@@ -1,0 +1,12 @@
+# InfinitePrep scripts that the shared list omits.
+#
+# The line format matches hooks/workflow-scripts.txt.
+
+allow scripts/check_action_versions.py
+allow scripts/classify_changed_paths.py --base <revision> --head <revision>
+consent-read packaging/release.py check-tag <revision>
+consent-read packaging/release.py check-assets <path> <revision>
+consent-read packaging/release.py check-assets <path> <revision> --require-bundles
+consent-read packaging/check_bundle.py <path> <path>
+consent-write packaging/release.py checksums <path>
+consent-write packaging/release.py notes <revision> <path>

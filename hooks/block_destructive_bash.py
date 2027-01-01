@@ -17,14 +17,17 @@ that reads the string lets each of those through while appearing to work.
 Two outcomes, because two different rules are in play:
 
 `deny` covers commands with no legitimate form in this workflow: a recursive
-`rm` aimed at `/`, `~`, or `$HOME`, a bare `git push --force`/`-f`, and
-`git reset --hard`. It prints the reason on stderr and exits 2, so the block
-holds wherever stdout JSON is ignored.
+`rm` aimed at `/`, `~`, or `$HOME`, `git push --mirror`, and a forced push
+to a stable branch or `master` or with no named destination. A forced
+`remote.<name>.push` refspec in Git config counts as well. It prints the
+reason on stderr and exits 2, so the block holds wherever stdout JSON is
+ignored.
 
 `ask` covers acts that are legitimate with the user's consent and forbidden
-without it: a recursive `rm` against any other target, the
-`--force-with-lease` family, `git push --mirror`, `git push --delete`, a
-forced (`+`) refspec, `git commit --amend`, `git rebase`, and
+without it: a recursive `rm` against any other target, a forced push to a
+named feature branch through `--force`, `-f`, the `--force-with-lease`
+family, or a `+` refspec from the command line or config, `git reset --hard`, `git push --delete`,
+`git commit --amend`, `git rebase`, and
 `git filter-branch`. Routing these through the permission prompt puts the
 decision where AGENTS.md puts it, with the human, at the act. Rule 2 carries
 no scope qualifier, so a scratch directory the session created itself is
@@ -45,12 +48,19 @@ variable holding the program name is invisible. Repository writers can alter
 this hook or its settings. Tamper resistance requires controls outside the
 writable repository.
 """
-import functools
-import json
 import os
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+# Python puts the script directory first on sys.path. A hooks/ file named like a
+# standard library module would then replace that module in this gate. The
+# interpreter loads os and sys during startup, so these two imports skip hooks/.
+_HOOKS_DIRECTORY = os.path.realpath(os.path.dirname(os.path.abspath(__file__)))
+sys.path[:] = [entry for entry in sys.path
+               if os.path.realpath(entry or os.curdir) != _HOOKS_DIRECTORY]
+sys.path.append(_HOOKS_DIRECTORY)
+
+import functools
+import json
 
 POLICY_DENIAL_EXIT_CODE = 2
 
@@ -58,7 +68,9 @@ try:
     import _gate_core as core
     import _bash_parser as bash_parser
     import _platform_policy as platform_policy
-except ImportError as error:
+except (ImportError, SyntaxError) as error:
+    # A merge can leave conflict markers in a shared module. That raises
+    # SyntaxError, which must deny like an absent module.
     # The adoption test exercises this import failure.
     # Fail closed. Claude Code treats any non-zero exit other than 2 as a
     # non-blocking error, so an unhandled ImportError would wave the command
@@ -283,7 +295,7 @@ def _program_verdict(tokens: list, redirects: list,
                           program, args, redirects, _CWD[0]),
                       core.profile_verdict(program, args, redirects),
                       core.protected_write_verdict(
-                          program, args, redirects, _CWD[0]),
+                          program, args, redirects, _CWD[0], environment),
                       core.cmd_delete_verdict(program, args),
                       core.test_write_verdict(program, args, redirects)):
         verdict = core.strongest(verdict, candidate)
@@ -307,7 +319,7 @@ def classify(command: str, depth: int = 0) -> tuple:
     """Return the strongest (decision, reason) across the command's segments."""
     if not isinstance(command, str):
         return "ask", "the command is not a string, so the gate cannot read it"
-    segments, tokens, complete = bash_parser.command_segments_and_tokens(command)
+    segments, tokens, complete = bash_parser.command_segments_and_tokens(command, posix=True)
     if not complete:
         return core.unparseable_verdict(command, GATED_KEYWORDS)
     verdict = core.pipeline_execution_verdict(

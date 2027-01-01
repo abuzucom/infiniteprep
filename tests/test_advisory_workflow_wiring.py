@@ -32,7 +32,11 @@ class AdvisoryWorkflowTest(unittest.TestCase):
 
     def test_reusable_workflow_avoids_ref_interpolation(self):
         text = REUSABLE_WORKFLOW.read_text(encoding="utf-8")
-        run_blocks = re.findall(r"run:\s*[|>-]?\s*\n((?:\s{10,}.*\n)+)", text)
+        # Match block lines that are blank or hold content indented ten or more spaces or tabs.
+        # The two line forms share no input, which bounds backtracking on a failed match.
+        run_blocks = re.findall(
+            r"run:[ \t]*[|>-]?[ \t]*\n((?:[ \t]*\n|[ \t]{10,}[^ \t\n][^\n]*\n)+)", text)
+        self.assertTrue(run_blocks)
         combined = "\n".join(run_blocks)
         self.assertNotIn("github.event.pull_request.base.ref", combined)
         self.assertNotIn("github.event.pull_request.head.sha", combined)

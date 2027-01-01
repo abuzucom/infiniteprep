@@ -19,6 +19,11 @@ HUMAN_ACTOR_TYPE = "User"
 STALE_APPROVAL_MESSAGE = (
     f"the {APPROVAL_LABEL} label predates the latest push. Review the current "
     "head, then remove and re-add the label")
+# A label alone shows no time of approval. Without the timeline the check
+# cannot tell a current approval from one applied before the latest push.
+MISSING_TIMELINE_MESSAGE = (
+    f"protected gate changes need the approval timeline to verify the {APPROVAL_LABEL} "
+    "label. Pass --timeline-json from the gate integrity workflow")
 PROTECTED_PREFIXES = (
     "hooks/",
     ".claude/",
@@ -28,6 +33,12 @@ PROTECTED_PREFIXES = (
     ".github/workflows/",
     "docs/agent-policy/",
     "skills/",
+    # The pi decision broker and the pi extension gate every pi tool call.
+    "broker/",
+    "integrations/pi/",
+    # pi loads project extensions from .pi/ after project trust. A write
+    # there decides whether the pi gates load at all.
+    ".pi/",
 )
 PROTECTED_FILES = frozenset({
     ".compliance-tree-exemptions.json",
@@ -40,6 +51,8 @@ PROTECTED_FILES = frozenset({
     "docs/CODEOWNERS",
     "requirements-checkers.txt",
     "shared-files.json",
+    # The trusted tree checker loads this module for each 64-character pin.
+    "scripts/_hash_algorithm.py",
     "scripts/banned_models.txt",
     "scripts/check_agent_prose_gate.py",
     "scripts/check_banned_agents.py",
@@ -51,6 +64,7 @@ PROTECTED_FILES = frozenset({
     "scripts/check_git_identity.py",
     "scripts/check_hook_coverage.py",
     "scripts/check_hook_launchers.py",
+    "scripts/check_native_hook_launchers.py",
     "scripts/check_local_paths.py",
     "scripts/complete_gate_adoption.py",
     "scripts/read_git_state.py",
@@ -64,18 +78,101 @@ PROTECTED_FILES = frozenset({
 })
 FETCH_TIMEOUT_SECONDS = 30
 GIT_TIMEOUT_SECONDS = 10
+# An adopter extends the protected set through this file on the base branch.
+# The file sits under `hooks/`, so a change to it already needs the label. The
+# checker reads only the base copy, so a pull request cannot widen or narrow
+# its own gate.
+LOCAL_PROTECTED_LIST = "hooks/protected-paths.local.txt"
+MAX_LOCAL_LIST_BYTES = 8192
+MAX_LOCAL_LIST_ENTRIES = 256
+LOCAL_LIST_COMMENT = "#"
+# `git ls-tree -l` prints mode, type, object, and size before the tab.
+LS_TREE_LONG_FIELDS = 4
+LS_TREE_TYPE = 1
+LS_TREE_SIZE = 3
 # macOS and Windows checkouts load `Hooks/x.py` as `hooks/x.py`, so matching
 # ignores case.
 FOLDED_PREFIXES = tuple(prefix.casefold() for prefix in PROTECTED_PREFIXES)
 FOLDED_FILES = frozenset(path.casefold() for path in PROTECTED_FILES)
 
 
-def requires_approval(paths: list[str]) -> bool:
-    """Return whether changed paths reach gate-enforcement surfaces."""
+def requires_approval(paths: list[str], extra_prefixes: tuple = (),
+                      extra_files: frozenset = frozenset()) -> bool:
+    """Return whether changed paths reach gate-enforcement surfaces.
+
+    `extra_prefixes` and `extra_files` hold case-folded adopter entries.
+    """
+    prefixes = FOLDED_PREFIXES + tuple(extra_prefixes)
+    files = FOLDED_FILES | frozenset(extra_files)
     return any(
-        path.casefold() in FOLDED_FILES or path.casefold().startswith(FOLDED_PREFIXES)
+        path.casefold() in files or path.casefold().startswith(prefixes)
         for path in paths
     )
+
+
+def _local_entry(line: str, number: int) -> str:
+    """Return one validated, case-folded adopter entry or raise ValueError."""
+    entry = line.strip()
+    location = f"{LOCAL_PROTECTED_LIST} line {number}"
+    if not entry.isascii():
+        raise ValueError(f"{location} holds a character outside ASCII")
+    if "\\" in entry or entry.startswith("/"):
+        raise ValueError(f"{location} is not a repository-relative path")
+    if ".." in Path(entry).parts:
+        raise ValueError(f"{location} reaches outside the repository")
+    return entry.casefold()
+
+
+def parse_local_protected_paths(text: str) -> tuple:
+    """Return (prefixes, files) from the adopter list text or raise ValueError."""
+    if len(text.encode("utf-8")) > MAX_LOCAL_LIST_BYTES:
+        raise ValueError(f"{LOCAL_PROTECTED_LIST} exceeds {MAX_LOCAL_LIST_BYTES} bytes")
+    entries = []
+    for number, line in enumerate(text.splitlines(), start=1):
+        if not line.strip() or line.lstrip().startswith(LOCAL_LIST_COMMENT):
+            continue
+        entries.append(_local_entry(line, number))
+    if len(entries) > MAX_LOCAL_LIST_ENTRIES:
+        raise ValueError(f"{LOCAL_PROTECTED_LIST} holds more than {MAX_LOCAL_LIST_ENTRIES} entries")
+    prefixes = tuple(entry for entry in entries if entry.endswith("/"))
+    files = frozenset(entry for entry in entries if not entry.endswith("/"))
+    return prefixes, files
+
+
+def _check_local_list_object(entries: list) -> None:
+    """Raise ValueError unless the listing names one blob within the size bound."""
+    if len(entries) != 1:
+        raise ValueError(f"{LOCAL_PROTECTED_LIST} is not one file on the base revision")
+    metadata, _separator, _name = entries[0].partition("\t")
+    fields = metadata.split()
+    if len(fields) != LS_TREE_LONG_FIELDS or fields[LS_TREE_TYPE] != "blob":
+        raise ValueError(f"{LOCAL_PROTECTED_LIST} is not a regular file on the base revision")
+    size = fields[LS_TREE_SIZE]
+    if not size.isdigit() or int(size) > MAX_LOCAL_LIST_BYTES:
+        raise ValueError(f"{LOCAL_PROTECTED_LIST} exceeds {MAX_LOCAL_LIST_BYTES} bytes")
+
+
+def read_local_protected_paths(root: Path, base: str) -> tuple:
+    """Return the adopter entries recorded on the base revision.
+
+    A base revision without the file adds nothing. Any other read failure
+    raises, so the check fails closed.
+    """
+    # `ls-tree -l` prints nothing for an absent path and fails only for a bad
+    # revision, so the check does not depend on the text of a Git error. It
+    # also reports the object type and size before any content is read.
+    listing = _run(["git", "ls-tree", "-l", base, "--", LOCAL_PROTECTED_LIST],
+                   root, GIT_TIMEOUT_SECONDS)
+    if listing.returncode != 0:
+        raise RuntimeError("Git could not list the base revision")
+    entries = listing.stdout.splitlines()
+    if not entries:
+        return (), frozenset()
+    _check_local_list_object(entries)
+    result = _run(["git", "show", f"{base}:{LOCAL_PROTECTED_LIST}"], root, GIT_TIMEOUT_SECONDS)
+    if result.returncode != 0:
+        raise RuntimeError(f"Git could not read {LOCAL_PROTECTED_LIST} from the base revision")
+    return parse_local_protected_paths(result.stdout)
 
 
 def has_approval_label(labels: list[str]) -> bool:
@@ -149,13 +246,17 @@ def approval_is_current(document: dict) -> bool:
     return not removed and approved_at > max(barriers)
 
 
-def _approval_failure(paths: list[str], labels: list[str], timeline) -> str:
+def _approval_failure(paths: list[str], labels: list[str], timeline,
+                      local_entries: tuple = ((), frozenset())) -> str:
     """Return why protected changes lack current approval, or an empty string."""
-    if not requires_approval(paths):
+    extra_prefixes, extra_files = local_entries
+    if not requires_approval(paths, extra_prefixes, extra_files):
         return ""
     if not has_approval_label(labels):
         return f"protected gate changes require the {APPROVAL_LABEL} label"
-    if timeline is not None and not approval_is_current(timeline):
+    if timeline is None:
+        return MISSING_TIMELINE_MESSAGE
+    if not approval_is_current(timeline):
         return STALE_APPROVAL_MESSAGE
     return ""
 
@@ -250,10 +351,11 @@ def main(argv: list[str]) -> int:
         if not _has_revision(root, head):
             _fetch_head(root, options.pr_number)
         paths = _changed_paths(root, base, head)
+        local_entries = read_local_protected_paths(root, base)
     except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as error:
         print(f"gate integrity check failed: {error}", file=sys.stderr)
         return 1
-    failure = _approval_failure(paths, labels, timeline)
+    failure = _approval_failure(paths, labels, timeline, local_entries)
     if failure:
         print(failure, file=sys.stderr)
         return 1

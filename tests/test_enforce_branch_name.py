@@ -831,6 +831,7 @@ class SettingsWiringTest(unittest.TestCase):
         "enforce_branch_name.py": {"*"},
         "enforce_git_identity.py": {"Bash"},
         "require_consent.py": {"Edit|Write|MultiEdit|NotebookEdit"},
+        "enforce_staged_gate_edits.py": {"Edit|Write|MultiEdit|NotebookEdit"},
         "enforce_pr_base.py": {"mcp__.*"},
         "enforce_single_question.py": {"AskUserQuestion"},
         "deny_mcp_github_writes.py": {"mcp__.*"},

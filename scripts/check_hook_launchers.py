@@ -7,11 +7,20 @@ import subprocess
 import sys
 from pathlib import Path
 
+SCRIPTS_DIRECTORY = str(Path(__file__).resolve().parent)
+# A directory at the front of sys.path wins over the standard library for every
+# later import. Appending keeps a planted scripts/ file from replacing it.
+if SCRIPTS_DIRECTORY not in sys.path:
+    sys.path.append(SCRIPTS_DIRECTORY)
+from check_native_hook_launchers import check_native_launchers
+
 GATE_PROBES = (
     ("block_destructive_bash.py", "Bash", 2, ()),
     ("block_destructive_powershell.py", "PowerShell", 2, ()),
     ("block_destructive_cmd.py", "Cmd", 2, ()),
     ("enforce_gate_adoption.py", "Bash", 0, ("--client", "claude")),
+    # Codex has no working ask, so a destructive MCP name must exit 2 there.
+    ("deny_mcp_github_writes.py", "mcp__github__delete_repository", 2, ("--client", "codex")),
 )
 DIAGNOSTIC_LIMIT = 160
 
@@ -108,6 +117,12 @@ def main() -> int:
                     file=sys.stderr,
                 )
                 return 1
+    try:
+        check_native_launchers(root)
+    except (ValueError, OSError, subprocess.SubprocessError) as error:
+        print(f"native hook launch verification failed: {_diagnostic(str(error))}",
+              file=sys.stderr)
+        return 1
     return 0
 
 

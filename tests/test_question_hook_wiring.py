@@ -10,6 +10,8 @@ SETTINGS_FILES = (REPOSITORY_ROOT / ".claude" / "settings.json",
 EXPECTED = (("enforce_single_question.py", "PreToolUse", "AskUserQuestion"),
             ("deny_mcp_github_writes.py", "PreToolUse", "mcp__.*"),
             ("detect_prose_options.py", "Stop", ""))
+CODEX_HOOKS = REPOSITORY_ROOT / ".codex" / "hooks.json"
+CODEX_PROSE_SUFFIX = " search detect_prose_options.py --client codex"
 
 
 def registered_matchers(settings: dict, event: str, hook: str) -> set:
@@ -32,6 +34,15 @@ class QuestionHookWiringTest(unittest.TestCase):
             for hook, event, matcher in EXPECTED:
                 with self.subTest(path=path.name, hook=hook):
                     self.assertEqual(registered_matchers(settings, event, hook), {matcher})
+
+    def test_codex_prose_hook_registered(self) -> None:
+        settings = json.loads(CODEX_HOOKS.read_text(encoding="utf-8"))
+        entries = [entry for group in settings.get("hooks", {}).get("Stop", [])
+                   for entry in group.get("hooks", [])]
+        for key in ("command", "commandWindows"):
+            with self.subTest(key=key):
+                self.assertTrue(any(entry.get(key, "").endswith(CODEX_PROSE_SUFFIX)
+                                    for entry in entries))
 
 
 if __name__ == "__main__":

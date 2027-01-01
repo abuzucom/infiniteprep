@@ -23,10 +23,17 @@ calling a tier 1 checker.
 | Rule | Hook |
 | --- | --- |
 | Writes below `skills/` route to consent | `hooks/require_consent.py`, `hooks/_gate_core.py` |
+| Replies outside label-check work name no CI-required label | `hooks/reinject_agents_policy.py` `Stop` check, `hooks/deny_mcp_github_writes.py`, `scripts/trusted_gh.py` |
 | Adoption stays complete on every tool call | `hooks/enforce_gate_adoption.py` with `--fast` |
 | One question with one recommendation per call | `hooks/enforce_single_question.py` |
-| GitHub MCP comments, merges, labels, and non-draft PRs deny | `hooks/deny_mcp_github_writes.py` |
+| GitHub MCP review comments, merges, labels, and non-draft PRs deny. Issue comments ask | `hooks/deny_mcp_github_writes.py` |
 | Prose choices without a question call block one stop (advisory) | `hooks/detect_prose_options.py` |
+| Codex `request_user_input` calls follow the same question shape | `hooks/native_client_gate.py`, `hooks/enforce_single_question.py` |
+| Codex prose choices block one stop (advisory) | `hooks/detect_prose_options.py --client codex` |
+| A conflicting or unpreviewable merge, pull, rebase, cherry-pick, revert, am, stash apply, or merge checkout denies. Codex, Gemini, and Antigravity reach it through `hooks/native_client_gate.py`. Pi reaches it through `hooks/pi_client_gate.py` | `hooks/_gate_core.py` through the Bash, PowerShell, and CMD gates |
+| A `PreToolUse` gate that crashes, cannot launch, or times out blocks the tool call | `"onFailure": "block"` on every `PreToolUse` handler, checked by `tests/test_hook_failure_policy.py` |
+| Skill-injected shell commands pass the branch, gate adoption, destructive, and identity gates. Claude Code v2.1.332 or later only | `PreSkillShellCommand` registrations, checked by `tests/test_hook_failure_policy.py` and `tests/test_skill_shell_gate.py` |
+| A direct `git merge` denies. Merges run through the checked helper. It moves the branch only by compare and swap from the checked HEAD | `hooks/_gate_core.py`, `scripts/merge_checked.py` |
 
 Multi-repository cloud sessions load no repository hooks.
 

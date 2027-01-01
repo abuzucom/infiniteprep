@@ -106,7 +106,9 @@ class TimelineCliTest(unittest.TestCase):
 
     def run_main(self, paths: list, labels: list, extra: list) -> int:
         with patch.object(integrity, "_has_revision", return_value=True):
-            with patch.object(integrity, "_changed_paths", return_value=paths):
+            with patch.object(integrity, "_changed_paths", return_value=paths), \
+                    patch.object(integrity, "read_local_protected_paths",
+                                 return_value=((), frozenset())):
                 return integrity.main([
                     "--base", "a" * SHA_HEX_LENGTH,
                     "--head", "b" * SHA_HEX_LENGTH, "--pr-number", "1",
@@ -120,8 +122,8 @@ class TimelineCliTest(unittest.TestCase):
         path.write_text(json.dumps(document), encoding="utf-8")
         return str(path)
 
-    def test_label_presence_without_flag(self) -> None:
-        self.assertEqual(self.run_main(["hooks/x.py"], [LABEL], []), 0)
+    def test_label_without_timeline_fails(self) -> None:
+        self.assertEqual(self.run_main(["hooks/x.py"], [LABEL], []), 1)
 
     def test_stale_label_fails_with_flag(self) -> None:
         path = self.timeline_file(timeline([labeled(BEFORE_PUSH)]))
@@ -170,7 +172,7 @@ class WorkflowWiringTest(unittest.TestCase):
         self.assertNotIn("pr-head/scripts", self.text)
 
     def test_timeline_pinned_script_action(self) -> None:
-        self.assertIn("actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3", self.text)
+        self.assertIn("actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b", self.text)
         self.assertIn("listEventsForTimeline", self.text)
         self.assertIn("listSuitesForRef", self.text)
         self.assertIn("--timeline-json", self.text)

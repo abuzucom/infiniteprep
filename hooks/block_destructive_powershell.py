@@ -28,13 +28,20 @@ function, a module, or a variable holding a cmdlet name is invisible.
 Repository writers can alter this hook or its settings. Tamper resistance
 requires controls outside the writable repository.
 """
-import functools
-import json
 import os
-import shlex
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+# Python puts the script directory first on sys.path. A hooks/ file named like a
+# standard library module would then replace that module in this gate. The
+# interpreter loads os and sys during startup, so these two imports skip hooks/.
+_HOOKS_DIRECTORY = os.path.realpath(os.path.dirname(os.path.abspath(__file__)))
+sys.path[:] = [entry for entry in sys.path
+               if os.path.realpath(entry or os.curdir) != _HOOKS_DIRECTORY]
+sys.path.append(_HOOKS_DIRECTORY)
+
+import functools
+import json
+import shlex
 
 _CWD = [""]
 # The payload permission mode for the current call. Plan mode denies git writes.
@@ -47,8 +54,9 @@ DRIVE_ENVIRONMENT_PREFIX = "env:"
 
 try:
     import _gate_core as core
-except ImportError as error:
-    # The adoption test exercises this import failure.
+except (ImportError, SyntaxError) as error:
+    # The adoption test exercises this import failure. Conflict markers in a
+    # shared module raise SyntaxError, which denies the same way.
     # Fail closed. Claude Code treats any non-zero exit other than 2 as a
     # non-blocking error, so an unhandled ImportError would wave the command
     # through in exactly the repos that installed this gate.
@@ -216,6 +224,8 @@ def _environment_assignment_verdict(tokens: list) -> tuple:
             name = _environment_reference_name(token)
             if name:
                 break
+    if core.alters_program_lookup(name):
+        return "ask", f"assigning $env:{core.sanitize(name)} {core.LOOKUP_EXPORT_REASON}"
     if not core.is_relevant_git_environment(name):
         return "", ""
     return "ask", (f"assigning $env:{core.sanitize(name)} changes how a later "

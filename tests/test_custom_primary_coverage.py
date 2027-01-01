@@ -15,6 +15,7 @@ from pathlib import Path
 import yaml
 
 from scripts import check_branch_name
+from tests.shard_guard_timeout import read_guard_timeout_seconds
 
 ROOT = Path(__file__).resolve().parent.parent
 WORKFLOWS = ROOT / ".github" / "workflows"
@@ -26,7 +27,7 @@ BRANCH_FILTER_KEYS = ("branches", "branches-ignore")
 PR_EVENTS = ("pull_request", "pull_request_target")
 BASE_CHECK_SCRIPT = ROOT / "scripts" / "check_pr_base.py"
 BASE_CHECK_STEP = "Check pull request base"
-SCRIPT_TIMEOUT_SECONDS = 30
+SCRIPT_TIMEOUT_SECONDS = read_guard_timeout_seconds()
 FAILURE_EXIT_CODE = 1
 
 

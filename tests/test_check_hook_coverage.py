@@ -9,7 +9,6 @@ The comparison is what the gate is. A gate that cannot fail is the thing
 this check exists to prevent, so the failing directions are pinned first.
 """
 import ast
-import io
 import json
 import os
 import subprocess
@@ -187,7 +186,7 @@ class BaselineFileTest(unittest.TestCase):
             path = REPO_ROOT / "hooks" / name
             with self.subTest(key=key):
                 self.assertTrue(path.is_file(), f"{name} is gone")
-                source = io.open(path, encoding="utf-8").read()
+                source = path.read_text(encoding="utf-8")
                 tree = ast.parse(source, str(path))
                 defined = {
                     node.name for node in ast.walk(tree)

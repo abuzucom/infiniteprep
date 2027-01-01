@@ -28,7 +28,16 @@ STDERR_TAIL_CHARACTERS = 300
 INTERPRETER_CHAIN_LENGTH = 3000
 # One level past MAX_GROUP_DEPTH in hooks/_gate_core.py.
 EXCESS_GROUP_DEPTH = 33
+# Module cache of one persistent hook worker per hook script. One process per command
+# would dominate the run time. tearDownModule closes every worker.
 _WORKERS = {}
+
+
+def tearDownModule() -> None:
+    """Close each cached hook worker so no hook process outlives this module."""
+    for worker in list(_WORKERS.values()):
+        worker.close()
+    _WORKERS.clear()
 
 
 def invoke_gate(tool_name: str, command: str) -> tuple:

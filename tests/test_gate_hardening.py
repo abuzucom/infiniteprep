@@ -118,6 +118,7 @@ class RepositoryProgramPathTest(TemporaryTree):
         self.root = self.base / "repository"
         (self.root / "scripts").mkdir(parents=True)
         (self.root / "scripts" / "run_tests.py").write_text("", encoding="utf-8")
+        (self.root / "README.md").write_text("x\n", encoding="utf-8")
         self.outside = self.base / "tools"
         _write_programs(self.outside)
 

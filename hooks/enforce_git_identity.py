@@ -22,8 +22,11 @@ git builds an identity from the account name and hostname, prints its
 "configured automatically" warning, and commits anyway. A session that reads
 that warning in command output has already made the commit.
 
-`git config` is never blocked, so the fix stays reachable. Run it as its own
-tool call: this hook reads config state before the shell runs, so a chained
+This hook never blocks `git config`, so the fix stays reachable. The shell
+gates in `_gate_core.git_identity_verdict` ask before an identity write to
+the current repository config. They deny a global identity write, a non-noreply email, and
+`git commit --amend --reset-author`. Run the fix as its own tool call. This
+hook reads config state before the shell runs. A chained
 `git config ... && git commit ...` is evaluated before the config lands.
 
 Known gap: `git merge`, `git revert`, `git cherry-pick`, `git rebase`, and
@@ -34,19 +37,30 @@ This repository-controlled hook is a defense-in-depth workflow prompt, not an
 authorization boundary. A repository writer can alter it or its registration.
 """
 import os
-import subprocess
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+# Python puts the script directory first on sys.path. A hooks/ file named like a
+# standard library module would then replace that module in this gate. The
+# interpreter loads os and sys during startup, so these two imports skip hooks/.
+_HOOKS_DIRECTORY = os.path.realpath(os.path.dirname(os.path.abspath(__file__)))
+sys.path[:] = [entry for entry in sys.path
+               if os.path.realpath(entry or os.curdir) != _HOOKS_DIRECTORY]
+sys.path.append(_HOOKS_DIRECTORY)
+
+import subprocess
 
 POLICY_DENIAL_EXIT_CODE = 2
+# Events whose payload carries a shell command in tool_name and tool_input.
+TOOL_CALL_EVENTS = ("PreToolUse", "PreSkillShellCommand")
 
 try:
     import _gate_core as core
     # core.blocked_command parses with this module. Importing it here makes
     # a missing parser deny at startup instead of mid-check.
     import _bash_parser as bash_parser
-except ImportError as error:  # The adoption test exercises this import failure.
+# The adoption test exercises this import failure. Conflict markers in a
+# shared module raise SyntaxError, which denies the same way.
+except (ImportError, SyntaxError) as error:
     print(f"the shared hook parser or core could not be imported ({error})"
           ". Stop. Report this denial to the active human. Do not retry "
           "a variant or propose a gate change.",
@@ -237,7 +251,8 @@ def main() -> int:
     payload = core.read_payload(empty_is_session_start=True) or {}
     project_dir = core.project_dir(payload)
     event = payload.get("hook_event_name", "SessionStart")
-    if event == "PreToolUse":
+    # Skill-injected shell commands reach PreSkillShellCommand, never PreToolUse.
+    if event in TOOL_CALL_EVENTS:
         return _handle_pre_tool_use(payload, project_dir)
     return _handle_session_start(project_dir)
 

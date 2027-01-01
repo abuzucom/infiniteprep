@@ -1,19 +1,26 @@
 #!/usr/bin/env python3
 """Enforce strict branch preflight through supported agent hook schemas."""
+import os
+import sys
+
+# Python puts the script directory first on sys.path. A hooks/ file named like a
+# standard library module would then replace that module in this gate. The
+# interpreter loads os and sys during startup, so these two imports skip hooks/.
+_HOOKS_DIRECTORY = os.path.realpath(os.path.dirname(os.path.abspath(__file__)))
+sys.path[:] = [entry for entry in sys.path
+               if os.path.realpath(entry or os.curdir) != _HOOKS_DIRECTORY]
+sys.path.append(_HOOKS_DIRECTORY)
+
 import argparse
 import functools
 import json
 import ntpath
-import os
 import re
 import shlex
 import stat
 import subprocess
-import sys
 import tempfile
 from pathlib import Path
-
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 POLICY_DENIAL_EXIT_CODE = 2
 
@@ -22,7 +29,9 @@ try:
     import _bash_parser as bash_parser
     import _cmd_parser as cmd_parser
     import _command_execution_gate as command_gate
-except ImportError as error:  # The adoption test exercises this import failure.
+# The adoption test exercises this import failure. Conflict markers in a
+# shared module raise SyntaxError, which denies the same way.
+except (ImportError, SyntaxError) as error:
     print(f"shared hook parser, core, or command gate import failed ({error}). "
           "Restore the missing file. Stop. Report this denial to the active "
           "human. Do not retry a variant or propose a gate change.",
@@ -51,11 +60,19 @@ SHORT_OPTION_LENGTH = 2
 MIN_CHILD_PATH_PARTS = 2
 MIN_GEMINI_PLAN_PATH_PARTS = 3
 QUESTION_TOOLS = frozenset({"AskUserQuestion", "ask_question"})
+# The pi extension sends Claude-shaped payloads and shows a consent dialog
+# for an ask, so pi requests recovery consent the same way Claude does.
+NATIVE_ASK_CLIENTS = ("claude", "pi")
 SHELL_TOOLS = frozenset({
     "Bash", "CMD", "Cmd", "CommandPrompt", "PowerShell",
     "run_command", "run_shell_command",
 })
 CMD_TOOLS = frozenset({"CMD", "Cmd", "CommandPrompt"})
+# Claude Code sends skill-injected shell commands to this event and never to
+# PreToolUse. The payload carries tool_name and tool_input like a tool call,
+# so the PreToolUse checks apply unchanged.
+SKILL_SHELL_EVENT = "PreSkillShellCommand"
+TOOL_CALL_EVENTS = ("PreToolUse", "BeforeTool", SKILL_SHELL_EVENT)
 FILE_WRITE_TOOLS = frozenset({"Edit", "MultiEdit", "NotebookEdit", "Write"})
 BRANCH_MUTATION_SUBCOMMANDS = frozenset({
     "branch",
@@ -390,7 +407,7 @@ def _context_names_prohibited_branch(context: dict) -> bool:
 def _parsed_command_segments(command_text: str, tool_name: str) -> tuple:
     """Return command segments parsed for the active shell tool."""
     if tool_name not in CMD_TOOLS:
-        return bash_parser.command_segments(command_text)
+        return bash_parser.command_segments(command_text, posix=command_gate.posix_shell(tool_name))
     result = cmd_parser.parse_cmd_command(command_text)
     return [list(segment) for segment in result.segments], result.status == "complete"
 
@@ -530,9 +547,9 @@ def _git_context_reason(context: dict, project_dir: str) -> str:
     return ""
 
 
-def _segment_violation(segment: list, project_dir: str, roots: tuple) -> tuple:
+def _segment_violation(segment: list, project_dir: str, roots: tuple, tool_name: str = "") -> tuple:
     """Return (gate, reason) for the first violation in one command segment."""
-    reason = command_gate.segment_program_reason(segment)
+    reason = command_gate.segment_program_reason(segment, tool_name=tool_name)
     if reason:
         return command_gate.GATE, reason
     executable, assignments, _complete = bash_parser.strip_prefixes(segment)
@@ -552,9 +569,10 @@ def _segment_violation(segment: list, project_dir: str, roots: tuple) -> tuple:
     return command_gate.GATE, command_gate.arguments_reason(executable)
 
 
-def _segment_execution_reason(segment: list, project_dir: str, roots: tuple = ()) -> str:
+def _segment_execution_reason(segment: list, project_dir: str, roots: tuple = (),
+                              tool_name: str = "") -> str:
     """Reject opaque execution without attributing an unsupported Git target."""
-    return _segment_violation(segment, project_dir, roots)[1]
+    return _segment_violation(segment, project_dir, roots, tool_name)[1]
 
 
 def command_execution_violation(command: str, project_dir: str, tool_name: str) -> tuple:
@@ -566,18 +584,49 @@ def command_execution_violation(command: str, project_dir: str, tool_name: str) 
     segments, complete = _parsed_command_segments(command, tool_name)
     if not complete:
         return command_gate.GATE, "Command syntax is incomplete or exceeds the inspection limit"
-    if bash_parser.has_quoted_redirects(command):
+    # A POSIX parse keeps quoted angle brackets as data. Other shells quote and escape differently.
+    if not command_gate.posix_shell(tool_name) and bash_parser.has_quoted_redirects(command):
         return command_gate.GATE, "Quoted shell operators require additional inspection"
     roots = _metadata_roots(project_dir)
     if tool_name == "PowerShell":
         reason = _powershell_metadata_reason(command, project_dir, roots)
         if reason:
             return GATE, reason
-    for segment in segments:
-        gate, reason = _segment_violation(segment, project_dir, roots)
+    for index, segment in enumerate(segments):
+        gate, reason = _segment_violation(segment, project_dir, roots, tool_name)
         if reason:
-            return gate, reason
+            correction = _sole_form_correction(segment, (gate, reason), segments[index + 1:],
+                                               project_dir, roots, tool_name)
+            if correction:
+                return gate, correction
+            return gate, _url_input_error(command, (gate, reason), project_dir, tool_name)
     return GATE, ""
+
+
+def _url_input_error(command: str, verdict: tuple, project_dir: str, tool_name: str) -> str:
+    """Return the input error for a URL split at an unquoted &, or the original reason."""
+    gate, reason = verdict
+    # PowerShell and CMD give & other meanings. Only a command gate finding is replaced,
+    # so a branch or Git metadata finding keeps its own text.
+    if tool_name in CMD_TOOLS or tool_name == "PowerShell" or gate != command_gate.GATE:
+        return reason
+    return command_gate.unquoted_ampersand_reason(command, project_dir) or reason
+
+
+def _sole_form_correction(segment: list, verdict: tuple, rest: list, project_dir: str,
+                          roots: tuple, tool_name: str = "") -> str:
+    """Return the bare-command correction when one accepted form is the only violation, or ""."""
+    gate, reason = verdict
+    # The correction replaces only a denial from the command gate itself, so the gate that
+    # judged the segment stays the gate that reports it.
+    if gate != command_gate.GATE or not reason.startswith(command_gate.OPAQUE_REASON):
+        return ""
+    # Naming one bare form while another segment also fails would hide the other failure.
+    if any(_segment_violation(later, project_dir, roots, tool_name)[1] for later in rest):
+        return ""
+    # The helper names the bare text only when command_gate.workflow_decision allows that exact
+    # text. _handle_pre_tool_use applies the same call when the agent submits the text alone.
+    return command_gate.standalone_form_correction(segment, project_dir)
 
 
 def _powershell_array_arguments(tokens: list) -> list:
@@ -640,6 +689,18 @@ def _tool_call(payload: dict, client: str) -> tuple:
             return None, None
         return call.get("name"), call.get("args")
     return payload.get("tool_name"), payload.get("tool_input")
+
+
+def _shell_directory(payload: dict, tool_input: dict) -> str:
+    """Return the directory the shell command runs in, or "" when no field names one.
+
+    Codex names it in the tool input `workdir`. Antigravity names it in `Cwd`.
+    Claude Code sends the session `cwd`.
+    """
+    for value in (tool_input.get("workdir"), tool_input.get("Cwd"), payload.get("cwd")):
+        if isinstance(value, str) and value:
+            return value
+    return ""
 
 
 def _command_text(tool_input: dict) -> str:
@@ -732,7 +793,9 @@ def recovery_authorization_reason(branch_name: str, rebase_active: bool = False)
 
 def _deny(client: str, reason: str, gate: str = GATE) -> int:
     """Emit one native client denial that names the deciding gate file."""
-    message = core.with_denial_response(f"blocked by hooks/{gate}: {reason}")
+    # Malformed input reads as an input error, so the agent fixes the command and does not stop.
+    opening = "input error caught by" if reason.startswith(core.INPUT_ERROR_PREFIX) else "blocked by"
+    message = core.with_denial_response(f"{opening} hooks/{gate}: {reason}")
     if client in ("gemini", "antigravity"):
         print(json.dumps({"decision": "deny", "reason": message}))
         return 0
@@ -754,7 +817,7 @@ def request_recovery_authorization(
 def _request_authorization(client: str, payload: dict, authorization_reason: str,
                            gate: str = GATE) -> int:
     """Use native consent where supported and preserve unattended denial."""
-    if client == "claude":
+    if client in NATIVE_ASK_CLIENTS:
         return core.decide(gate, payload, "ask", authorization_reason)
     if client in ("gemini", "antigravity"):
         print(json.dumps({"decision": "ask", "reason": authorization_reason}))
@@ -1008,7 +1071,7 @@ def _read_only_segment_reason(segment: list, tool_name: str, project_dir: str,
         reason = ""
     if reason or (program != "git" and program not in INSPECTABLE_PROGRAMS):
         return reason
-    return _segment_execution_reason(segment, project_dir, roots)
+    return _segment_execution_reason(segment, project_dir, roots, tool_name)
 
 
 def read_only_command_reason(command: str, project_dir: str, tool_name: str) -> str:
@@ -1064,8 +1127,10 @@ def _read_only_shell(payload: dict, project_dir: str, client: str, branch_name: 
         return _request_authorization(
             client, payload,
             f"Create a feature branch from {_branch_label(branch_name)} before writing")
-    if command_gate.read_only_workflow(command, project_dir):
-        decision, reason = command_gate.workflow_decision(command, project_dir)
+    cwd = _shell_directory(payload, tool_input)
+    if command_gate.read_only_workflow(command, project_dir, tool_name=tool_name, cwd=cwd):
+        decision, reason = command_gate.workflow_decision(command, project_dir, tool_name=tool_name,
+                                                          cwd=cwd)
         if decision == command_gate.ALLOW:
             return 0
         return _request_authorization(client, payload, reason, command_gate.GATE)
@@ -1215,7 +1280,8 @@ def _handle_pre_tool_use(payload: dict, project_dir: str, client: str) -> int:
         return 0
     session_id = payload.get("session_id")
     decision, reason = command_gate.workflow_decision(
-        command_text, project_dir, session_id=session_id if isinstance(session_id, str) else "")
+        command_text, project_dir, session_id=session_id if isinstance(session_id, str) else "",
+        tool_name=tool_name, cwd=_shell_directory(payload, tool_input))
     if decision == command_gate.ALLOW:
         return 0
     if decision == "ask":
@@ -1285,7 +1351,7 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "--client",
-        choices=("claude", "codex", "gemini", "antigravity"),
+        choices=("claude", "codex", "gemini", "antigravity", "pi"),
         default="claude",
     )
     args = parser.parse_args()
@@ -1309,7 +1375,7 @@ def _run(args: argparse.Namespace) -> int:
     else:
         project_dir = core.project_dir(payload)
     event = payload.get("hook_event_name", "SessionStart")
-    if event in ("PreToolUse", "BeforeTool") or args.client == "antigravity":
+    if event in TOOL_CALL_EVENTS or args.client == "antigravity":
         return _handle_pre_tool_use(payload, project_dir, args.client)
     if event in ("Stop", "SubagentStop"):
         return handle_stop_event(payload, project_dir)

@@ -1,25 +1,51 @@
 #!/usr/bin/env python3
 """Deny an agent turn that delegates a recovery command to the active human."""
-import argparse
-import json
 import os
-import stat
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+# Python puts the script directory first on sys.path. A hooks/ file named like a
+# standard library module would then replace that module in this gate. The
+# interpreter loads os and sys during startup, so these two imports skip hooks/.
+_HOOKS_DIRECTORY = os.path.realpath(os.path.dirname(os.path.abspath(__file__)))
+sys.path[:] = [entry for entry in sys.path
+               if os.path.realpath(entry or os.curdir) != _HOOKS_DIRECTORY]
+sys.path.append(_HOOKS_DIRECTORY)
+
+import argparse
+import importlib.util
+import json
+import stat
 
 try:
     import _gate_core as core
-except ImportError as error:
+except (ImportError, SyntaxError) as error:
+    # Conflict markers in a shared module raise SyntaxError. Deny the same way.
     print(f"shared gate core import failed ({error})", file=sys.stderr)
     sys.exit(2)
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts"))
+CHECKER_PATH = os.path.join(_HOOKS_DIRECTORY, os.pardir, "scripts", "check_anti_delegation.py")
 
-try:
-    import check_anti_delegation as checker
-except ImportError:
-    checker = None
+
+def _load_checker():
+    """Load scripts/check_anti_delegation.py from its fixed path, or return None.
+
+    An import by name searches sys.path, and hooks/ sits on it. A planted
+    hooks/check_anti_delegation.py would then replace the checker. A file
+    path load reads only the canonical script.
+    """
+    spec = importlib.util.spec_from_file_location("check_anti_delegation", CHECKER_PATH)
+    if spec is None or spec.loader is None:
+        return None
+    module = importlib.util.module_from_spec(spec)
+    try:
+        spec.loader.exec_module(module)
+    except (OSError, ImportError):
+        # A missing checker reports no finding, as the import fallback did.
+        return None
+    return module
+
+
+checker = _load_checker()
 
 GATE = "enforce_anti_delegation.py"
 MAX_TRANSCRIPT_BYTES = 4 * 1024 * 1024
@@ -160,7 +186,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--client",
-        choices=("claude", "codex", "gemini", "antigravity"),
+        choices=("claude", "codex", "gemini", "antigravity", "pi"),
         default="claude",
     )
     args = parser.parse_args(argv)

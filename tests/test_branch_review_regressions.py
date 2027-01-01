@@ -34,6 +34,7 @@ class BranchReviewTest(unittest.TestCase):
         for name in ("run_tests.py", "read_git_state.py", "trusted_gh.py", "sync.py"):
             (self.root / "scripts" / name).write_bytes((REPO_ROOT / "scripts" / name).read_bytes())
         (self.root / "Makefile").write_bytes((REPO_ROOT / "Makefile").read_bytes())
+        (self.root / "README.md").write_text("branch\n", encoding="utf-8")
 
     def run_candidate(self, command: str, mode: str = "default") -> subprocess.CompletedProcess:
         """Invoke the hook with isolated repository metadata and configuration."""

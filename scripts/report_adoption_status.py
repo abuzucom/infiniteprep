@@ -25,7 +25,10 @@ import sync
 API_URL = "https://api.github.com"
 TOKEN_VARIABLE = "ADOPTION_REPORT_TOKEN"
 EXPIRY_HEADER = "github-authentication-token-expiration"
-EXPIRY_DATE_LENGTH = len("2026-01-01")
+EXPIRY_UTC_SUFFIX = " UTC"
+EXPIRY_UTC_OFFSET = " +0000"
+# strptime %z accepts +HHMM, +HH:MM, and Z.
+EXPIRY_PATTERNS = ("%Y-%m-%d %H:%M:%S %z", "%Y-%m-%dT%H:%M:%S%z")
 EXPIRY_WARNING_DAYS = 30
 HTTP_TIMEOUT_SECONDS = 30
 HTTP_NOT_FOUND = 404
@@ -362,13 +365,41 @@ def build_delta(previous_rows: list, rows: list) -> list:
     return delta
 
 
-def describe_expiry(expiry: str | None, today: datetime.date) -> str | None:
-    """Return a warning when the token expires within the warning window."""
-    try:
-        expires_on = datetime.date.fromisoformat(
-            (expiry or "")[:EXPIRY_DATE_LENGTH])
-    except ValueError:
+def parse_expiry(text: str) -> datetime.datetime | None:
+    """Return the token expiry as an aware UTC instant, or None when unreadable.
+
+    GitHub sends `YYYY-MM-DD HH:MM:SS UTC`. An offset form such as `+0500`
+    shifts the UTC day, so the date never comes from the leading characters.
+    A value without a zone names no instant and reads as unreadable.
+    """
+    value = text.strip()
+    if value.endswith(EXPIRY_UTC_SUFFIX):
+        value = value[:-len(EXPIRY_UTC_SUFFIX)] + EXPIRY_UTC_OFFSET
+    parsed = None
+    for pattern in EXPIRY_PATTERNS:
+        try:
+            parsed = datetime.datetime.strptime(value, pattern)
+        except ValueError:
+            continue
+        break
+    if parsed is None or parsed.tzinfo is None:
         return None
+    return parsed.astimezone(datetime.timezone.utc)
+
+
+def describe_expiry(expiry: str | None, today: datetime.date) -> str | None:
+    """Return a warning when the token expires within the warning window.
+
+    An absent header returns None. A header that names no readable instant
+    returns a warning, because the expiry check then never runs.
+    """
+    if not expiry:
+        return None
+    instant = parse_expiry(expiry)
+    if instant is None:
+        return (f"The {EXPIRY_HEADER} header holds no readable date. "
+                "Check the report token expiry in the GitHub token settings.")
+    expires_on = instant.date()
     remaining = (expires_on - today).days
     if remaining >= EXPIRY_WARNING_DAYS:
         return None

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Resolve GitHub CLI outside the repository and return bounded account data."""
+import ctypes
 import json
 import os
 import re
@@ -9,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import urllib.parse
+from ctypes import wintypes
 from pathlib import Path
 
 # The proxy constants stay importable from this module for existing callers.
@@ -47,6 +49,27 @@ TERMINAL_CONTROL_CODEPOINTS = (
     0x061C, 0x200E, 0x200F, *range(0x202A, 0x202F), *range(0x2066, 0x206A),
 )
 TERMINAL_CONTROL_TABLE = dict.fromkeys(TERMINAL_CONTROL_CODEPOINTS, "?")
+# A person who approves a draft cannot see these characters. No visible text
+# depends on them except three regional flag emoji built from tag characters.
+# Code points: zero-width space, word joiner and invisible operators with the
+# unassigned U+2065, deprecated format controls, byte order mark, interlinear
+# marks, musical format controls, and tags.
+REFUSED_INVISIBLE_CODEPOINTS = frozenset((
+    0x200B, *range(0x2060, 0x2066), *range(0x206A, 0x2070), 0xFEFF,
+    *range(0xFFF9, 0xFFFC), *range(0x1D173, 0x1D17B), *range(0xE0000, 0xE0080),
+))
+# Emoji and several languages use these invisible characters, so a draft keeps
+# them. Code points: soft hyphen, combining grapheme joiner, Hangul fillers,
+# Mongolian selectors, zero-width non-joiner and joiner, the blank that spaces
+# Braille text, and variation selectors.
+ACCEPTED_INVISIBLE_CODEPOINTS = frozenset((
+    0x00AD, 0x034F, 0x115F, 0x1160, *range(0x180B, 0x1810), 0x200C, 0x200D, 0x2800, 0x3164,
+    *range(0xFE00, 0xFE10), 0xFFA0, *range(0xE0100, 0xE01F0),
+))
+# A body allows these characters. A title holds one line, so it refuses them.
+LINE_CHARACTERS = frozenset("\t\n\r")
+INVISIBLE_REMOVAL_TABLE = dict.fromkeys(
+    REFUSED_INVISIBLE_CODEPOINTS | ACCEPTED_INVISIBLE_CODEPOINTS)
 MAX_GIT_DISCOVERY_DEPTH = 100
 GH_TIMEOUT_SECONDS = 5
 # GitHub CLI exits with 4 when a command requires authentication.
@@ -106,14 +129,46 @@ COMMAND_PATH_LENGTH = 2
 COMMENT_KINDS = frozenset(("issue", "pr"))
 COMMENT_DRAFT_DIRECTORY = ".comment-drafts"
 COMMENT_BODY_OPTION = "--body-file"
-# GitHub caps a comment body at 65536 characters.
-MAX_COMMENT_BYTES = 65536
+# Issue, pull request, and comment bodies share this cap. The GitHub reference
+# documentation states no body limit. GitHub community discussion 27190 reports
+# storage of 262144 bytes for pull request bodies and comments, enough for
+# 65536 four-byte characters. GitHub refuses a body above its own limit.
+MAX_COMMENT_BYTES = 262144
 # Draft reads open one descriptor that does not follow a link and never blocks
 # on a FIFO, so a path swapped after the check cannot redirect the read.
 DRAFT_NO_FOLLOW = getattr(os, "O_NOFOLLOW", 0)
 DRAFT_READ_FLAGS = (os.O_RDONLY | DRAFT_NO_FOLLOW | getattr(os, "O_NONBLOCK", 0)
                     | getattr(os, "O_BINARY", 0))
 DRAFT_DIRECTORY_FLAGS = os.O_RDONLY | DRAFT_NO_FOLLOW | getattr(os, "O_DIRECTORY", 0)
+# Windows CreateFileW values for the handle-based draft reader.
+WINDOWS_GENERIC_READ = 0x80000000
+WINDOWS_READ_ATTRIBUTES = 0x0080
+# FILE_LIST_DIRECTORY is data access on a directory. Windows checks share modes
+# only against handles that hold data access, so the drafts directory needs it.
+WINDOWS_LIST_DIRECTORY = 0x0001
+# Read and write sharing only. Leaving out FILE_SHARE_DELETE blocks a rename
+# while a handle with data access stays open.
+WINDOWS_SHARE_READ_WRITE = 0x0001 | 0x0002
+WINDOWS_OPEN_EXISTING = 3
+WINDOWS_FLAG_BACKUP_SEMANTICS = 0x02000000
+WINDOWS_FLAG_OPEN_REPARSE_POINT = 0x00200000
+WINDOWS_ATTRIBUTE_DIRECTORY = 0x0010
+WINDOWS_ATTRIBUTE_REPARSE_POINT = 0x0400
+WINDOWS_FILE_TYPE_DISK = 1
+# INVALID_HANDLE_VALUE is the pointer-sized -1 that ctypes returns as an int.
+WINDOWS_INVALID_HANDLE = ctypes.c_void_p(-1).value
+
+
+class WindowsFileInformation(ctypes.Structure):
+    """The BY_HANDLE_FILE_INFORMATION layout that GetFileInformationByHandle fills."""
+
+    _fields_ = [
+        ("dwFileAttributes", wintypes.DWORD), ("ftCreationTime", wintypes.FILETIME),
+        ("ftLastAccessTime", wintypes.FILETIME), ("ftLastWriteTime", wintypes.FILETIME),
+        ("dwVolumeSerialNumber", wintypes.DWORD), ("nFileSizeHigh", wintypes.DWORD),
+        ("nFileSizeLow", wintypes.DWORD), ("nNumberOfLinks", wintypes.DWORD),
+        ("nFileIndexHigh", wintypes.DWORD), ("nFileIndexLow", wintypes.DWORD),
+    ]
 THREAD_NUMBER = re.compile(r"\A[1-9][0-9]{0,9}\Z")
 COMMENTS_ARGUMENT_COUNT = 2
 COMMENT_ARGUMENT_COUNT = 4
@@ -126,12 +181,26 @@ MAX_COMMENT_PAGE = 1000
 COMMENT_PAGE_ARGUMENT_COUNT = 2
 # `gh issue edit` and `gh issue create` call GraphQL. Some sessions block
 # GraphQL. Two exact body-file shapes run over REST instead. Any other option
-# leaves the command for gh unchanged.
+# leaves the command for gh unchanged, except with a relative body path.
 ISSUE_TITLE_OPTION = "--title"
 ISSUE_REST_OPTIONS = frozenset((COMMENT_BODY_OPTION, ISSUE_TITLE_OPTION))
 ISSUE_STDIN_BODY = "-"
 ISSUE_EDIT_PREFIX_LENGTH = 3
 ISSUE_CREATE_PREFIX_LENGTH = 2
+# Agents in adopting checkouts file issues upstream in these core
+# repositories. gh sends `issue create --repo` over GraphQL, so the REST
+# create shape also accepts one target from this list. Matching ignores case
+# like GitHub does. Other targets keep the unmapped gh path.
+UPSTREAM_ISSUE_REPOSITORIES = (
+    "abuzucom/agents",
+    "abuzucom/agents-personas",
+    "abuzucom/pi-neapple-pizza",
+    "abuzucom/portableops",
+)
+UPSTREAM_ISSUE_TARGETS = {name.lower(): name for name in UPSTREAM_ISSUE_REPOSITORIES}
+ISSUE_REPOSITORY_OPTION = "--repo"
+ISSUE_REPOSITORY_OPTIONS = frozenset((ISSUE_REPOSITORY_OPTION, "-R"))
+ISSUE_CREATE_OPTIONS = ISSUE_REST_OPTIONS | ISSUE_REPOSITORY_OPTIONS
 # `gh pr create`, `gh pr edit`, `gh issue close`, and `gh issue reopen` also
 # call GraphQL. Their exact shapes below run over REST. Rule 5 allows only
 # draft pull requests, so the create shape requires `--draft`.
@@ -142,6 +211,26 @@ PR_CREATE_OPTIONS = frozenset((COMMENT_BODY_OPTION, ISSUE_TITLE_OPTION, PR_BASE_
 ISSUE_CLOSE_REASON_OPTION = "--reason"
 ISSUE_CLOSE_REASONS = frozenset(("completed", "not_planned"))
 ISSUE_STATE_PREFIX_LENGTH = 3
+# gh accepts these body file spellings besides `--body-file <path>`.
+BODY_FILE_SHORT_OPTION = "-F"
+BODY_FILE_INLINE_PREFIX = COMMENT_BODY_OPTION + "="
+# Raw gh runs outside the repository and cannot resolve a relative body
+# path. A write shape with a relative body that leaves the REST mapping
+# fails closed. Each rule holds the accepted options and the required ones.
+RELATIVE_DRAFT_FORMS = {
+    ("issue", "create"): ("issue create --title <text> --body-file .comment-drafts/<file> "
+                          "[--repo <core repository>]"),
+    ("issue", "edit"): "issue edit <n> --body-file .comment-drafts/<file> [--title <text>]",
+    ("pr", "create"): "pr create --draft --title <text> --body-file .comment-drafts/<file>",
+    ("pr", "edit"): "pr edit <n> --body-file .comment-drafts/<file> [--title <text>]",
+}
+RELATIVE_DRAFT_RULES = {
+    ("issue", "create"): (ISSUE_CREATE_OPTIONS, (ISSUE_TITLE_OPTION,)),
+    ("issue", "edit"): (ISSUE_REST_OPTIONS, ()),
+    ("pr", "create"): (PR_CREATE_OPTIONS | {PR_DRAFT_FLAG}, (PR_DRAFT_FLAG, ISSUE_TITLE_OPTION)),
+    ("pr", "edit"): (ISSUE_REST_OPTIONS, ()),
+}
+MAX_REPORTED_OPTION = 40
 # The branch gate reads the same override file with the same rules.
 PRIMARY_BRANCH_FILE = Path("hooks") / "primary-branch.txt"
 DEFAULT_PRIMARY_BRANCH = "main"
@@ -457,8 +546,8 @@ class GitHubAccessError(OSError):
     """A GitHub CLI account check failed with a diagnosed category."""
 
     MESSAGES = {
-        "authentication": "GitHub CLI has no authenticated account; "
-                          "an active human must sign in",
+        "authentication": "GitHub CLI has no authenticated account here; "
+                          "rerun on the host before requesting sign-in",
         "network": "GitHub CLI could not reach GitHub; this is not an "
                    "authentication result",
         "installation_token": "GitHub CLI holds an app installation token, which "
@@ -609,8 +698,11 @@ def authenticated_account(repo_root) -> dict:
 
 def _load_gate_core():
     """Import and return the shared gate module for GitHub command checks."""
-    hooks_directory = Path(__file__).resolve().parent.parent / "hooks"
-    sys.path.insert(0, str(hooks_directory))
+    hooks_directory = str(Path(__file__).resolve().parent.parent / "hooks")
+    # A directory at the front of sys.path wins over the standard library for
+    # every later import. Appending keeps a planted hooks/ file from replacing it.
+    if hooks_directory not in sys.path:
+        sys.path.append(hooks_directory)
     import _gate_core as gate_core
     return gate_core
 
@@ -660,7 +752,7 @@ def comment_body_path(repo_root: Path, raw: str) -> Path:
 def read_comment_draft(repo_root: Path, raw: str) -> tuple[Path, str]:
     """Return the path and validated text of one draft under .comment-drafts/.
 
-    The draft must be a regular non-link ASCII file. The wrapper reads it once
+    The draft must be a regular non-link UTF-8 file. The wrapper reads it once
     and posts these exact bytes, so a later change to the file cannot alter
     the posted comment.
     """
@@ -676,12 +768,55 @@ def read_comment_draft(repo_root: Path, raw: str) -> tuple[Path, str]:
                          f"{COMMENT_DRAFT_DIRECTORY}/; write the draft there first") from error
     if not body or len(body) > MAX_COMMENT_BYTES:
         raise ValueError(f"comment body must hold 1 to {MAX_COMMENT_BYTES} bytes")
-    if not body.isascii():
-        raise ValueError("comment body must be ASCII")
-    text = body.decode("ascii")
+    text = _decode_draft(body)
     if find_literal_escape_sequences(["--body", text]):
         raise ValueError("comment body contains literal escape text; use real newlines")
+    refuse_ci_label_mention(text, drafts.parent)
     return drafts / name, text
+
+
+def _decode_draft(body: bytes) -> str:
+    """Return strict UTF-8 draft text without control, bidi, or refused invisible characters.
+
+    Such a character can hide or reorder text in the draft that a person
+    approves. Tab, newline, and carriage return pass.
+    """
+    try:
+        text = body.decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise ValueError(f"comment body must be valid UTF-8; fix byte {error.start}") from error
+    refuse_hidden_characters(text, "comment body")
+    return text
+
+
+def refuse_hidden_characters(text: str, field: str) -> None:
+    """Raise ValueError when the named field holds a control, bidi, or refused invisible character."""
+    if strip_terminal_controls(text) != text:
+        raise ValueError(f"{field} holds a control or bidi character; remove it")
+    invisible = next((char for char in text if ord(char) in REFUSED_INVISIBLE_CODEPOINTS), None)
+    if invisible is not None:
+        raise ValueError(f"{field} holds invisible character U+{ord(invisible):04X}; remove it")
+
+
+def refuse_unsafe_title(title: str, repo_root) -> None:
+    """Raise ValueError when a title spans lines, hides characters, or names a CI-required label."""
+    if not LINE_CHARACTERS.isdisjoint(title):
+        raise ValueError("title holds a control or bidi character; remove it")
+    refuse_hidden_characters(title, "title")
+    refuse_ci_label_mention(title, _find_git_entry(Path(repo_root)).parent)
+
+
+def refuse_ci_label_mention(text: str, repo_root) -> None:
+    """Raise ValueError when outbound text names a CI-required label (Rule 23).
+
+    A branch diff that changes a line naming the label works on the label
+    check itself, so its text passes. The check ignores invisible characters,
+    since one inside a label name leaves the displayed name unchanged.
+    """
+    gate_core = _load_gate_core()
+    displayed_text = text.translate(INVISIBLE_REMOVAL_TABLE)
+    if gate_core.ci_label_reminder_blocked(displayed_text, str(repo_root)):
+        raise ValueError(gate_core.CI_LABEL_REASON)
 
 
 def _draft_name(raw: str) -> str:
@@ -694,29 +829,126 @@ def _draft_name(raw: str) -> str:
 
 
 def _safe_draft_open_supported() -> bool:
-    """Return whether this platform can open a draft relative to a no-follow directory.
+    """Return whether this platform can read a draft without following a link.
 
-    Windows lacks dir_fd and O_NOFOLLOW. A path-based check there cannot stop
-    a junction or link swapped in for the drafts directory, so posting fails
-    closed instead.
+    POSIX opens the draft relative to a no-follow directory descriptor.
+    Windows lacks dir_fd and O_NOFOLLOW. There the handle reader in
+    `_read_windows_draft_bytes` gives the same guarantee.
     """
+    if os.name == "nt":
+        return _windows_draft_api() is not None
     return os.open in os.supports_dir_fd and bool(DRAFT_NO_FOLLOW)
+
+
+def _windows_draft_api():
+    """Return kernel32 with the signatures the Windows draft reader needs, or None."""
+    try:
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    except (AttributeError, OSError):
+        # No Windows API here. Draft reads then stay refused.
+        return None
+    handle = wintypes.HANDLE
+    kernel32.CreateFileW.restype = handle
+    kernel32.CreateFileW.argtypes = (wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
+                                     wintypes.LPVOID, wintypes.DWORD, wintypes.DWORD, handle)
+    kernel32.GetFileInformationByHandle.argtypes = (
+        handle, ctypes.POINTER(WindowsFileInformation))
+    kernel32.GetFileType.argtypes = (handle,)
+    kernel32.CloseHandle.argtypes = (handle,)
+    return kernel32
+
+
+def _open_windows_handle(kernel32, path: str, access: int, flags: int):
+    """Open one path without following a reparse point and return its handle and info.
+
+    The share mode leaves out FILE_SHARE_DELETE. While a handle with data
+    access stays open, no other process can rename, delete, or replace the
+    opened entry. A handle with attribute access alone blocks nothing.
+    """
+    handle = kernel32.CreateFileW(path, access, WINDOWS_SHARE_READ_WRITE, None,
+                                  WINDOWS_OPEN_EXISTING,
+                                  flags | WINDOWS_FLAG_OPEN_REPARSE_POINT, None)
+    if handle in (None, WINDOWS_INVALID_HANDLE):
+        raise OSError(ctypes.get_last_error(), "the draft path cannot be opened")
+    info = WindowsFileInformation()
+    if not kernel32.GetFileInformationByHandle(handle, ctypes.byref(info)):
+        kernel32.CloseHandle(handle)
+        raise OSError(ctypes.get_last_error(), "the draft path cannot be inspected")
+    if info.dwFileAttributes & WINDOWS_ATTRIBUTE_REPARSE_POINT:
+        kernel32.CloseHandle(handle)
+        raise ValueError("comment draft path is a link or junction")
+    return handle, info
+
+
+def _open_drafts_directory(kernel32, drafts: Path):
+    """Open the drafts directory with list access and return its handle.
+
+    List access is data access, so the share mode without FILE_SHARE_DELETE
+    blocks a rename or swap of the directory while the handle stays open.
+    """
+    handle, info = _open_windows_handle(
+        kernel32, str(drafts), WINDOWS_LIST_DIRECTORY | WINDOWS_READ_ATTRIBUTES,
+        WINDOWS_FLAG_BACKUP_SEMANTICS)
+    if not info.dwFileAttributes & WINDOWS_ATTRIBUTE_DIRECTORY:
+        kernel32.CloseHandle(handle)
+        raise ValueError("comment draft directory is not a directory")
+    return handle
+
+
+def _read_windows_draft_bytes(drafts: Path, name: str) -> bytes:
+    """Read one Windows draft through handles that follow no link.
+
+    The drafts directory opens first and stays open without delete sharing,
+    so it cannot be swapped for a junction before the draft opens. The draft
+    must be a disk file with one link. A stream name or a device name is
+    refused, because both name something other than a plain file.
+    """
+    import msvcrt
+    kernel32 = _windows_draft_api()
+    if kernel32 is None or ":" in name:
+        raise ValueError("comment draft name or platform is not supported")
+    directory = _open_drafts_directory(kernel32, drafts)
+    try:
+        handle, info = _open_windows_handle(kernel32, str(drafts / name),
+                                            WINDOWS_GENERIC_READ, 0)
+        if (kernel32.GetFileType(handle) != WINDOWS_FILE_TYPE_DISK
+                or info.dwFileAttributes & WINDOWS_ATTRIBUTE_DIRECTORY
+                or info.nNumberOfLinks != 1):
+            kernel32.CloseHandle(handle)
+            raise ValueError("comment draft is not a regular file with one link")
+        try:
+            descriptor = msvcrt.open_osfhandle(handle, os.O_RDONLY | getattr(os, "O_BINARY", 0))
+        except OSError:
+            kernel32.CloseHandle(handle)
+            raise
+        # The descriptor owns the handle from here, so closing the stream closes it.
+        with os.fdopen(descriptor, "rb") as stream:
+            return stream.read(MAX_COMMENT_BYTES + 1)
+    finally:
+        kernel32.CloseHandle(directory)
 
 
 def _read_draft_bytes(drafts: Path, name: str) -> bytes:
     """Read one draft through a descriptor that no later path swap can redirect.
 
     The drafts directory and the draft both open with O_NOFOLLOW, the draft
-    relative to the directory descriptor.
+    relative to the directory descriptor. Windows uses the handle reader.
     """
+    if os.name == "nt":
+        return _read_windows_draft_bytes(drafts, name)
     directory = os.open(drafts, DRAFT_DIRECTORY_FLAGS)
     try:
         descriptor = os.open(name, DRAFT_READ_FLAGS, dir_fd=directory)
     finally:
         os.close(directory)
     with os.fdopen(descriptor, "rb") as handle:
-        if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
+        status = os.fstat(handle.fileno())
+        if not stat.S_ISREG(status.st_mode):
             raise ValueError("comment draft is not a regular file")
+        # A second hard link can name a file that lives outside the drafts
+        # directory. The check runs on the descriptor that the read uses.
+        if status.st_nlink != 1:
+            raise ValueError("comment draft has more than one hard link")
         return handle.read(MAX_COMMENT_BYTES + 1)
 
 
@@ -772,14 +1004,21 @@ class IssueBodyError(RestWriteError):
     """A mapped issue command named a body file that the draft rules refuse."""
 
 
-def _issue_rest_options(options: list[str]) -> dict | None:
-    """Return option values when every token is one approved option pair, else None."""
+def _issue_rest_options(options: list[str], accepted: frozenset = ISSUE_REST_OPTIONS) -> dict | None:
+    """Return option values when every token is one accepted option pair, else None.
+
+    `-R` and `--repo` share one key, so naming the target twice in either
+    spelling counts as a repeat.
+    """
     values = {}
     for index in range(0, len(options), 2):
         name = options[index]
-        if name not in ISSUE_REST_OPTIONS or name in values or index + 1 >= len(options):
+        if name not in accepted or index + 1 >= len(options):
             return None
-        values[name] = options[index + 1]
+        key = ISSUE_REPOSITORY_OPTION if name in ISSUE_REPOSITORY_OPTIONS else name
+        if key in values:
+            return None
+        values[key] = options[index + 1]
     if values.get(COMMENT_BODY_OPTION, ISSUE_STDIN_BODY) == ISSUE_STDIN_BODY:
         return None
     return values
@@ -794,11 +1033,21 @@ def _issue_rest_shape(arguments: list[str]) -> tuple[str, str, dict] | None:
             return None
         return "PATCH", f"/{int(number)}", options
     if arguments[:2] == ["issue", "create"]:
-        options = _issue_rest_options(arguments[ISSUE_CREATE_PREFIX_LENGTH:])
+        options = _issue_rest_options(arguments[ISSUE_CREATE_PREFIX_LENGTH:], ISSUE_CREATE_OPTIONS)
         if options is None or ISSUE_TITLE_OPTION not in options:
+            return None
+        if ISSUE_REPOSITORY_OPTION in options and _upstream_issue_target(options) is None:
             return None
         return "POST", "", options
     return None
+
+
+def _upstream_issue_target(options: dict) -> str | None:
+    """Return the canonical core repository the options name, else None."""
+    target = options.get(ISSUE_REPOSITORY_OPTION)
+    if target is None:
+        return None
+    return UPSTREAM_ISSUE_TARGETS.get(target.lower())
 
 
 def issue_rest_request(repo_root, arguments: list[str]) -> tuple[list[str], str] | None:
@@ -815,7 +1064,7 @@ def issue_rest_request(repo_root, arguments: list[str]) -> tuple[list[str], str]
     payload = {"body": _read_rest_body(repo_root, options[COMMENT_BODY_OPTION])}
     if ISSUE_TITLE_OPTION in options:
         payload["title"] = options[ISSUE_TITLE_OPTION]
-    return _rest_call(repo_root, method, f"issues{suffix}", payload)
+    return _rest_call(repo_root, method, f"issues{suffix}", payload, _upstream_issue_target(options))
 
 
 def _read_rest_body(repo_root, raw: str) -> str:
@@ -827,9 +1076,24 @@ def _read_rest_body(repo_root, raw: str) -> str:
     return body
 
 
-def _rest_call(repo_root, method: str, path: str, payload: dict) -> tuple[list[str], str]:
-    """Return REST CLI arguments for one origin repository path and its JSON body."""
-    endpoint = f"repos/{repository_target(Path(repo_root))}/{path}"
+def _rest_call(repo_root, method: str, path: str, payload: dict,
+               repository: str | None = None) -> tuple[list[str], str]:
+    """Return REST CLI arguments for one repository path and its JSON body.
+
+    The request targets `origin` unless `repository` names a validated core
+    repository.
+    """
+    title = payload.get("title")
+    if isinstance(title, str):
+        try:
+            refuse_unsafe_title(title, repo_root)
+        except ValueError as error:
+            raise RestWriteError(str(error)) from error
+    if repository is not None and repository not in UPSTREAM_ISSUE_REPOSITORIES:
+        raise RestWriteError(f"a REST target other than origin must be one core repository: "
+                             f"{', '.join(UPSTREAM_ISSUE_REPOSITORIES)}")
+    target = repository or repository_target(Path(repo_root))
+    endpoint = f"repos/{target}/{path}"
     return ["api", "-X", method, endpoint, "--input", "-"], json.dumps(payload)
 
 
@@ -931,6 +1195,190 @@ def rest_write_request(repo_root, arguments: list[str]) -> tuple[list[str], str]
     return None
 
 
+def _body_file_values(options: list[str]) -> list[str]:
+    """Return every body file value in any gh spelling.
+
+    gh keeps the last value of a repeated option. Each value therefore counts.
+    """
+    values = []
+    for index, token in enumerate(options):
+        if token.startswith(BODY_FILE_INLINE_PREFIX):
+            values.append(token[len(BODY_FILE_INLINE_PREFIX):])
+        elif token in (COMMENT_BODY_OPTION, BODY_FILE_SHORT_OPTION) and index + 1 < len(options):
+            values.append(options[index + 1])
+        elif token.startswith(BODY_FILE_SHORT_OPTION) and len(token) > len(BODY_FILE_SHORT_OPTION):
+            # gh parses `-F<path>` and `-F=<path>` as the short option with a value.
+            values.append(token[len(BODY_FILE_SHORT_OPTION):].removeprefix("="))
+    return values
+
+
+def _is_relative_body(value: str) -> bool:
+    """Return whether one body file value names a path relative to the working directory."""
+    return value != ISSUE_STDIN_BODY and not os.path.isabs(value)
+
+
+def _first_refused_option(options: list[str], accepted: frozenset) -> str | None:
+    """Return the first option token outside an accepted set, skipping accepted values."""
+    index = 0
+    while index < len(options):
+        token = options[index]
+        if token == PR_DRAFT_FLAG and PR_DRAFT_FLAG in accepted:
+            index += 1
+            continue
+        if token in accepted:
+            index += 2
+            continue
+        if token.startswith("-"):
+            return token
+        index += 1
+    return None
+
+
+def _relative_draft_detail(command: tuple, options: list[str]) -> str:
+    """Return the reason one relative draft shape fell out of the REST mapping."""
+    accepted, required = RELATIVE_DRAFT_RULES[command]
+    if command[1] == "edit" and not (options and THREAD_NUMBER.fullmatch(options[0])):
+        return "the number must follow the edit subcommand"
+    refused = _first_refused_option(options, accepted)
+    if refused is not None:
+        return f"{refused[:MAX_REPORTED_OPTION]} is outside the REST form"
+    for name in required:
+        if name not in options:
+            return f"{name} is missing"
+    return "an option repeats or lacks a value"
+
+
+def _non_core_target_refusal(command: tuple, options: list[str]) -> str | None:
+    """Return the refusal for an issue create that names one non-core target, else None.
+
+    The wrapper bounds error text at MAX_REPORTED_PATH characters. This
+    message stands alone so the option, the drafts directory, and every
+    core repository fit inside that bound.
+    """
+    if command != ("issue", "create"):
+        return None
+    # Pair tokens in twos like _issue_rest_options. A `--repo` token that is
+    # another option's value then never counts as a target.
+    pairs = [(options[index], options[index + 1])
+             for index in range(0, len(options), 2)
+             if index + 1 < len(options) and options[index] in ISSUE_REPOSITORY_OPTIONS]
+    if len(pairs) != 1 or pairs[0][1].lower() in UPSTREAM_ISSUE_TARGETS:
+        return None
+    return (f"{pairs[0][0]} must name a core repository with a {COMMENT_DRAFT_DIRECTORY}/ "
+            f"body: {', '.join(UPSTREAM_ISSUE_REPOSITORIES)}")
+
+
+def _is_draft_file(repo_root, value: str) -> bool:
+    """Return whether one absolute body path names a regular file directly in the drafts directory.
+
+    Raw gh reads any readable file and posts its bytes. Only a non-link
+    regular file whose parent is the real, non-link drafts directory passes.
+    """
+    drafts = _find_git_entry(Path(repo_root)).parent / COMMENT_DRAFT_DIRECTORY
+    candidate = Path(value)
+    try:
+        if drafts.is_symlink() or os.path.realpath(candidate.parent) != os.path.realpath(drafts):
+            return False
+        return stat.S_ISREG(os.lstat(candidate).st_mode)
+    except OSError:
+        return False
+
+
+def _is_body_option(token: str) -> bool:
+    """Return whether one token carries its own body file value in an attached spelling."""
+    if token.startswith(BODY_FILE_INLINE_PREFIX):
+        return True
+    return token.startswith(BODY_FILE_SHORT_OPTION) and len(token) > len(BODY_FILE_SHORT_OPTION)
+
+
+def _strip_body_options(tokens: list[str]) -> list[str]:
+    """Return the tokens without any body file option or its value."""
+    stripped = []
+    index = 0
+    while index < len(tokens):
+        token = tokens[index]
+        if token in (COMMENT_BODY_OPTION, BODY_FILE_SHORT_OPTION):
+            index += 2
+            continue
+        if not _is_body_option(token):
+            stripped.append(token)
+        index += 1
+    return stripped
+
+
+def _draft_write_shape(arguments: list[str]) -> tuple[tuple, list[str]] | None:
+    """Return the write command and the tokens after it, or None for other commands.
+
+    gh accepts global options such as `-R` before the command. The command
+    sits where repository context finds it, not at the first token.
+    """
+    position = _command_position(arguments)
+    if position is None:
+        return None
+    command = tuple(arguments[position:position + COMMAND_PATH_LENGTH])
+    if command not in RELATIVE_DRAFT_FORMS:
+        return None
+    return command, arguments[position + COMMAND_PATH_LENGTH:]
+
+
+def draft_stdin_handoff(repo_root, arguments: list[str],
+                        effective_arguments: list[str]) -> tuple[list[str], str] | None:
+    """Return gh arguments with `--body-file -` and the draft text, else None.
+
+    Call this only after refuse_relative_draft_passthrough() accepts the
+    shape. gh keeps the last body value. When that value names a draft, the
+    wrapper reads the draft once through a descriptor that follows no link.
+    gh then reads the validated bytes on stdin and never opens the path. A
+    swap of the draft after validation cannot change the posted body.
+    The refusal already stops an absolute draft on a platform without
+    dir_fd and O_NOFOLLOW.
+    """
+    shape = _draft_write_shape(arguments)
+    if shape is None:
+        return None
+    values = _body_file_values(shape[1])
+    if not values or values[-1] == ISSUE_STDIN_BODY:
+        return None
+    text = _read_rest_body(repo_root, f"{COMMENT_DRAFT_DIRECTORY}/{Path(values[-1]).name}")
+    delimiter = (effective_arguments.index("--") if "--" in effective_arguments
+                 else len(effective_arguments))
+    option_tokens = _strip_body_options(effective_arguments[:delimiter])
+    return [*option_tokens, COMMENT_BODY_OPTION, ISSUE_STDIN_BODY,
+            *effective_arguments[delimiter:]], text
+
+
+def refuse_relative_draft_passthrough(repo_root, arguments: list[str]) -> None:
+    """Raise RestWriteError when a write shape outside the REST mapping names an unsafe body.
+
+    Raw gh runs from a private temporary directory outside the repository.
+    A relative body path never resolves there. An absolute body passes only
+    as a regular file directly in the drafts directory. A body on stdin
+    still reaches gh unchanged.
+    """
+    shape = _draft_write_shape(arguments)
+    if shape is None:
+        return
+    # gh accepts the edit number before or after the flags. The body scan
+    # reads every token and needs no positional handling.
+    command, options = shape
+    values = [value for value in _body_file_values(options) if value != ISSUE_STDIN_BODY]
+    if any(_is_relative_body(value) for value in values):
+        refusal = _non_core_target_refusal(command, options)
+        if refusal is not None:
+            raise RestWriteError(refusal)
+        detail = _relative_draft_detail(command, options)
+        raise RestWriteError(f"{detail}; a relative body runs only as "
+                             f"`{RELATIVE_DRAFT_FORMS[command]}`. Use that form or an absolute path")
+    if not all(_is_draft_file(repo_root, value) for value in values):
+        raise RestWriteError(f"an absolute body must be a regular file directly in "
+                             f"{COMMENT_DRAFT_DIRECTORY}/. Move the draft there or pass it on stdin")
+    # Without a no-follow descriptor read, gh would open the checked path
+    # again later. A swap in between would reach gh unchecked.
+    if values and not _safe_draft_open_supported():
+        raise RestWriteError("an absolute body needs os.open dir_fd and O_NOFOLLOW support, "
+                             "which this platform lacks. Pass the body on stdin")
+
+
 def issue_url(output: str) -> str | None:
     """Return the html_url of a REST issue response, or None when absent."""
     try:
@@ -1009,6 +1457,12 @@ def _execute(repo_root, arguments: list[str], gate_core=None, input_text=None,
                       file=sys.stderr)
                 return POLICY_DENIAL_EXIT_CODE
             rest_request = rest_write_request(repo_root, arguments)
+            if rest_request is None:
+                refuse_relative_draft_passthrough(repo_root, list(arguments))
+                handoff = draft_stdin_handoff(repo_root, list(arguments),
+                                              list(effective_arguments))
+                if handoff is not None:
+                    effective_arguments, input_text = handoff
         if rest_request is not None:
             effective_arguments, input_text = rest_request
         verify_account(repo_root)

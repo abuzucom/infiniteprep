@@ -23,8 +23,11 @@ def load_gate_core(root: Path):
     path = hooks / f"{CORE_MODULE}.py"
     if not path.is_file():
         raise FileNotFoundError(f"{path.relative_to(root).as_posix()} is missing")
-    # The core module imports sibling hook modules by bare name.
-    sys.path.insert(0, str(hooks))
+    # The core module imports sibling hook modules by bare name. A directory at
+    # the front of sys.path wins over the standard library for every later
+    # import. Appending keeps a planted hooks/ file from replacing it.
+    if str(hooks) not in sys.path:
+        sys.path.append(str(hooks))
     spec = importlib.util.spec_from_file_location(CORE_MODULE, path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

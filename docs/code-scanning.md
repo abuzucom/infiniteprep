@@ -17,7 +17,7 @@ The actions database covers the workflow files.
 
 The `paths` list keeps the analyzed scope explicit.
 Code in a directory that the configuration omits stays unanalyzed.
-A new source directory therefore needs a matching change to the configuration file.
+A new source directory needs a matching change to the configuration file.
 
 `tests/test_codeql_configuration.py` checks the configuration against the repository.
 The test reads the tracked files, because the tracked tree is the tree that CodeQL analyzes.
@@ -29,14 +29,14 @@ The test fails when the `paths` list holds a glob or a parent directory segment.
 
 GitHub reads the configuration file when the `github-codeql-config-file` repository property names the path.
 The property value is `remote=abuzucom/infiniteprep@main:.github/codeql/config.yml`.
-The repository policy denies the agent every state-changing API request.
+The repository policy denies the agent every mutating API request.
 No GitHub CLI command sets a custom repository property.
 The active human sets the property through the repository settings or the REST API.
 
-The value names a remote address rather than a local path.
+The value names a remote address in place of a local path.
 The remote form reads the file from the `main` branch through the API.
 A local path reads the file from the checkout of the analyzed ref.
-A local path therefore fails every analysis of a ref that predates the file.
+A local path fails every analysis of a ref that predates the file.
 That failure stops the analysis and reports a missing configuration file.
 The remote form keeps the analysis working for every ref, including a pull request branch and a fork.
 

@@ -18,11 +18,12 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from tests.read_only_branch_support import DETACHED_HEAD, BranchFixture, decision
+from tests.shard_guard_timeout import read_guard_timeout_seconds
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 HOOKS = REPO_ROOT / "hooks"
 BLOCKING_EXIT_CODE = 2
-HOOK_TIMEOUT_SECONDS = 30
+HOOK_TIMEOUT_SECONDS = read_guard_timeout_seconds()
 REBASE_RECOVERY_TEXT = "git rebase --abort"
 BRANCH_RECOVERY_COMMANDS = ("git switch -c", "git branch -m")
 

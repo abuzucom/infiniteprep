@@ -85,12 +85,25 @@ class IndexFixture(unittest.TestCase):
         build_index_tree(self.root)
 
 
-class WriteIndexTest(IndexFixture):
-    """A plain sync run records the current version's digests."""
+class RecordedIndexTest(unittest.TestCase):
+    """A plain sync run records the current version's digests.
+
+    These tests only read the index of one fresh sync run. The class runs
+    sync.py once in setUpClass. Each sync.py run is a child process, so the
+    class then fits its hook coverage shard time limit on slow Windows runners.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        temporary_directory = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(temporary_directory.cleanup)
+        cls.root = Path(temporary_directory.name)
+        build_index_tree(cls.root)
+        cls.sync_result = run_sync(cls.root)
 
     def test_sync_records_the_current_version(self):
-        result = run_sync(self.root)
-        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.sync_result.returncode, 0, self.sync_result.stderr)
         entry = read_index(self.root)["versions"][FIRST_VERSION]
         shared_name = sync.SHARED_FILES[0]
         expected = hashlib.sha256(
@@ -99,7 +112,6 @@ class WriteIndexTest(IndexFixture):
         self.assertEqual(sorted(entry["shared"]), sorted(sync.SHARED_FILES))
 
     def test_sync_records_the_policy_files(self):
-        run_sync(self.root)
         entry = read_index(self.root)["versions"][FIRST_VERSION]
         expected = hashlib.sha256(b"# Policy\n").hexdigest()
         self.assertEqual(entry["policy"]["AGENTS.md"], expected)
@@ -107,9 +119,12 @@ class WriteIndexTest(IndexFixture):
 
     def test_orientation_stub_excluded(self):
         """Every adopter rewrites the orientation file, so it never matches."""
-        run_sync(self.root)
         entry = read_index(self.root)["versions"][FIRST_VERSION]
         self.assertNotIn("docs/project-orientation.md", entry["policy"])
+
+
+class WriteIndexTest(IndexFixture):
+    """A sync run on a changed tree keeps or skips the index as designed."""
 
     def test_new_version_keeps_entry(self):
         run_sync(self.root)
@@ -131,12 +146,31 @@ class WriteIndexTest(IndexFixture):
         self.assertFalse((self.root / INDEX_NAME).exists())
 
 
-class CheckIndexTest(IndexFixture):
-    """--check fails when the index no longer describes the tree."""
+class CheckIndexTest(unittest.TestCase):
+    """--check fails when the index no longer describes the tree.
+
+    Each sync.py run is a child process. The class builds and syncs one tree
+    in setUpClass and copies it for each test. The class then fits its hook
+    coverage shard time limit on slow Windows runners.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        template_directory = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(template_directory.cleanup)
+        cls.template = Path(template_directory.name) / "repo"
+        cls.template.mkdir()
+        build_index_tree(cls.template)
+        result = run_sync(cls.template)
+        if result.returncode != 0:
+            raise RuntimeError(f"sync.py failed in the fixture: {result.stderr}")
 
     def setUp(self):
-        super().setUp()
-        run_sync(self.root)
+        temporary_directory = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary_directory.cleanup)
+        self.root = Path(temporary_directory.name) / "repo"
+        shutil.copytree(self.template, self.root, symlinks=True)
 
     def test_a_current_index_passes(self):
         result = run_sync(self.root, "--check")
@@ -193,9 +227,11 @@ class BackfillHistory:
     """A synthetic tree with two committed versions, built once per test class.
 
     Building the history takes six child processes. Each test class builds one
-    in setUpClass and copies it for each test with copy_into. The test classes
-    inherit only unittest.TestCase. The backfill tests span two classes, so
-    each class runs in its own hook coverage shard within the time limit.
+    in setUpClass. A class whose tests change the tree copies it for each test
+    with copy_into. A class whose tests only read one backfill result uses the
+    template directly. The test classes inherit only unittest.TestCase. The
+    backfill tests span three classes, so each class runs in its own hook
+    coverage shard within the time limit.
     """
 
     def __init__(self, register_cleanup):
@@ -245,24 +281,29 @@ class BackfillHistory:
 
 
 class BackfillIndexTest(unittest.TestCase):
-    """--backfill-digests adds an entry for every version in Git history."""
+    """--backfill-digests adds an entry for every version in Git history.
+
+    Each backfill reads every indexed file at every version through a Git
+    child process. These tests only read the result of one backfill, so the
+    class runs it once in setUpClass. The class then fits its hook coverage
+    shard time limit on slow Windows runners.
+    """
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
         cls.history = BackfillHistory(cls.addClassCleanup)
-
-    def setUp(self):
-        self.root, self.first_shared = self.history.copy_into(self)
+        cls.root = cls.history.template
+        cls.first_shared = json.loads(cls.history.first_shared_text)
+        cls.backfill_result = run_sync(cls.root, "--backfill-digests")
 
     def test_backfill_adds_every_committed_version(self):
-        result = run_sync(self.root, "--backfill-digests")
-        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.backfill_result.returncode, 0,
+                         self.backfill_result.stderr)
         versions = read_index(self.root)["versions"]
         self.assertEqual(sorted(versions), [FIRST_VERSION, SECOND_VERSION])
 
     def test_backfill_revision_policy(self):
-        run_sync(self.root, "--backfill-digests")
         versions = read_index(self.root)["versions"]
         first = hashlib.sha256(b"# Policy\n").hexdigest()
         second = hashlib.sha256(b"# Policy two\n").hexdigest()
@@ -273,7 +314,6 @@ class BackfillIndexTest(unittest.TestCase):
                          versions[FIRST_VERSION]["policy"])
 
     def test_backfill_revision_manifest(self):
-        run_sync(self.root, "--backfill-digests")
         versions = read_index(self.root)["versions"]
         self.assertEqual(
             versions[FIRST_VERSION]["shared"], self.first_shared["shared"])
@@ -303,18 +343,34 @@ class BackfillExistingIndexTest(unittest.TestCase):
         self.assertEqual(versions[FIRST_VERSION], marker)
         self.assertIn(SECOND_VERSION, versions)
 
+    def test_backfill_without_an_index_fails(self):
+        (self.root / INDEX_NAME).unlink()
+        result = run_sync(self.root, "--backfill-digests")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(INDEX_NAME, result.stderr)
+
+
+class RepeatedBackfillTest(unittest.TestCase):
+    """A second --backfill-digests run leaves the index unchanged.
+
+    The test runs two full backfills. Its own class gives it its own hook
+    coverage shard within the time limit on slow Windows runners.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.history = BackfillHistory(cls.addClassCleanup)
+
+    def setUp(self):
+        self.root, _first_shared = self.history.copy_into(self)
+
     def test_backfill_twice_changes_nothing(self):
         run_sync(self.root, "--backfill-digests")
         before = (self.root / INDEX_NAME).read_text(encoding="utf-8")
         run_sync(self.root, "--backfill-digests")
         after = (self.root / INDEX_NAME).read_text(encoding="utf-8")
         self.assertEqual(before, after)
-
-    def test_backfill_without_an_index_fails(self):
-        (self.root / INDEX_NAME).unlink()
-        result = run_sync(self.root, "--backfill-digests")
-        self.assertEqual(result.returncode, 1)
-        self.assertIn(INDEX_NAME, result.stderr)
 
 
 class LiveIndexTest(unittest.TestCase):

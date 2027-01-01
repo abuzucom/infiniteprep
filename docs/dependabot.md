@@ -27,7 +27,7 @@ The configuration groups the patch updates and the minor updates separately for
 each ecosystem. A major update matches no group. Dependabot opens an individual
 pull request for it.
 
-A breaking release therefore cannot block the safe updates that share the same
+A breaking release cannot block the safe updates that share the same
 ecosystem. A reviewer sees the major bump on its own.
 
 ## Why a proposal arrives red

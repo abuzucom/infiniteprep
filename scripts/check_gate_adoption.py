@@ -37,6 +37,9 @@ CLIENT_HOOKS = (
     "hooks/enforce_git_identity.py",
     "hooks/prepare_session_workspace.py",
     f"hooks/{TRANSACTION_HOOK}",
+    # Denies every direct file-tool write to a live gate file.
+    "hooks/enforce_staged_gate_edits.py",
+    "hooks/native_client_gate.py",
     # The command execution gate denies every repository script without its list.
     "hooks/workflow-scripts.txt",
 )
@@ -46,11 +49,14 @@ REQUIRED_CHECKERS = (
     "scripts/check_commit_attribution.py",
     "scripts/check_commit_message.py",
     "scripts/complete_gate_adoption.py",
+    # The transaction runs this verifier before and after every install.
+    "scripts/verify_gate_modules.py",
     "scripts/check_dockerfile_root.py",
     "scripts/check_external_pr_refs.py",
     "scripts/check_git_identity.py",
     "scripts/check_gate_pr_integrity.py",
     "scripts/check_hook_launchers.py",
+    "scripts/check_native_hook_launchers.py",
     "scripts/check_local_paths.py",
     "scripts/check_persist_credentials.py",
     "scripts/check_secrets_heuristic.py",
@@ -79,12 +85,32 @@ SKILL_MODULE = "scripts/_skill_sync.py"
 CHECKER_ROOT = Path(__file__).resolve().parent.parent
 SKILL_ROOTS = ("skills", ".claude/skills", ".agents/skills")
 SKILL_FILE = "SKILL.md"
+# The marker scanner loads from the checker's own tree, like the skill module.
+# A copy shipped without it keeps the generic unreadable finding.
+CONFLICT_MODULE = "scripts/check_conflict_markers.py"
 CONFIG_PATHS = (
     ".claude/settings.json",
     "hooks/claude-code-settings.example.json",
 )
 TRANSACTION_CONFIGS = {
     "claude": (".claude/settings.json", "PreToolUse", "*"),
+    "codex": (".codex/hooks.json", "PreToolUse", "*"),
+    "antigravity": (".agents/hooks.json", "PreToolUse", "*"),
+    "gemini": (".gemini/settings.json", "BeforeTool", ".*"),
+}
+# Clients that expose MCP calls to hooks register the MCP write gate with
+# their own flag. Each matcher selects only MCP tools, so other tool calls
+# start no extra process. Claude registers it through REQUIRED_REGISTRATIONS.
+MCP_GATE_HOOK = "deny_mcp_github_writes.py"
+MCP_GATE_CONFIGS = {
+    "codex": (".codex/hooks.json", "PreToolUse", "^mcp__.*"),
+    "antigravity": (".agents/hooks.json", "PreToolUse", "^(call_mcp_tool|mcp_.+)$"),
+    "gemini": (".gemini/settings.json", "BeforeTool", "^mcp_.*"),
+}
+# The native gate carries the shell, identity, infrastructure, and consent
+# gates to clients whose tool hooks lack Claude's per-tool registrations.
+NATIVE_GATE_HOOK = "native_client_gate.py"
+NATIVE_GATE_CONFIGS = {
     "codex": (".codex/hooks.json", "PreToolUse", "*"),
     "antigravity": (".agents/hooks.json", "PreToolUse", "*"),
     "gemini": (".gemini/settings.json", "BeforeTool", ".*"),
@@ -115,10 +141,12 @@ REQUIRED_REGISTRATIONS = {
         "SessionStart": {SESSION_START_MATCHER},
         "PreToolUse": {EDIT_MATCHER},
     },
+    "enforce_staged_gate_edits.py": {"PreToolUse": {EDIT_MATCHER}},
     "prepare_session_workspace.py": {"SessionStart": {SESSION_START_MATCHER}},
     "reinject_agents_policy.py": {
         "SessionStart": {SESSION_START_MATCHER},
         "SubagentStart": {SUBAGENT_MATCHER},
+        "UserPromptSubmit": {""},
         "Stop": {""},
     },
     "block_destructive_bash.py": {"PreToolUse": {"Bash"}},
@@ -231,15 +259,48 @@ def _sibling_imports(source: str) -> set:
     return {name for name in names if name.startswith("_")}
 
 
+@functools.lru_cache(maxsize=1)
+def _load_conflict_module():
+    """Load the conflict-marker scanner from the checker's own tree, or return None."""
+    path = CHECKER_ROOT / CONFLICT_MODULE
+    if path.is_symlink() or not path.is_file():
+        return None
+    spec = importlib.util.spec_from_file_location("_checker_conflict_markers", path)
+    module = importlib.util.module_from_spec(spec)
+    try:
+        spec.loader.exec_module(module)
+    except (ImportError, OSError, SyntaxError) as error:
+        print(f"{CONFLICT_MODULE} cannot be loaded: {error}", file=sys.stderr)
+        return None
+    if not callable(getattr(module, "check_content", None)):
+        return None
+    return module
+
+
+def _unreadable_hook_finding(name: str, source: str, error: Exception) -> str:
+    """Name conflict markers as the cause of a parse failure when present.
+
+    A merge that wrote markers into a hook needs a merge abort or a human
+    resolution. A plain syntax error needs neither.
+    """
+    module = _load_conflict_module()
+    relative = f"hooks/{name}"
+    if source and module is not None and module.check_content(source, relative):
+        return (f"{relative} holds unresolved merge conflict markers. Abort the "
+                "merge or rebase, or resolve the file outside the agent session")
+    return f"{relative} is unreadable: {error}"
+
+
 def check_hook_imports(root: Path) -> list[str]:
     """Report every sibling module a present gate imports without it."""
     findings = []
     for path in sorted((root / "hooks").glob("*.py")):
+        source = ""
         try:
             source = path.read_text(encoding="utf-8")
             imports = _sibling_imports(source)
         except (OSError, SyntaxError, ValueError) as error:
-            findings.append(f"hooks/{path.name} is unreadable: {error}")
+            findings.append(_unreadable_hook_finding(path.name, source, error))
             continue
         for name in sorted(imports):
             if not (path.parent / f"{name}.py").is_file():
@@ -310,10 +371,10 @@ def _group_commands(group: dict) -> list[str]:
     return commands
 
 
-def check_transaction_registrations(root: Path) -> list[str]:
-    """Require the transaction gate under every adopted client pre-tool event."""
+def _client_registration_findings(root: Path, configs: dict, hook: str) -> list[str]:
+    """Require `hook --client <client>` under each client's event and matcher."""
     findings = []
-    for client, (relative, event, matcher) in TRANSACTION_CONFIGS.items():
+    for client, (relative, event, matcher) in configs.items():
         path = root / relative
         try:
             document = json.loads(path.read_text(encoding="utf-8"))
@@ -321,7 +382,7 @@ def check_transaction_registrations(root: Path) -> list[str]:
             findings.append(f"{client} configuration {relative} is unreadable: {error}")
             continue
         groups = _event_groups_recursive(document, event)
-        expected = f"{TRANSACTION_HOOK} --client {client}"
+        expected = f"{hook} --client {client}"
         registered = any(
             str(group.get("matcher", "")) == matcher
             and any(expected in command for command in _group_commands(group))
@@ -329,10 +390,25 @@ def check_transaction_registrations(root: Path) -> list[str]:
         )
         if not registered:
             findings.append(
-                f"{client} does not register {TRANSACTION_HOOK} under "
+                f"{client} does not register {hook} under "
                 f"{event} with matcher {matcher!r}"
             )
     return findings
+
+
+def check_transaction_registrations(root: Path) -> list[str]:
+    """Require the transaction gate under every adopted client pre-tool event."""
+    return _client_registration_findings(root, TRANSACTION_CONFIGS, TRANSACTION_HOOK)
+
+
+def check_native_gate_registrations(root: Path) -> list[str]:
+    """Require the native gate under every client without per-tool registrations."""
+    return _client_registration_findings(root, NATIVE_GATE_CONFIGS, NATIVE_GATE_HOOK)
+
+
+def check_mcp_gate_registrations(root: Path) -> list[str]:
+    """Require the MCP write gate under every client that exposes MCP calls."""
+    return _client_registration_findings(root, MCP_GATE_CONFIGS, MCP_GATE_HOOK)
 
 
 def _check_document(name: str, document: dict) -> list[str]:
@@ -383,6 +459,8 @@ def main(argv: list) -> int:
     findings += check_hook_imports(root)
     findings += check_registrations(root)
     findings += check_transaction_registrations(root)
+    findings += check_mcp_gate_registrations(root)
+    findings += check_native_gate_registrations(root)
     findings += check_skill_files(root)
     if not options.fast:
         findings += check_skill_content(root)

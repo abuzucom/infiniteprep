@@ -9,6 +9,9 @@ A denial is a policy outcome. It is not a defect.
 
 ## Steps
 
+When the denial names an exact correction command, run it once without
+asking. Report only when that run is denied.
+
 1. Report the gate name, the exact command or tool call, and the message.
 2. Do not retry a variant. Do not offer a gate change.
 3. Ask the human for the next step.

@@ -8,9 +8,12 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from tests.shard_guard_timeout import read_guard_timeout_seconds
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 HOOK_PATH = REPO_ROOT / "hooks" / "enforce_anti_delegation.py"
 BLOCKING_EXIT_CODE = 2
+HOOK_TIMEOUT_SECONDS = read_guard_timeout_seconds()
 DELEGATING_TEXT = "Please run git merge --abort to clear the conflict."
 CLEAN_TEXT = "The merge safety check passed for the target branch."
 
@@ -35,7 +38,7 @@ def run_hook(payload: dict) -> tuple[int, str, str]:
         encoding="utf-8",
         errors="replace",
         check=False,
-        timeout=60,
+        timeout=HOOK_TIMEOUT_SECONDS,
     )
     return result.returncode, result.stdout, result.stderr
 
@@ -131,7 +134,7 @@ class StopEventTest(unittest.TestCase):
             encoding="utf-8",
             errors="replace",
             check=False,
-            timeout=60,
+            timeout=HOOK_TIMEOUT_SECONDS,
         )
         self.assertEqual(result.returncode, BLOCKING_EXIT_CODE)
 
@@ -144,7 +147,7 @@ class StopEventTest(unittest.TestCase):
             encoding="utf-8",
             errors="replace",
             check=False,
-            timeout=60,
+            timeout=HOOK_TIMEOUT_SECONDS,
         )
         self.assertEqual(result.returncode, 0)
         self.assertEqual(result.stdout.strip(), "")

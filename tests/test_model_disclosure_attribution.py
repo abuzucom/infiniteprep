@@ -12,11 +12,12 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from tests.shard_guard_timeout import read_guard_timeout_seconds
 
 ROOT = Path(__file__).resolve().parent.parent
 CHECKER_PATH = ROOT / "scripts" / "check_commit_attribution.py"
 SHA_HEX_LENGTH = 40
-CHECKER_TIMEOUT_SECONDS = 30
+CHECKER_TIMEOUT_SECONDS = read_guard_timeout_seconds()
 
 
 def load_checker():

@@ -59,6 +59,9 @@ STAGE_FIELD_INDEX = 2
 SHORT_SHA_LENGTH = 12
 REGULAR_MODES = {"100644", "100755"}
 OBJECT_ID_PATTERN = re.compile(r"(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})\Z")
+OBJECT_FORMATS = frozenset({"sha1", "sha256"})
+OBJECT_FORMAT_QUERY = "--show-object-format"
+DEFAULT_HASH_VARIABLE = "GIT_DEFAULT_HASH"
 # Git tree entry (mode, object type) pairs. Regular and executable files get
 # scanned. Symlinks and submodules carry no file content to scan.
 TREE_REGULAR_BLOB_TYPES = frozenset({(b"100644", b"blob"), (b"100755", b"blob")})
@@ -725,7 +728,8 @@ def _supports_no_lazy_fetch(repo_root: str) -> bool:
         "warning: this git predates cat-file --no-lazy-fetch (Git 2.45), so "
         "a partial clone may fetch a missing object while scanning. Object "
         "names still verify their content and replacement refs stay "
-        "disabled, so no verdict changes.",
+        "disabled, so no verdict changes. This advisory is not a scan "
+        "failure. Do not report it as a failure.",
         file=sys.stderr)
     return False
 
@@ -1048,6 +1052,41 @@ def _isolated_git_env(repo_root: str, config_root: str) -> dict:
     return env
 
 
+def _parse_object_format(raw: bytes) -> str:
+    """Return the object format name from the format query answer.
+
+    A git without the query echoes the query text back. That git knows only
+    its default format, and an empty name stands for that format.
+    """
+    name = raw.decode("ascii", errors="replace").strip()
+    if name == OBJECT_FORMAT_QUERY:
+        return ""
+    if name not in OBJECT_FORMATS:
+        raise RuntimeError(
+            f"unsupported object format '{_sanitize(name)}'. The tree scan "
+            "reads sha1 and sha256 repositories. Report the format to the "
+            "checker maintainers")
+    return name
+
+
+def _scratch_git_env(repo_root: str, config_root: str) -> dict:
+    """Build the isolated environment for a scratch store of the repository format.
+
+    The scratch store reads the repository's objects through an alternate.
+    One store names its objects by one hash algorithm, so both stores must
+    agree. GIT_DEFAULT_HASH sets the format of the new store. A git that
+    lacks the variable ignores it, and such a git knows one format only. An
+    init option would stop that git with an unknown option error.
+    """
+    env = _isolated_git_env(repo_root, config_root)
+    name = _parse_object_format(
+        _run_immutable_git(repo_root, ["rev-parse", OBJECT_FORMAT_QUERY]))
+    env.pop(DEFAULT_HASH_VARIABLE, None)
+    if name:
+        env[DEFAULT_HASH_VARIABLE] = name
+    return env
+
+
 def _get_tree_attributes(
     paths: list[str], repo_root: str, object_id: str,
 ) -> dict[str, dict[str, str]]:
@@ -1056,7 +1095,7 @@ def _get_tree_attributes(
         return {}
     attributes: dict[str, dict[str, str]] = {}
     with tempfile.TemporaryDirectory() as temp_dir:
-        env = _isolated_git_env(repo_root, temp_dir)
+        env = _scratch_git_env(repo_root, temp_dir)
         init = subprocess.run(
             [_git_executable(repo_root), "--no-pager", "-c", "init.templateDir=", "init",
              "--bare", "--quiet", temp_dir],
