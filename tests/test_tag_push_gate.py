@@ -10,8 +10,10 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "hooks"))
 import _gate_core
 
+from tests.shard_guard_timeout import read_guard_timeout_seconds
+
 BLOCKING_EXIT_CODE = 2
-TIMEOUT_SECONDS = 30
+TIMEOUT_SECONDS = read_guard_timeout_seconds()
 SHELL_HOOKS = (
     ("block_destructive_bash.py", "Bash"),
     ("block_destructive_powershell.py", "PowerShell"),

@@ -13,6 +13,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+from tests.shard_guard_timeout import read_guard_timeout_seconds
 from tests.test_enforce_branch_name import HOOK_PATH, REPO_ROOT
 
 DETACHED_HEAD = "HEAD"
@@ -20,7 +21,7 @@ BLOCKING_EXIT_CODE = 2
 JSON_VERDICT_CLIENTS = ("gemini", "antigravity")
 JSON_VERDICT_EXIT_CODES = (0,)
 NATIVE_VERDICT_EXIT_CODES = (0, BLOCKING_EXIT_CODE)
-HOOK_TIMEOUT_SECONDS = 30
+HOOK_TIMEOUT_SECONDS = read_guard_timeout_seconds()
 # Each fixture owns a repository root, a home directory, and a temporary directory.
 ISOLATED_DIRECTORY_COUNT = 3
 ZERO_OBJECT_ID = "0" * 40

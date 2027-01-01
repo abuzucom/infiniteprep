@@ -35,7 +35,11 @@ DEFAULT_BANNED_MODELS_PATH = Path(__file__).resolve().parent / "banned_models.tx
 MAX_DENYLIST_FILE_BYTES = 64 * 1024
 DENYLIST_NAMES = ("grok", "xai")
 DENYLIST_EMAIL_DOMAINS = ("x.ai",)
-DENYLIST_MODELS = ("deepseekv4flash",)
+DENYLIST_MODELS = ()
+# A dot between digits separates version parts. Keeping it stops v1.10 and
+# v11.0 from collapsing into one name. Every other separator drops out.
+MODEL_NAME_TOKEN = re.compile(r"[a-z]+|\d+(?:\.\d+)*")
+MODEL_PATTERN_TOKEN = re.compile(r"[a-z]+|\d+(?:\.\d+)*|\*")
 
 OBJECT_ID = re.compile(r"^[0-9a-fA-F]{40,64}$")
 MAX_COMMITS = 200
@@ -53,6 +57,24 @@ def _compile_wildcard(pattern: str) -> re.Pattern[str]:
     escaped = re.escape(pattern)
     regex_str = "^" + escaped.replace(r"\*", ".*") + "$"
     return re.compile(regex_str, re.IGNORECASE)
+
+
+def normalize_model_name(text: str) -> str:
+    """Return a lowercase model name with separators removed.
+
+    A dot between two digits stays, so distinct versions stay distinct.
+    """
+    return "".join(MODEL_NAME_TOKEN.findall(text.strip().lower()))
+
+
+def _normalize_model_pattern(text: str) -> str:
+    """Return a normalized wildcard pattern that keeps each `*`."""
+    return "".join(MODEL_PATTERN_TOKEN.findall(text.strip().lower()))
+
+
+def _is_provenance_entry(model: str) -> bool:
+    """Return True for an xAI or Grok entry, which bans by name and provenance."""
+    return any(term in model for term in DENYLIST_NAMES)
 
 
 def load_banned_models(
@@ -85,11 +107,11 @@ def load_banned_models(
         if not cleaned or cleaned.startswith("#"):
             continue
         if "*" in cleaned:
-            norm_pattern = re.sub(r"[^a-z0-9*]", "", cleaned.lower())
+            norm_pattern = _normalize_model_pattern(cleaned)
             if norm_pattern:
                 wildcard_patterns.append(_compile_wildcard(norm_pattern))
         else:
-            norm_term = re.sub(r"[^a-z0-9]", "", cleaned.lower())
+            norm_term = normalize_model_name(cleaned)
             if norm_term:
                 exact_bans.add(norm_term)
     return exact_bans, wildcard_patterns
@@ -104,10 +126,9 @@ def _matches_denylist(
     is_disclosure: bool = False,
 ) -> bool:
     """Return True if an author, committer, or model disclosure names a banned agent."""
-    name_lower = name.strip().lower()
-    local_part = email.strip().lower().split("@", 1)[0]
-    normalized_name = re.sub(r"[^a-z0-9]", "", name_lower)
-    normalized_local = re.sub(r"[^a-z0-9]", "", local_part)
+    local_part = email.strip().split("@", 1)[0]
+    normalized_name = normalize_model_name(name)
+    normalized_local = normalize_model_name(local_part)
     for term in DENYLIST_NAMES:
         if term in normalized_name or term in normalized_local:
             return True
@@ -119,8 +140,13 @@ def _matches_denylist(
         return True
     active_exact = DENYLIST_MODELS if exact_bans is None else exact_bans
     if is_disclosure:
+        # xAI and Grok entries ban by provenance and match anywhere in the name.
+        # Every other entry bans one exact model version and type.
         for model in active_exact:
-            if model in normalized_name or model in normalized_local:
+            if _is_provenance_entry(model):
+                if model in normalized_name or model in normalized_local:
+                    return True
+            elif model in (normalized_name, normalized_local):
                 return True
         if wildcards:
             for pattern in wildcards:

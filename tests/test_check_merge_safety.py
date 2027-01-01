@@ -12,6 +12,13 @@ sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
 import check_merge_safety as checker
 
+try:
+    from tests.shard_guard_timeout import read_guard_timeout_seconds
+except ImportError:
+    from shard_guard_timeout import read_guard_timeout_seconds
+
+GIT_TIMEOUT_SECONDS = read_guard_timeout_seconds()
+
 
 class MergeSafetyFixture:
     """Build one fixture repository and run the checks against it."""
@@ -36,7 +43,7 @@ class MergeSafetyFixture:
             encoding="utf-8",
             errors="replace",
             check=False,
-            timeout=30,
+            timeout=GIT_TIMEOUT_SECONDS,
         )
         if result.returncode != 0:
             self.fail(f"git {args[0]} failed: {result.stderr.strip()}")

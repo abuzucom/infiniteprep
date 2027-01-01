@@ -1,6 +1,5 @@
 name: AGENTS.md Compliance
 
-# The checks run before merge. A push to main does not run them.
 on:
   pull_request:
     # No branch filter. A filter cannot read hooks/primary-branch.txt. Gate

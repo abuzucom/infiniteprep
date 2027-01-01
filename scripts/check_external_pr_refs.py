@@ -37,10 +37,15 @@ REMOTE_PARTS = re.compile(
 # GitHub posts a cross-reference event on the target of an autolinked
 # reference. A code span suppresses the autolink, so masked text never
 # reaches these patterns. Both patterns stay linear and avoid nested
-# quantifiers.
+# quantifiers. A commit reference spans an abbreviated ID through a full
+# SHA-256 ID of 64 hexadecimal characters.
+MIN_COMMIT_REFERENCE_LENGTH = 7
+MAX_COMMIT_REFERENCE_LENGTH = 64
 SHORT_REFERENCE = re.compile(
     r"(?<![\w./-])([A-Za-z0-9][\w.-]*)/([\w.-]+?)"
-    r"(?:#\d+(?![\w-])|@[0-9a-fA-F]{7,40}(?![0-9A-Za-z-]))"
+    r"(?:#\d+(?![\w-])|@[0-9a-fA-F]"
+    rf"{{{MIN_COMMIT_REFERENCE_LENGTH},{MAX_COMMIT_REFERENCE_LENGTH}}}"
+    r"(?![0-9A-Za-z-]))"
 )
 RESOURCE_URL = re.compile(
     r"https?://(?:www\.)?github\.com/([\w.-]+)/([\w.-]+)"

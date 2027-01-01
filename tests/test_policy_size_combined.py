@@ -57,6 +57,11 @@ class CombinedPolicySizeTests(unittest.TestCase):
         self.addCleanup(self.temporary_directory.cleanup)
         self.root = Path(self.temporary_directory.name)
 
+    def supporting_bytes_over_limit(self) -> int:
+        """Return a supporting file size that pushes the fixture past the combined limit."""
+        self.assertTrue(sync.ADOPTER_POLICY_FILES, "sync.ADOPTER_POLICY_FILES lists no files")
+        return COMBINED_LIMIT // len(sync.ADOPTER_POLICY_FILES)
+
     def test_combined_size_matches_sync_assembly(self):
         report = check_policy_size.measure_policy(ROOT / "AGENTS.md")
         assembled = report["targets"][1]
@@ -75,7 +80,7 @@ class CombinedPolicySizeTests(unittest.TestCase):
             check_policy_size.find_combined_violations(self.root), [])
 
     def test_combined_over_limit_fails(self):
-        supporting = COMBINED_LIMIT // len(sync.ADOPTER_POLICY_FILES)
+        supporting = self.supporting_bytes_over_limit()
         _write_fixture(self.root, AGENTS_FIXTURE_BYTES, supporting)
         total = _compute_combined_size(AGENTS_FIXTURE_BYTES, supporting)
         violations = check_policy_size.find_combined_violations(self.root)
@@ -90,7 +95,7 @@ class CombinedPolicySizeTests(unittest.TestCase):
         self.assertTrue(any("cannot assemble" in item for item in violations))
 
     def test_failure_output_carries_agent_directive(self):
-        supporting = COMBINED_LIMIT // len(sync.ADOPTER_POLICY_FILES)
+        supporting = self.supporting_bytes_over_limit()
         _write_fixture(self.root, AGENTS_FIXTURE_BYTES, supporting)
         exit_code, _, stderr = _run_main([str(self.root / "AGENTS.md")])
         self.assertEqual(exit_code, 1)
@@ -133,7 +138,7 @@ class CombinedPolicySizeTests(unittest.TestCase):
         ])
 
     def test_json_report_over_limit(self):
-        supporting = COMBINED_LIMIT // len(sync.ADOPTER_POLICY_FILES)
+        supporting = self.supporting_bytes_over_limit()
         _write_fixture(self.root, AGENTS_FIXTURE_BYTES, supporting)
         exit_code, stdout, _ = _run_main(
             [str(self.root / "AGENTS.md"), "--json"])

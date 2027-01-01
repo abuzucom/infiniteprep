@@ -61,6 +61,16 @@
               "claude"
             ],
             "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "python",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/hooks/reinject_agents_policy.py",
+              "--client",
+              "claude"
+            ],
+            "timeout": 30
           }
         ]
       }
@@ -203,7 +213,8 @@
               "--client",
               "claude"
             ],
-            "timeout": 30
+            "timeout": 30,
+            "onFailure": "block"
           },
           {
             "type": "command",
@@ -213,7 +224,8 @@
               "--client",
               "claude"
             ],
-            "timeout": 30
+            "timeout": 30,
+            "onFailure": "block"
           }
         ]
       },
@@ -226,7 +238,8 @@
             "args": [
               "${CLAUDE_PROJECT_DIR}/hooks/block_infrastructure_access.py"
             ],
-            "timeout": 30
+            "timeout": 30,
+            "onFailure": "block"
           }
         ]
       },
@@ -239,7 +252,8 @@
             "args": [
               "${CLAUDE_PROJECT_DIR}/hooks/block_destructive_bash.py"
             ],
-            "timeout": 30
+            "timeout": 30,
+            "onFailure": "block"
           },
           {
             "type": "command",
@@ -247,7 +261,8 @@
             "args": [
               "${CLAUDE_PROJECT_DIR}/hooks/enforce_git_identity.py"
             ],
-            "timeout": 30
+            "timeout": 30,
+            "onFailure": "block"
           }
         ]
       },
@@ -258,9 +273,19 @@
             "type": "command",
             "command": "python",
             "args": [
+              "${CLAUDE_PROJECT_DIR}/hooks/enforce_staged_gate_edits.py"
+            ],
+            "timeout": 30,
+            "onFailure": "block"
+          },
+          {
+            "type": "command",
+            "command": "python",
+            "args": [
               "${CLAUDE_PROJECT_DIR}/hooks/require_consent.py"
             ],
-            "timeout": 30
+            "timeout": 30,
+            "onFailure": "block"
           }
         ]
       },
@@ -273,7 +298,8 @@
             "args": [
               "${CLAUDE_PROJECT_DIR}/hooks/block_destructive_powershell.py"
             ],
-            "timeout": 30
+            "timeout": 30,
+            "onFailure": "block"
           }
         ]
       },
@@ -286,7 +312,8 @@
             "args": [
               "${CLAUDE_PROJECT_DIR}/hooks/enforce_pr_base.py"
             ],
-            "timeout": 30
+            "timeout": 30,
+            "onFailure": "block"
           },
           {
             "type": "command",
@@ -294,7 +321,8 @@
             "args": [
               "${CLAUDE_PROJECT_DIR}/hooks/deny_mcp_github_writes.py"
             ],
-            "timeout": 30
+            "timeout": 30,
+            "onFailure": "block"
           }
         ]
       },
@@ -307,7 +335,8 @@
             "args": [
               "${CLAUDE_PROJECT_DIR}/hooks/enforce_single_question.py"
             ],
-            "timeout": 30
+            "timeout": 30,
+            "onFailure": "block"
           }
         ]
       },
@@ -320,7 +349,74 @@
             "args": [
               "${CLAUDE_PROJECT_DIR}/hooks/block_destructive_cmd.py"
             ],
-            "timeout": 30
+            "timeout": 30,
+            "onFailure": "block"
+          }
+        ]
+      }
+    ],
+    "PreSkillShellCommand": [
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/hooks/enforce_gate_adoption.py",
+              "--client",
+              "claude"
+            ],
+            "timeout": 30,
+            "onFailure": "block"
+          },
+          {
+            "type": "command",
+            "command": "python",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/hooks/enforce_branch_name.py",
+              "--client",
+              "claude"
+            ],
+            "timeout": 30,
+            "onFailure": "block"
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/hooks/block_destructive_bash.py"
+            ],
+            "timeout": 30,
+            "onFailure": "block"
+          },
+          {
+            "type": "command",
+            "command": "python",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/hooks/enforce_git_identity.py"
+            ],
+            "timeout": 30,
+            "onFailure": "block"
+          }
+        ]
+      },
+      {
+        "matcher": "PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/hooks/block_destructive_powershell.py"
+            ],
+            "timeout": 30,
+            "onFailure": "block"
           }
         ]
       }

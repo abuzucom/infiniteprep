@@ -1,68 +1,45 @@
 # Template drift
 
-Source template: `abuzucom/agents` at commit `4797f14` (v2.46.0).
-
-The previous template revision was `88f58b5`. A three-way apply of the
-template changes between the two revisions carried the local differences
-below forward.
+This file records local differences from the `abuzucom/agents` template.
+The template revision is `122dbc77eb2f087285ae5fbed471e8c2a13a8ca0` (v2.92.0).
 
 ## Taken
 
-- `AGENTS.md` and the eight generated tool copies.
-- `docs/agent-policy/` except `source-orientation.md`.
-- Every file under `hooks/` and the client settings under `.claude/`,
-  `.codex/`, `.gemini/`, and `.agents/`.
-- Every checker under `scripts/`.
-- The agents test suites under `tests/`.
-- `shared-files.json`, `policy-digests.json`, `hook-coverage-baseline.json`,
-  `tools/hook-trace/`, `Makefile`, `requirements-checkers.txt`,
-  `.pre-commit-config.yaml`, `.claudeignore`, `.editorconfig`,
-  `.local-path-allowlist`, and `plan/HANDOFF.md.example`.
-- The skills under `skills/`, `.claude/skills/`, and `.agents/skills/`, and
-  `docs/enforcement-matrix.md`.
-- The workflows `agents-compliance.yml`, `agents-md-compliance.yml`,
-  `sync-check.yml`, `immutable-conflict-check.yml`, `gate-integrity.yml`, and
-  `policy-size-report.yml`.
-- `CONTRIBUTING.md` and `SECURITY.md` from the template examples.
-  - `SECURITY.md` diverges from the template. The file drops the agent policy
-    security section, names the supported builds, and adds an application
-    security section. `docs/template-drift.md` records the divergence.
-  - `docs/agent-policy/security.md` diverges from the template. The
-    vulnerability reporting reference names `SECURITY.md` instead of
-    `SECURITY.md.example`.
-- `.github/PULL_REQUEST_TEMPLATE.md` and `.github/ISSUE_TEMPLATE.md`.
+Everything that the sections below do not list. That includes the policy with
+its copies, `scripts/`, `hooks/`, `skills/`, `tests/`, `broker/`,
+`integrations/pi/`, the client settings, and five policy workflows.
 
 ## Declined
 
-- `README.md`, `CHANGELOG.md`, `LICENSE`, `DRIFT.md`, and `adopters/`.
-  These files belong to the source repository.
-- `.github/FUNDING.yml`, `.github/workflows/release.yml`,
-  `scripts/release.py`, and the `tests/test_release_*.py` modules. These
-  files release the source repository. InfinitePrep releases through
-  `build-packages.yml` and `packaging/release.py`.
-- The template `quality-review-pr.yml` and
-  `tests/test_quality_review_wiring.py`, plus
-  `tests/test_review_adapter_portable.py` and
-  `tests/test_review_response_narration.py`. InfinitePrep keeps its own review
-  callers.
-- `tests/test_policy_marker_names.py`. It reads
-  `docs/agent-policy/source-orientation.md`. Only the source repository holds
-  that file.
-- `tests/test_scan_and_hash_wiring.py`. It counts the checker installs of the
-  template workflow layout. `ci.yml` and `os-tests.yml` install the checkers
-  without `--only-binary :all:` and `--require-hashes`.
-- `SECURITY.md.example` and `CONTRIBUTING.md.example` changes. The
-  InfinitePrep `SECURITY.md` and `CONTRIBUTING.md` diverge from the examples.
-- `ci/`, the template `security-review-pr.yml`,
-  `scripts/check_pr_review_response.py`,
-  `tests/test_check_pr_review_response.py`, and
-  `tests/test_security_review_wiring.py`. InfinitePrep keeps its own
-  `abuzucom/agents-personas` callers. `tests/test_review_wiring.py` asserts
-  the caller pins.
-- `docs/pr-review.md` and `docs/gate-threat-model.md`. InfinitePrep keeps its
-  own review document.
+- `release.yml`, `scripts/release.py`, and
+  `hooks/workflow-scripts.local.txt`. These files serve the source repository.
+- `docs/agent-policy/source-orientation.md`, `docs/gate-threat-model.md`,
+  `docs/review-read-check-coverage.md`, `docs/codeql-triage.md`,
+  `policy-digests.json`, `DRIFT.md`, and `adopters/`.
+- `LICENSE`, `SECURITY.md`, `CHANGELOG.md`, `README.md`, and the `.github`
+  templates as copies. A license needs its own decision.
+- The test modules that read a declined file: `test_release_*`,
+  `test_policy_size_report_*`,
+  `test_policy_marker_names`, and `test_source_publishing_scripts`.
 
-## Expected differences
+## Current drift
+
+- `Makefile`, `sync-check.yml`, and `scripts/check_agent_prose_gate.py` name
+  the prose files of this repository.
+- `.gitattributes`, `.claudeignore`, `.editorconfig`, and `.gitignore` hold
+  the local entries after the template entries.
+- `hook-coverage-baseline.json` is the template file. The tool refuses to
+  write a baseline as root.
+- The review callers, the manifest, and the matching tests stay local. The callers pin
+  `abuzucom/agents-personas` 1.20.8.
+- `hooks/workflow-scripts.local.txt` holds the eight InfinitePrep script entries.
+- `docs/repository-guide.md` holds the project sections that earlier
+  versions of `AGENTS.md` or the orientation carried.
+
+## Records from earlier updates
+
+These records predate v2.92.0. Git history holds the full earlier file.
+The release replaced every template file that these records call changed.
 
 - `Makefile` and `sync-check.yml` list InfinitePrep prose files. The
   `check_anti_delegation.py` step in `sync-check.yml` reads the same list.

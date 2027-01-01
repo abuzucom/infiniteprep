@@ -43,6 +43,7 @@ allow scripts/check_changelog.py
 allow scripts/check_changelog.py --staged
 allow scripts/check_changelog.py --base <revision> --head <revision>
 allow scripts/check_commit_message.py --base <revision> --head <revision>
+consent-read scripts/check_compaction_disclosure.py --expected <path> --disclosure <path>
 allow scripts/check_test_names.py --base <revision> --head <revision>
 allow scripts/check_test_names.py --all
 allow scripts/check_conflict_markers.py
@@ -53,6 +54,9 @@ allow scripts/check_external_pr_refs.py
 allow scripts/check_external_pr_refs.py --unpushed
 allow scripts/check_external_pr_refs.py --base <revision> --head <revision>
 allow scripts/check_gate_adoption.py
+consent-write scripts/complete_gate_adoption.py --candidate <path>
+consent-write scripts/complete_gate_adoption.py --prepare <path>
+allow scripts/verify_gate_modules.py --root <path>
 allow scripts/check_git_identity.py --strict
 allow scripts/check_git_identity.py --strict --unpushed
 allow scripts/check_git_identity.py --advise
@@ -66,7 +70,10 @@ allow scripts/check_local_paths.py --report
 allow scripts/check_merge_safety.py <revision>
 allow scripts/check_merge_safety.py <revision> --root <path>
 consent-read scripts/check_merge_safety.py <revision> --run-tests
+consent-write scripts/merge_checked.py <revision> --message-file <path>
+consent-write scripts/merge_checked.py <revision> --message-file <path> --resolution-file <path>
 allow scripts/check_persist_credentials.py <paths>
+consent-read scripts/check_pi_extension_pin.py
 allow scripts/check_policy_size.py
 allow scripts/check_policy_size.py --json
 allow scripts/check_policy_size.py --render-markdown <path>
@@ -77,11 +84,7 @@ allow scripts/check_test_first.py --base <revision> --head <revision>
 allow scripts/check_us_spelling.py <paths>
 allow scripts/check_weak_hashing.py <paths>
 allow scripts/lint_style.py
-allow scripts/check_action_versions.py
-allow scripts/classify_changed_paths.py --base <revision> --head <revision>
-consent-read packaging/release.py check-tag <revision>
-consent-read packaging/release.py check-assets <path> <revision>
-consent-read packaging/release.py check-assets <path> <revision> --require-bundles
-consent-read packaging/check_bundle.py <path> <path>
-consent-write packaging/release.py checksums <path>
-consent-write packaging/release.py notes <revision> <path>
+allow scripts/plan_template_upgrade.py --base <revision>
+allow scripts/plan_template_upgrade.py --base <revision> --message <path>
+allow scripts/plan_template_upgrade.py --base <revision> --codeql-config <path>
+allow scripts/plan_template_upgrade.py --base <revision> --codeql-config <path> --message <path>

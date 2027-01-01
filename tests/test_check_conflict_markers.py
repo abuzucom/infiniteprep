@@ -709,7 +709,7 @@ class WiringTest(unittest.TestCase):
         for job_id, block in _workflow_jobs(content).items():
             with self.subTest(job=job_id):
                 match = re.search(
-                    r"^    permissions:\n((?:      [^\n]+\n?)+)",
+                    r"^    permissions:\n((?:      [^\n]+(?:\n|\Z))+)",
                     block,
                     re.MULTILINE,
                 )

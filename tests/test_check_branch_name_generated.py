@@ -6,10 +6,11 @@ import unittest
 from pathlib import Path
 
 from scripts import check_branch_name
+from tests.shard_guard_timeout import read_guard_timeout_seconds
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 CHECKER_PATH = REPO_ROOT / "scripts" / "check_branch_name.py"
-TIMEOUT_SECONDS = 30
+TIMEOUT_SECONDS = read_guard_timeout_seconds()
 GENERATED_MESSAGE = "uses a generated adjective-surname-suffix name"
 
 

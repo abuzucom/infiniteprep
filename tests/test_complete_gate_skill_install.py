@@ -55,9 +55,9 @@ class CompleteGateSkillInstallTest(unittest.TestCase):
                 source.write_text("skill\n", encoding="utf-8")
             with self.assertRaises(ValueError):
                 self.script._install_paths(root, candidate, paths, fail_validation)
-            remaining = sorted(
-                entry.name for entry in root.iterdir()
-                if not entry.name.startswith(".gate-adoption-"))
+            # The transaction backup and every temporary copy belong to the
+            # transaction, so a rolled-back install leaves the root empty.
+            remaining = sorted(entry.name for entry in root.iterdir())
         self.assertEqual(remaining, [])
 
     def test_failed_install_keeps_existing_directory(self) -> None:

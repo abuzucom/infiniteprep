@@ -11,9 +11,11 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "hooks"))
 import _gate_core
 
+from tests.shard_guard_timeout import read_guard_timeout_seconds
+
 FIXTURE_OBJECT_ID = "0123456789abcdef0123456789abcdef01234567"
 BLOCKING_EXIT_CODE = 2
-TIMEOUT_SECONDS = 30
+TIMEOUT_SECONDS = read_guard_timeout_seconds()
 
 
 def build_repository(root: Path) -> Path:
@@ -78,8 +80,8 @@ class LocalTagResolutionTest(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertEqual(decide(command, self.root)[0], "ask")
 
-    def test_mirror_keeps_asking(self):
-        self.assertEqual(decide("git push --mirror origin", self.root)[0], "ask")
+    def test_mirror_push_denies(self):
+        self.assertEqual(decide("git push --mirror origin", self.root)[0], "deny")
 
     def test_dash_c_repository_tags(self):
         outside = self.root / "outside"

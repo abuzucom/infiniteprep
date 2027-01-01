@@ -66,6 +66,9 @@ SHARED_FILES = [
     "hooks/_trust.py",
     "hooks/enforce_pr_base.py",
     "hooks/deny_mcp_github_writes.py",
+    "hooks/native_client_gate.py",
+    "hooks/pi_client_gate.py",
+    "hooks/enforce_staged_gate_edits.py",
     "hooks/enforce_single_question.py",
     "hooks/detect_prose_options.py",
     "hooks/_test_runners.py",
@@ -75,9 +78,12 @@ SHARED_FILES = [
     "scripts/delete_zone_path.py",
     "scripts/check_gate_adoption.py",
     "scripts/complete_gate_adoption.py",
+    "scripts/verify_gate_modules.py",
     "scripts/check_gate_pr_integrity.py",
     "scripts/check_hook_launchers.py",
+    "scripts/check_native_hook_launchers.py",
     "scripts/check_local_paths.py",
+    "scripts/merge_checked.py",
     "tests/gate_corpus.py",
     "tests/json_line_worker.py",
     "tests/json_line_worker_child.py",
@@ -88,11 +94,33 @@ SHARED_FILES = [
     "tests/test_complete_gate_adoption.py",
     "tests/test_check_hook_launchers.py",
     "tests/test_check_local_paths.py",
+    "tests/test_conflict_preview_clients.py",
+    "tests/test_conflict_preview_failures.py",
+    "tests/test_conflict_preview_gate.py",
+    "tests/test_conflict_preview_parity.py",
+    "tests/test_conflict_preview_reach.py",
+    "tests/test_conflict_preview_review.py",
+    "tests/test_merge_checked.py",
+    "tests/test_merge_resolution_guards.py",
+    "tests/test_conflict_preview_process.py",
+    "tests/test_merge_checked_output.py",
+    "tests/test_merge_checked_platform.py",
+    "tests/test_merge_checked_review.py",
+    "tests/test_merge_checked_start.py",
+    "tests/test_merge_checked_swap.py",
+    "tests/test_merge_checked_traversal.py",
+    "tests/test_preview_merge_conflicts.py",
     "tests/test_check_gate_pr_integrity.py",
+    "tests/test_gate_approval_timeline_required.py",
+    "tests/test_gate_pr_local_paths.py",
+    "tests/test_gate_pr_local_paths_bounds.py",
     "tests/test_enforce_gate_adoption.py",
     "tests/test_gate_adoption_transaction.py",
+    "tests/test_gate_transaction_hardening.py",
+    "tests/test_staged_gate_edits.py",
     "tests/test_platform_policy.py",
     "docs/enforcement-matrix.md",
+    "docs/gate-internals.md",
     "scripts/_skill_sync.py",
     "scripts/check_forbidden_paths.py",
     "scripts/check_handoff_content.py",
@@ -123,6 +151,23 @@ SHARED_FILES = [
     "tests/test_deletion_zones.py",
     "tests/test_gemini_command_quoting.py",
     "tests/test_deny_mcp_github_writes.py",
+    "tests/test_deny_mcp_unlisted_actions.py",
+    "tests/test_deny_mcp_empty_action.py",
+    "tests/test_deny_mcp_destructive_verbs.py",
+    "tests/test_mcp_gate_registration.py",
+    "tests/test_native_client_gate.py",
+    "tests/test_native_gate_aliases.py",
+    "tests/test_native_gate_boundaries.py",
+    "tests/test_native_gate_deadline.py",
+    "tests/test_native_gate_mcp_matchers.py",
+    "tests/test_native_gate_nesting.py",
+    "tests/test_native_gate_registration.py",
+    "tests/test_native_isolated_launchers.py",
+    "tests/test_native_launcher_check.py",
+    "tests/test_native_launcher_containment.py",
+    "tests/test_native_launcher_quoting.py",
+    "tests/test_native_launcher_roots.py",
+    "tests/test_native_launcher_wiring.py",
     "tests/test_enforce_single_question.py",
     "tests/test_detect_prose_options.py",
     "tests/test_question_hook_wiring.py",
@@ -156,6 +201,8 @@ SUPPORTING_POLICY_FILES = ADOPTER_POLICY_FILES
 # and shared gate files. Only the source repository holds one. Adopters copy
 # this script without it, so every index step skips when the file is absent.
 DIGEST_INDEX = "policy-digests.json"
+POLICY_SIZE_COMMAND = "python scripts/check_policy_size.py"
+POLICY_SIZE_REASON = "exceeds the policy size limit"
 CHANGELOG = "CHANGELOG.md"
 POLICY_DIRECTORY = "docs/agent-policy"
 # Every adopter rewrites the orientation file, so its digest never matches.
@@ -163,7 +210,7 @@ UNINDEXED_POLICY_FILES = frozenset(
     ("docs/project-orientation.md",) + SOURCE_ONLY_POLICY_FILES)
 VERSION_HEADING = re.compile(r"^## \[(\d+\.\d+\.\d+)\]")
 DIGEST_PATTERN = re.compile(r"^[0-9a-f]{64}$")
-REVISION_PATTERN = re.compile(r"^[0-9a-f]{40}$")
+REVISION_PATTERN = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
 GIT_TIMEOUT_SECONDS = 60
 
 
@@ -299,7 +346,11 @@ def _directory_state(path: Path) -> tuple:
 
 
 def _regular_state(path: Path) -> tuple:
-    """Return state for a regular, non-symlink file found with lstat."""
+    """Return state for a regular, non-symlink file found with lstat.
+
+    Size and mtime miss an equal-size rewrite inside one mtime tick. The
+    SHA-256 content digest catches that rewrite.
+    """
     details = path.lstat()
     if not stat.S_ISREG(details.st_mode):
         raise ValueError("path is not a regular file")
@@ -308,6 +359,7 @@ def _regular_state(path: Path) -> tuple:
         details.st_ino,
         details.st_size,
         details.st_mtime_ns,
+        hashlib.sha256(path.read_bytes()).hexdigest(),
     )
 
 
@@ -417,6 +469,33 @@ def _atomic_copy(root: Path, source: Path, target: Path) -> None:
         temp_path.unlink(missing_ok=True)
 
 
+def describe_sync_error(error: Exception) -> str:
+    """Return a one-line failure reason without file system paths.
+
+    OSError text can carry an absolute path with a local account name, so
+    only its strerror is reported.
+    """
+    if isinstance(error, OSError):
+        reason = error.strerror or type(error).__name__
+    else:
+        reason = str(error) or type(error).__name__
+    return " ".join(reason.split())
+
+
+def _report_policy_assembly(root: Path, names: list) -> bool:
+    """Return whether the policy assembles, printing the reason when it does not."""
+    try:
+        policy_bytes(root)
+    except (OSError, RuntimeError, ValueError) as error:
+        reason = describe_sync_error(error)
+        print(f"error: cannot assemble {SOURCE} with its supporting policy for "
+              f"{', '.join(names)}: {reason}", file=sys.stderr)
+        if POLICY_SIZE_REASON in reason:
+            print(f"run: {POLICY_SIZE_COMMAND} to see each file's size", file=sys.stderr)
+        return False
+    return True
+
+
 def sync_copies(check_only: bool) -> int:
     """Copy SOURCE over each target, or with --check report stale targets.
 
@@ -424,6 +503,7 @@ def sync_copies(check_only: bool) -> int:
     """
     targets = []
     stale = []
+    name = SOURCE
     try:
         root = Path(__file__).resolve().parent.parent
         source, _ = _inspect_source(root)
@@ -432,8 +512,11 @@ def sync_copies(check_only: bool) -> int:
             targets.append((name, target))
             if not files_match(source, target):
                 stale.append(name)
-    except (OSError, RuntimeError, ValueError):
-        print("error: unsafe or inaccessible sync path", file=sys.stderr)
+    except (OSError, RuntimeError, ValueError) as error:
+        print(f"error: unsafe or inaccessible sync path {name}: "
+              f"{describe_sync_error(error)}", file=sys.stderr)
+        return 1
+    if not _report_policy_assembly(root, stale or [name for name, _ in targets]):
         return 1
 
     if check_only:
@@ -450,8 +533,9 @@ def sync_copies(check_only: bool) -> int:
                 continue
             _atomic_copy(root, source, target)
             print(f"synced {name}")
-    except (OSError, RuntimeError, ValueError):
-        print("error: sync copy failed", file=sys.stderr)
+    except (OSError, RuntimeError, ValueError) as error:
+        print(f"error: sync copy failed for {name}: {describe_sync_error(error)}",
+              file=sys.stderr)
         return 1
     if not stale:
         print("all copies already in sync")

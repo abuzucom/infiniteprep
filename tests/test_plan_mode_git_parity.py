@@ -15,10 +15,11 @@ from pathlib import Path
 
 from tests.test_gate_parity import (BASH_HOOK, CMD_HOOK, POWERSHELL_HOOK, _decision,
                                     bash, cmd, powershell)
+from tests.shard_guard_timeout import read_guard_timeout_seconds
 
 PLAN_MODE = "plan"
 DEFAULT_MODE = "default"
-HOOK_TIMEOUT_SECONDS = 30
+HOOK_TIMEOUT_SECONDS = read_guard_timeout_seconds()
 # Subcommands that run a helper program through a transport, a filter, or
 # a help viewer.
 GIT_HELPER_COMMANDS = (

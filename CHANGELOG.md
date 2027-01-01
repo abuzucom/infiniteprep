@@ -5,7 +5,7 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.116.0] (2027-01-01)
+## [0.117.0] (2027-01-01)
 
 ### Added
 
@@ -28,7 +28,11 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- The version advances from 0.114.0 to 0.115.2 and then 0.116.0 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+- Adopt `abuzucom/agents` v2.92.0. The set covers the policy, its copies,
+  the hooks, the checkers, the skills, the policy tests, and five workflows.
+  `docs/template-drift.md` lists the local differences.
+- Keep the `abuzucom/agents-personas` 1.20.8 pin of the review callers.
+- The version advances from 0.114.0 to 0.115.2, 0.116.0, and then 0.117.0 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
 
 ### Fixed
 
@@ -732,7 +736,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   - The Warnings section reads Issues. An empty list reads "No issues.".
   - The header shows the file name. A file without tag support adds "(can't save tags to this file)".
   - The Changes columns read Now, Suggested, Source, and New value. The Source cell reads such as "acoustid, 88% match".
-  - Candidate rows read such as "A - T (Original), Label CAT1. From discogs, 91% match". Analysis rows read such as "Detected: 128 BPM, key 8A".
+  - Candidate rows read such as `A - T (Original), Label CAT1. From discogs, 91% match`. Analysis rows read such as "Detected: 128 BPM, key 8A".
   - Buttons read Play, Load paused, and Lock field. With no track picked, the panel says "Pick a track to see its details."
   - The player reads "No track loaded". Its playback and waveform failures use plain sentences and keep the reason.
   - The binary tag summary in Other tags stays, since the tag reader stores binary frames in that form.

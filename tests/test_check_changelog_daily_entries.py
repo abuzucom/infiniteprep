@@ -309,10 +309,13 @@ class ProcessTimezoneTest(unittest.TestCase):
         local_date, offset_seconds = _probe_zone(zone_spec)
         if os.name != "nt":
             self.assertIn(offset_seconds, allowed_offsets)
-        self._assert_staged_verdict(zone_spec, _utc_today())
-        self._assert_range_verdict(zone_spec, _utc_today())
-        self._assert_staged_verdict(zone_spec, local_date)
-        self._assert_range_verdict(zone_spec, local_date)
+        utc_date = _utc_today()
+        self._assert_staged_verdict(zone_spec, utc_date)
+        self._assert_range_verdict(zone_spec, utc_date)
+        # A zone whose local date equals the UTC date repeats the checks above exactly.
+        if local_date != utc_date:
+            self._assert_staged_verdict(zone_spec, local_date)
+            self._assert_range_verdict(zone_spec, local_date)
 
     def _assert_staged_verdict(self, zone_spec: str, entry_date: date):
         """Stage an entry dated entry_date and check the staged verdict."""

@@ -4,9 +4,19 @@
 #   make test PYTHON=py
 PYTHON ?= python3
 
-PROSE_FILES = AGENTS.md README.md CHANGELOG.md \
-	docs/code-scanning.md docs/dependabot.md docs/project-orientation.md \
-	docs/template-drift.md plan/HANDOFF.md.example SECURITY.md CONTRIBUTING.md
+PROSE_FILES = AGENTS.md \
+	README.md \
+	CHANGELOG.md \
+	docs/template-drift.md \
+	docs/project-orientation.md \
+	docs/repository-guide.md \
+	docs/code-scanning.md \
+	docs/dependabot.md \
+	plan/HANDOFF.md.example \
+	SECURITY.md \
+	CONTRIBUTING.md \
+	SECURITY.md.example \
+	CONTRIBUTING.md.example
 
 sync:
 	$(PYTHON) scripts/sync.py

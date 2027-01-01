@@ -415,13 +415,10 @@ class BannedAgentsTest(unittest.TestCase):
 
     def test_assisted_by_banned_model(self):
         for trailer in (
-            "Assisted-by: DeepSeek V4 Flash\n",
-            "Assisted by: DeepSeek V4 Flash\n",
             "Assisted-by: grok-4.6\n",
             "Assisted by: grok-4.20-0309-reasoning\n",
             "Assisted-by: grok-build-0.1\n",
             "Assisted-by: grok-5-preview\n",
-            "Assisted-by: deepseek-v4-flash-preview\n",
         ):
             with self.subTest(trailer=trailer):
                 body = f"Implement feature.\n\n{trailer}"
@@ -443,8 +440,6 @@ class BannedAgentsTest(unittest.TestCase):
 
     def test_pr_description_banned_model(self):
         for line in (
-            "Assisted by: DeepSeek V4 Flash",
-            "Assisted-by: DeepSeek V4 Flash",
             "- Assisted by: grok-4.20-0309-reasoning",
             "**Assisted by:** grok-build-0.1",
             "* Assisted by: grok-imagine-image-2.0",

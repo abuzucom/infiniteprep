@@ -473,9 +473,9 @@ class GitDelegationTest(unittest.TestCase):
     """git decisions come from the shared core, so both shells agree."""
 
     CASES = (
-        ("git push --force", "ask"),
-        ("git reset --hard", "deny"),
-        ("git push --force-with-lease", "ask"),
+        ("git push --force", "deny"),
+        ("git reset --hard", "ask"),
+        ("git push --force-with-lease", "deny"),
         ("git push origin :main", "ask"),
         ("git commit --amend", "ask"),
         ("git status", ""),
@@ -502,47 +502,57 @@ class TestWriteTest(unittest.TestCase):
 
     def test_gate_file_writes_ask(self):
         commands = (
-            "Write-Output x > hooks/new.py",
             "Write-Output x > scripts/check_branch_name.py",
-            "Set-Content hooks/new.py x",
-            "Add-Content .claude/settings.json x",
             "Set-Content scripts/check_git_identity.py x",
-            "Copy-Item source.py hooks/new.py",
             "Move-Item source.py .claude/new.json",
-            "Out-File .claude/settings.json -InputObject x",
         )
         for command in commands:
             with self.subTest(command=command):
                 _, decision = run_hook(command)
                 self.assertEqual(decision, "ask")
 
+    def test_live_gate_writes_deny(self):
+        commands = (
+            "Write-Output x > hooks/new.py",
+            "Set-Content hooks/new.py x",
+            "Add-Content .claude/settings.json x",
+            "Copy-Item source.py hooks/new.py",
+            "Out-File .claude/settings.json -InputObject x",
+        )
+        for command in commands:
+            with self.subTest(command=command):
+                _, decision = run_hook(command)
+                self.assertEqual(decision, "deny")
+
     def test_named_write_paths_gate(self):
+        self.assertEqual(run_hook(
+            "Move-Item -Destination .claude/new.json -LiteralPath source.py")[1], "ask")
         commands = (
             "Set-Content -Value x -Path hooks/new.py",
             "Add-Content -Value x -LiteralPath .claude/settings.json",
             "Out-File -InputObject x -FilePath hooks/new.py",
             "Copy-Item -Destination hooks/new.py -Path source.py",
-            "Move-Item -Destination .claude/new.json -LiteralPath source.py",
             "sc -Value x -Path hooks/new.py",
             "cpi -Destination hooks/new.py -Path source.py",
         )
         for command in commands:
             with self.subTest(command=command):
-                self.assertEqual(run_hook(command)[1], "ask")
+                self.assertEqual(run_hook(command)[1], "deny")
 
     def test_abbreviated_write_parameters_gate(self):
+        self.assertEqual(run_hook(
+            "Move-Item -Des .claude/new.json -L source.py")[1], "ask")
         commands = (
             "Set-Content -Va x -Pat hooks/new.py",
             "Add-Content -Va x -L .claude/settings.json",
             "Out-File -Inp x -Fi hooks/new.py",
             "Copy-Item -Des hooks/new.py -Pat source.py",
-            "Move-Item -Des .claude/new.json -L source.py",
             "sc -Va x -Pat hooks/new.py",
             "cpi -Des hooks/new.py -Pat source.py",
         )
         for command in commands:
             with self.subTest(command=command):
-                self.assertEqual(run_hook(command)[1], "ask")
+                self.assertEqual(run_hook(command)[1], "deny")
 
     def test_hooks_directory_link_gated(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -556,7 +566,7 @@ class TestWriteTest(unittest.TestCase):
                 self.skipTest(f"this platform cannot create directory links: {error}")
             decision = run_hook(
                 "Set-Content -Va x -Pat linked/new.py", cwd=directory)[1]
-        self.assertEqual(decision, "ask")
+        self.assertEqual(decision, "deny")
 
 
 class GitEnvironmentTest(unittest.TestCase):

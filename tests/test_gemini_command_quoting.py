@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Gemini hook commands pass the project path to Python as one argument."""
+"""Gemini hook commands reach Python with every argument intact."""
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import tempfile
@@ -14,8 +15,9 @@ PROJECT_VARIABLE = "$GEMINI_PROJECT_DIR"
 # A space splits an unquoted path. The semicolons run the middle word as a command.
 HOSTILE_DIRECTORY = "project dir;touch injected;x"
 SHELL_TIMEOUT_SECONDS = 15
+# NUL separators keep the multi-line launcher code as one logged argument.
 FAKE_PYTHON = """#!/bin/sh
-printf '%s\\n' "$1" > "$ARGUMENT_LOG"
+printf '%s\\0' "$@" > "$ARGUMENT_LOG"
 """
 
 
@@ -32,7 +34,7 @@ def gemini_commands() -> list:
             pending.extend(value.values())
         elif isinstance(value, list):
             pending.extend(value)
-    return [command for command in commands if PROJECT_VARIABLE in command]
+    return commands
 
 
 @unittest.skipIf(os.name == "nt" or shutil.which("bash") is None, "Needs a POSIX bash shell")
@@ -58,15 +60,19 @@ class GeminiCommandQuotingTest(unittest.TestCase):
     def test_commands_exist(self) -> None:
         self.assertTrue(gemini_commands())
 
-    def test_project_path_stays_one_argument(self) -> None:
+    def test_commands_keep_arguments_intact(self) -> None:
         for command in gemini_commands():
-            with self.subTest(command=command):
-                script = command.split("/hooks/", 1)[1].split('"', 1)[0].split(" ", 1)[0]
-                subprocess.run(["bash", "-c", command], cwd=self.work, env=self.environment,
+            with self.subTest(command=command[-60:]):
+                subprocess.run(["bash", "-c", command], cwd=self.project, env=self.environment,
                                check=False, capture_output=True, timeout=SHELL_TIMEOUT_SECONDS)
-                recorded = self.log.read_text(encoding="utf-8").strip()
-                self.assertEqual(recorded, f"{self.project}/hooks/{script}")
+                recorded = self.log.read_text(encoding="utf-8").split("\0")[:-1]
+                configured = shlex.split(command, posix=True)[1:]
+                self.assertIn(PROJECT_VARIABLE, configured)
+                expected = [str(self.project) if item == PROJECT_VARIABLE else item
+                            for item in configured]
+                self.assertEqual(recorded, expected)
                 self.assertFalse((self.work / "injected").exists())
+                self.assertFalse((self.project / "injected").exists())
 
 
 if __name__ == "__main__":

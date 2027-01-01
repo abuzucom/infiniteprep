@@ -3,28 +3,11 @@ Run hosted GitHub operations through:
 
 `python scripts/trusted_gh.py run <gh arguments>`
 
-The wrapper resolves `gh` outside the repository and verifies the authenticated
-account through a fixed account request. Direct `gh` lookup remains denied
-because shell lookup can select an executable inside the repository.
-
-Commands bound to a repository receive a validated `--repo OWNER/REPOSITORY` target.
-The wrapper resolves `origin` from the local checkout or worktree metadata.
-The wrapper fails closed when that context is missing or unsafe. The wrapper
-keeps `gh` execution in an external safe directory.
-
-PR creation also receives a validated `--head OWNER:BRANCH` target
-when no head option exists. Global options may precede the GitHub command.
-
-Executable changes require a behavioral test. Required CI checks the changed
-range and fails when an executable change lacks a changed test.
-
 Read-only repo inspection, checks, workflow reads, and pull request
 diffs remain available through the wrapper. GitHub clone and fetch use the
 fixed commands `python scripts/trusted_git.py clone <github-url> <directory>`
-and `python scripts/trusted_git.py fetch <repository> [refspec...]`. The
-transport CLI rejects arbitrary Git options, shell expansion, and paths outside
-the current workspace. A fetch remote must be a GitHub URL or a remote name.
-Git receives only an allowlisted environment.
+and `python scripts/trusted_git.py fetch <repository> [refspec...]`. A fetch
+remote must be a GitHub URL or a remote name.
 
 PR creation, issue creation, comments, reviews, reactions, forks,
 stars, watches, releases, and hosted state changes require active human
@@ -38,74 +21,67 @@ applicable denial or consent path.
 Agents never create, push, move, or delete Git tags. Agents never create,
 edit, publish, or delete releases.
 
-Managed sandboxes may set `127.0.0.1:9`, `localhost:9`, or `[::1]:9` as a
-closed loopback proxy placeholder or block outbound sockets by default.
-`scripts/trusted_gh.py` strips loopback discard proxies on port 9 and reports
-connectivity failures with exit code 1. Exit code 2 marks a policy denial.
-Exit code 1 marks a runtime, timeout, proxy placeholder, or network failure.
-Exit code 1 never proves an authentication failure. On a network or
-unclassified failure, report proxy variable names and retry the wrapper once
-before the Git fallback. Do not change user proxy settings to bypass policy.
+Tag auto-follow writes local tags during a fetch. The shell gates deny every
+`git fetch` and `git pull` without `--no-tags`. Fetch also needs
+`--no-prune-tags`. Pull needs `--no-prune`. The gates also deny `--tags`,
+`--prune-tags`, a `tag` operand, a refspec destination in `refs/tags/`, and a
+`-c` or `--config-env` override of `tagOpt`. `scripts/trusted_git.py fetch` always passes
+`--no-tags` and rejects a tag destination. Read a tag tree into a
+remote-tracking ref with this form:
+
+`python scripts/trusted_git.py fetch <repository> <remote> refs/tags/<tag>:refs/remotes/<name>/<tag>`
+
+Managed sandboxes may hide host credentials or block outbound sockets by
+default. Closed loopback proxy placeholders include `127.0.0.1:9`,
+`localhost:9`, and `[::1]:9`. `scripts/trusted_gh.py` strips loopback discard
+proxies on port 9. Exit code 2 marks policy denial. Exit code 1 marks runtime,
+timeout, proxy placeholder, or network failure. Exit code 1 never proves
+an authentication failure.
+
+For network or unclassified failures, report proxy variable names and retry
+the wrapper once before the Git fallback. Do not change user proxy settings
+to bypass policy.
 
 ## Comments
-Read and post issue and pull request comments over REST through these
-fixed wrapper forms:
+Use the fixed REST wrapper forms for issue and pull request comments.
 
 - `python scripts/trusted_gh.py comments <issue|pr> <number> [--page <n>]`
 - `python scripts/trusted_gh.py comment <issue|pr> <number> --body-file
   .comment-drafts/<file>`
 
-A read fetches one page of 100 comments. `--page` selects a page from 1 to
-1000 and defaults to 1. A full page prints a note naming the next page.
+The read form fetches one page of 100 comments. `--page` accepts 1 to 1000
+and defaults to 1. A full page prints the next page number.
 
-Both forms target the `origin` repository only. The command gate allows the
-read form on every branch state, a detached HEAD included. The post form asks
-for active human consent and stays denied on a detached HEAD. The wrapper
-accepts only a regular ASCII draft file directly in the git-ignored
-`.comment-drafts/` directory. Real newlines in the draft carry the line
-breaks. The wrapper opens the draft once through a descriptor that follows no
-link and reads only that descriptor. It sends the validated bytes to `gh` on
-standard input. A later change or link swap cannot alter the posted body.
+Both forms target only `origin`. The command gate allows reads on any branch
+state, including detached HEAD. Posting requires active human consent. The
+gate denies posting on detached HEAD. The wrapper accepts only a regular
+UTF-8 draft file directly in the git-ignored `.comment-drafts/` directory.
+Use real newlines for line breaks.
 
-Posting needs `os.open` support for `dir_fd` and `O_NOFOLLOW`. Windows lacks
-both. The post form exits 2 there and the read form still works.
+POSIX reads drafts with `dir_fd` and `O_NOFOLLOW`. Windows uses no-follow
+handles. Other platforms exit 2. Reads still work.
 
-Comments have no Git equivalent. A failed comment operation has no fallback.
-Report the blocker to the active human and stop.
+Comments have no Git equivalent or fallback. After a failed comment operation,
+report the blocker to the active human and stop.
 
-GitHub MCP comment tools such as `add_issue_comment` bypass the wrapper.
-Claude Code's `deny_mcp_github_writes.py` hook denies them. Other clients
-lack that gate. Rule 17 still limits every comment to an
-active human request. Read-only GitHub MCP tools may fetch issues, PRs, and
-comments when the wrapper reports no authenticated account.
+GitHub MCP `add_issue_comment` and `update_issue_comment` bypass the wrapper.
+`deny_mcp_github_writes.py` asks for consent on each call in Claude Code and
+Antigravity. Codex, Gemini, and unattended sessions deny both calls. Other
+MCP comment and review tools deny. Rule 17 limits every comment to an active
+human request.
 
 ## REST write forms
 Sessions without GraphQL run these wrapper forms over REST. Each asks:
 - `run issue edit <n> --body-file <draft> [--title <text>]`
-- `run issue create --title <text> --body-file <draft>`
+- `run issue create --title <text> --body-file <draft> [--repo <core repository>]`
 - `run issue close <n> [--reason completed|not_planned]`
 - `run issue reopen <n>`
 - `run pr create --draft --title <text> --body-file <draft> [--base <b>]`
 - `run pr edit <n> --body-file <draft> [--title <text>]`
 `<draft>` names `.comment-drafts/<file>`. Other options reach `gh`
-unchanged. A refused draft exits 2. The PR base defaults to the primary
-branch.
-
-## Pull request base
-CI workflows run on every pull request base. Gate integrity runs the base
-branch copy of `scripts/check_pr_base.py`. It fails a base outside the
-stable branches. `forge_verdict` in
-`hooks/_gate_core.py` denies `gh pr create` and `gh pr edit` with any other
-`--base` or `-B` value. It reads `hooks/primary-branch.txt` and fails
-closed on an unusable file. Coverage:
-- `scripts/trusted_gh.py` runs the check on every call in every client.
-  It exits 2. A `pr create` without a base gets `--base <primary>`, since
-  gh otherwise targets the GitHub default branch.
-- The Bash, PowerShell, and CMD gates run it for each client that
-  registers them.
-- `hooks/enforce_pr_base.py` checks the `base` of GitHub MCP
-  `create_pull_request` and `update_pull_request` calls in Claude Code.
-  Other clients expose no MCP tool calls to repository hooks.
+unchanged only with stdin or an absolute `<draft>` on a system with a
+no-follow draft read. Other bodies and refused drafts exit 2. The PR base defaults
+to the primary branch.
 
 ## Git fallback
 After a failed wrapper operation, one semantically equivalent Git fallback may
@@ -121,9 +97,6 @@ The four allowed exceptions permit persistence when the job:
 - Pushes to another repository.
 - Calls `gh` or a tool that uses the Git credential helper.
 - Fetches private submodules or LFS objects.
-
-The default `true` writes `GITHUB_TOKEN` to the runner Git configuration. Any
-later step or third-party action can read it.
 
 Check this rule before creating or modifying checkout steps. Do not refactor
 unrelated workflows. For an allowed exception, retain `true` or omit the
@@ -151,8 +124,24 @@ Rule 23 covers these surfaces:
 - REST and GraphQL label writes
 
 The GitHub gate denies the `gh` label options, `gh label`, and `gh api`
-mutating requests. In Claude Code `hooks/deny_mcp_github_writes.py` denies
-MCP label fields. The rule binds every client without that coverage.
+mutating requests. In Claude Code, Codex, Gemini, and Antigravity
+`hooks/deny_mcp_github_writes.py` denies MCP label fields. The rule binds
+every client without that coverage.
 
 The wrapper refuses deny verdicts. It runs ask verdicts without confirming
 consent. Clients without shell hooks receive no consent prompt.
+
+`CI_REQUIRED_LABELS` in `hooks/_gate_core.py` lists the labels that required
+CI reads. These gates refuse text that names one:
+
+- `scripts/trusted_gh.py` comment, issue, and pull request bodies and titles
+- `hooks/deny_mcp_github_writes.py` MCP `body` and `title` fields
+- the Claude Code `Stop` check in `hooks/reinject_agents_policy.py`
+
+A branch diff that adds or removes a line naming the label passes only when
+that line sits in a path from `scripts/check_gate_pr_integrity.py`
+`PROTECTED_PREFIXES` or `PROTECTED_FILES`. The gates read that list from the
+committed checker. Only changes pushed to the branch on `origin` count. A
+`Stop` reply that names the label blocks once. The repeat `Stop` only warns.
+The MCP and `Stop` exemptions read the payload `cwd`. Other clients have no
+`Stop` text check.

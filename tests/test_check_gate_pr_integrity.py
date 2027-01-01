@@ -33,7 +33,9 @@ class ProtectedPathTest(unittest.TestCase):
     def test_existing_head_skips_trusted_fetch(self) -> None:
         with patch.object(integrity, "_has_revision", return_value=True):
             with patch.object(integrity, "_fetch_head") as fetch_head:
-                with patch.object(integrity, "_changed_paths", return_value=[]):
+                with patch.object(integrity, "_changed_paths", return_value=[]), \
+                        patch.object(integrity, "read_local_protected_paths",
+                                     return_value=((), frozenset())):
                     result = integrity.main([
                         "--base", "a" * SHA_HEX_LENGTH,
                         "--head", "b" * SHA_HEX_LENGTH,

@@ -13,6 +13,9 @@ from tests.test_command_execution_gate import GATE_NAME, _load_gate_module
 from tests.test_enforce_branch_name import HOOK_PATH, REPO_ROOT
 
 PROJECT_DIR = str(REPO_ROOT)
+# The listed script check skips these scripts when the source marker is absent.
+SOURCE_MARKER = REPO_ROOT / "docs" / "agent-policy" / "source-orientation.md"
+SOURCE_ONLY_SCRIPTS = frozenset(("scripts/report_adoption_status.py",))
 SCRIPT_LIST_NAME = "workflow-scripts.txt"
 TIMEOUT_SECONDS = 15
 BLOCKING_EXIT_CODE = 2
@@ -30,9 +33,6 @@ ALLOWED_COMMANDS = (
     "ruff format --diff",
     "python -m ruff check src tests",
     "python3 -m ruff format --check src",
-    "python -m unittest discover -s tests",
-    "python -m unittest discover",
-    "python -m unittest discover -s tests -t . -p test_*.py -v",
     "python -m unittest discover --start-directory tests --pattern test_gate*.py",
     "python -m unittest tests.test_gate_parity -v",
     "python scripts/check_changelog.py",
@@ -64,6 +64,7 @@ CONSENT_COMMANDS = (
     "rg -n token /etc/hosts",
     "rg -n token ../other",
     "rg -n token ~/notes",
+    "python scripts/complete_gate_adoption.py --candidate .gate-staging/candidate",
 )
 UNMATCHED_COMMANDS = (
     "ruff",
@@ -86,7 +87,6 @@ UNMATCHED_COMMANDS = (
     "python scripts/check_ascii.py /etc/passwd",
     "python scripts/check_ascii.py ../other.md",
     "python scripts/check_ascii.py --flag",
-    "python scripts/complete_gate_adoption.py --candidate .gate-staging/candidate",
     "python scripts/check_gate_pr_integrity.py",
 )
 # shlex ends a word at `#` and Bash does not, so `#` could hide a second command.
@@ -103,8 +103,8 @@ READ_ONLY_COMMANDS = (
     "ruff format --check src",
     "python scripts/check_changelog.py",
     "python scripts/run_tests.py",
-    "python -m unittest discover -s tests",
-    "ruff check src && python -m unittest discover -s tests",
+    "python -m unittest discover -s tests -p test_gate*.py",
+    "ruff check src && python -m unittest discover -s tests -p test_gate*.py",
 )
 WRITING_COMMANDS = (
     "ruff format src",
@@ -176,7 +176,8 @@ class ChainVerdictTest(unittest.TestCase):
 
     def test_allowed_chain_allowed(self) -> None:
         self.assertEqual(
-            self.decision("ruff check src && ruff format --check src && python -m unittest discover -s tests"),
+            self.decision("ruff check src && ruff format --check src "
+                          "&& python -m unittest discover -s tests -p test_gate*.py"),
             "allow")
 
     def test_consent_chain_asks(self) -> None:
@@ -271,7 +272,10 @@ class WorkflowScriptListTest(unittest.TestCase):
     def test_every_listed_script_exists(self) -> None:
         entries = self.gate._load_workflow_scripts()
         self.assertTrue(entries)
+        source_repository = SOURCE_MARKER.is_file()
         for script, _pattern, _verdict in entries:
+            if script in SOURCE_ONLY_SCRIPTS and not source_repository:
+                continue
             with self.subTest(script=script):
                 self.assertTrue((REPO_ROOT / script).is_file())
 
@@ -376,6 +380,7 @@ class AllowVerdictHookTest(unittest.TestCase):
         (self.root / "scripts").mkdir()
         for name in ("check_changelog.py", "sync.py"):
             (self.root / "scripts" / name).write_text("", encoding="utf-8")
+        (self.root / "README.md").write_text("branch\n", encoding="utf-8")
 
     def set_branch(self, name: str) -> None:
         """Point the fixture HEAD at one branch."""

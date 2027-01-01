@@ -48,7 +48,11 @@ USAGE = "usage: delete_zone_path.py --session <id> <path> [<path> ...]"
 @functools.lru_cache(maxsize=1)
 def _zone_modules() -> tuple:
     """Import and return the shared zone check and Git probe modules from hooks/."""
-    sys.path.insert(0, str(REPOSITORY_ROOT / "hooks"))
+    hooks_directory = str(REPOSITORY_ROOT / "hooks")
+    # A directory at the front of sys.path wins over the standard library for
+    # every later import. Appending keeps a planted hooks/ file from replacing it.
+    if hooks_directory not in sys.path:
+        sys.path.append(hooks_directory)
     import _git_probe
     import _zones
     return _zones, _git_probe

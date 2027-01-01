@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Run trusted compliance checks against one immutable Git tree."""
+import functools
 import hashlib
 import importlib.util
 import json
@@ -39,7 +40,10 @@ SETUP_PYTHON_STEP_INDEX = 2
 # Each command-line option consumes its name and one value.
 OPTION_PAIR_WIDTH = 2
 OBJECT_ID_PATTERN = re.compile(r"(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})\Z")
-ACTION_PATTERN = re.compile(r"[^@\s]+@[0-9a-fA-F]{40}\Z")
+# A SHA-256 repository names a commit with 64 hexadecimal characters. A pin
+# of that length passes only after the hash algorithm lookup.
+ACTION_PATTERN = re.compile(r"[^@\s]+@(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})\Z")
+PIN_MODULE_NAME = "_hash_algorithm"
 PYTHON_VERSION_PATTERN = re.compile(r"^3\.\d+(?:\.\d+)?$")
 CODE_SUFFIXES = {
     ".c", ".cc", ".cjs", ".cpp", ".cs", ".go", ".java", ".js",
@@ -78,6 +82,7 @@ TRUSTED_ENVIRONMENT = {
         "${{ github.workspace }}/trusted-base/.git/objects"
     ),
 }
+ALTERNATES_VARIABLE = "GIT_ALTERNATE_OBJECT_DIRECTORIES"
 SUPPORTED_ENTRIES = {
     (b"100644", b"blob"),
     (b"100755", b"blob"),
@@ -116,7 +121,7 @@ LOCAL_TARGET_PREFIX = "./"
 LOCAL_REUSABLE_PATTERN = re.compile(r"\./\.github/workflows/[A-Za-z0-9_-][A-Za-z0-9._-]*\.ya?ml\Z")
 REMOTE_REUSABLE_PATTERN = re.compile(
     r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/\.github/workflows/[A-Za-z0-9_-][A-Za-z0-9._-]*\.ya?ml"
-    r"@[0-9a-fA-F]{40}\Z")
+    r"@(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})\Z")
 REVIEWED_WORKFLOW_PATTERN = re.compile(r"\.github/workflows/[A-Za-z0-9_-][A-Za-z0-9._-]*\.ya?ml\Z")
 SECRET_NAME_PATTERN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
 # Segments that start with a dot are refused, which also refuses `.` and
@@ -214,6 +219,32 @@ def _load_checkers() -> dict[str, ModuleType]:
     return {name: _load_trusted(name) for name in CHECKER_NAMES}
 
 
+@functools.cache
+def _pin_module() -> ModuleType:
+    """Load the hash algorithm reader from the orchestrator's own directory."""
+    return _load_trusted(PIN_MODULE_NAME)
+
+
+@functools.cache
+def _pin_reader() -> object:
+    """Return the one reader that verifies 64-character pins in this run."""
+    return _pin_module().HashAlgorithmReader()
+
+
+def _long_pin_problem(reference: str) -> str:
+    """Return why a 64-character pin is unverified, or an empty string.
+
+    In a SHA-1 repository a 64-character revision can name a tag or a
+    branch. The pin passes only when GitHub reports SHA-256 for its
+    repository. A shorter pin sends no request.
+    """
+    module = _pin_module()
+    _repository, revision = module.split_pin(reference)
+    if not module.is_long_commit_id(revision):
+        return ""
+    return module.find_long_pin_problem(reference, _pin_reader())
+
+
 def _trusted_root() -> Path:
     """Return the repository root of the trusted checker copy."""
     return Path(__file__).resolve().parent.parent
@@ -300,6 +331,10 @@ def _parse_reusable_workflows(path: str, targets: object) -> tuple:
     local_digests = []
     for target, digest in targets.items():
         if isinstance(target, str) and REMOTE_REUSABLE_PATTERN.fullmatch(target) and digest is None:
+            problem = _long_pin_problem(target)
+            if problem:
+                raise _manifest_error(
+                    f"{_sanitize(path)} reusable workflow {_sanitize(target)} {problem}")
             continue
         if isinstance(target, str) and LOCAL_REUSABLE_PATTERN.fullmatch(target):
             local_digests.append((target, _parse_digest(path, digest)))
@@ -752,9 +787,16 @@ def _action_violations(document: object, path: str) -> list[str]:
         reference = value["uses"]
         if not isinstance(reference, str):
             violations.append(f"{path}: action reference must be text")
-        elif not reference.startswith("./") and not ACTION_PATTERN.fullmatch(reference):
+            continue
+        if reference.startswith("./"):
+            continue
+        if not ACTION_PATTERN.fullmatch(reference):
             violations.append(
                 f"{path}: action '{reference}' must use a full commit SHA")
+            continue
+        problem = _long_pin_problem(reference)
+        if problem:
+            violations.append(f"{path}: action '{reference}' {problem}")
     return violations
 
 
@@ -917,10 +959,14 @@ def _reviewed_job_messages(jobs: dict, reviewed: ReviewedWorkflow) -> list[str]:
     """Apply the reviewed call, permission, and step rules to every job."""
     messages = set()
     for name, job in jobs.items():
-        if isinstance(job, dict):
-            messages.update(_reviewed_call_messages(job, reviewed.reusable_workflows))
-            messages.update(_reviewed_permission_messages(name, job, reviewed.write_scopes))
-        steps = job.get("steps", []) if isinstance(job, dict) else []
+        # GitHub Actions rejects a job that is not a mapping, so the reviewed
+        # rule set fails closed on it instead of reading it as a stepless job.
+        if not isinstance(job, dict):
+            messages.add("has a non-mapping job value")
+            continue
+        messages.update(_reviewed_call_messages(job, reviewed.reusable_workflows))
+        messages.update(_reviewed_permission_messages(name, job, reviewed.write_scopes))
+        steps = job.get("steps", [])
         if not isinstance(steps, list):
             messages.add("has a non-list steps value")
             continue
@@ -1319,6 +1365,114 @@ def _resolve_repo(raw_path: str) -> Path:
     return repo
 
 
+def _holds_commit(directory: Path, repo: Path, commit: str) -> bool:
+    """Return True when one object directory alone holds the named commit.
+
+    Git reads only that directory. The workflow variable and the candidate
+    store stay out of the lookup.
+    """
+    executable, safe_path = _resolve_git(repo)
+    environment = _git_environment(safe_path)
+    environment.pop(ALTERNATES_VARIABLE, None)
+    environment["GIT_OBJECT_DIRECTORY"] = str(directory)
+    prefix = _git_prefix(executable, repo, environment)
+    return_code, output = _capture_bounded(
+        prefix + ["cat-file", "-t", commit], repo, environment, MAX_GIT_DIAGNOSTIC)
+    return return_code == 0 and output.strip() == b"commit"
+
+
+def _base_object_directory(entry: str, repo: Path, base: str) -> Path:
+    """Return one workflow object directory after its trust checks."""
+    if "\n" in entry or "\r" in entry:
+        raise RuntimeError(f"{ALTERNATES_VARIABLE} entries must be single-line paths")
+    directory = Path(entry)
+    if not directory.is_absolute():
+        raise RuntimeError(f"{ALTERNATES_VARIABLE} entries must be absolute paths")
+    if directory.is_symlink():
+        raise RuntimeError(f"{ALTERNATES_VARIABLE} entries must not be a symbolic link")
+    if not directory.is_dir():
+        raise RuntimeError(f"{ALTERNATES_VARIABLE} entries must name existing directories")
+    resolved = directory.resolve(strict=True)
+    if _is_within(resolved, repo):
+        raise RuntimeError(
+            f"{ALTERNATES_VARIABLE} entries must lie outside the candidate repository")
+    if not _holds_commit(resolved, repo, base):
+        raise RuntimeError(f"{ALTERNATES_VARIABLE} entries must hold the --base commit")
+    return resolved
+
+
+def _base_object_directories(repo: Path, base: str) -> list[Path]:
+    """Return the trusted base object directories the workflow exposes.
+
+    The trusted workflow binds the variable to the trusted base objects. Each
+    entry must be one absolute directory outside the candidate. Each entry must
+    hold the base commit itself. A line break would add a second entry.
+    """
+    entries = os.environ.get(ALTERNATES_VARIABLE, "").split(os.pathsep)
+    return [_base_object_directory(entry, repo, base) for entry in entries if entry]
+
+
+def _alternates_file(repo: Path) -> Path:
+    """Return the candidate alternates file path inside the candidate repository."""
+    executable, safe_path = _resolve_git(repo)
+    environment = _git_environment(safe_path)
+    prefix = _git_prefix(executable, repo, environment)
+    raw_objects = _run_git(
+        prefix, ["rev-parse", "--path-format=absolute", "--git-path", "objects"],
+        repo, environment, MAX_GIT_DIAGNOSTIC)
+    objects = Path(raw_objects.decode("utf-8", errors="strict").strip())
+    if not objects.is_absolute() or objects.is_symlink() or not objects.is_dir():
+        raise RuntimeError("could not locate the candidate object directory")
+    if not _is_within(objects.resolve(strict=True), repo):
+        raise RuntimeError("the candidate object directory lies outside the candidate repository")
+    info = objects / "info"
+    alternates = info / "alternates"
+    if info.is_symlink() or alternates.is_symlink():
+        raise RuntimeError("the candidate alternates path must not be a symbolic link")
+    return alternates
+
+
+def _restore_alternates(alternates: Path, original: bytes | None, created_info: bool) -> None:
+    """Put the candidate alternates file and its directory back to their prior state."""
+    if original is not None:
+        alternates.write_bytes(original)
+        return
+    alternates.unlink(missing_ok=True)
+    if created_info:
+        alternates.parent.rmdir()
+
+
+@contextmanager
+def _linked_base_objects(repo: Path, base: str):
+    """Link the trusted base objects into the candidate for the scan only.
+
+    The range checkers run Git through trusted_git.py. That wrapper passes an
+    allowlisted environment without GIT_ALTERNATE_OBJECT_DIRECTORIES. A head
+    behind its base then lacks the base commit, and the range walk fails. The
+    alternates file reaches those Git processes. The file returns to its prior
+    bytes when the scan ends. A new info directory goes away with it. Git reads
+    each entry this checker writes with an LF line ending.
+    """
+    directories = _base_object_directories(repo, base) if base else []
+    if not directories:
+        yield
+        return
+    alternates = _alternates_file(repo)
+    original = alternates.read_bytes() if alternates.is_file() else None
+    content = original or b""
+    recorded = set(content.decode("utf-8", errors="strict").splitlines())
+    missing = [str(directory) for directory in directories if str(directory) not in recorded]
+    separator = b"\n" if content and not content.endswith(b"\n") else b""
+    linked = content + separator + "".join(f"{entry}\n" for entry in missing).encode("utf-8")
+    created_info = not alternates.parent.is_dir()
+    alternates.parent.mkdir(exist_ok=True)
+    try:
+        alternates.write_bytes(linked)
+        yield
+    finally:
+        _restore_alternates(alternates, original, created_info)
+
+
 def _usage() -> str:
     """Return the stable CLI usage text."""
     return (
@@ -1344,11 +1498,13 @@ def main() -> int:
         repo = _resolve_repo(values["--repo"])
         object_id = _validate_object_id(values["--tree"])
         values["--tree"] = object_id
+        base = _validate_object_id(values["--base"]) if values.get("--base", "") else ""
         checkers = _load_checkers()
         local_scanner = _local_path_scanner(checkers)
         exemptions = load_exemptions(_trusted_root())
-        violations = _scan_tree(repo, object_id, checkers, local_scanner, exemptions)
-        violations.extend(_scan_metadata(values, repo, checkers, local_scanner))
+        with _linked_base_objects(repo, base):
+            violations = _scan_tree(repo, object_id, checkers, local_scanner, exemptions)
+            violations.extend(_scan_metadata(values, repo, checkers, local_scanner))
         return _report(violations)
     except (Exception, KeyboardInterrupt) as error:
         print(f"error: {_sanitize(error)}", file=sys.stderr)

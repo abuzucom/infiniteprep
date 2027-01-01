@@ -20,6 +20,8 @@ WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "immutable-conflict-check.
 WORKFLOW_ROOT = REPO_ROOT / ".github" / "workflows"
 SYNTHETIC_SECRET = "ghp_" + ("A" * 36)
 FULL_SHA = re.compile(r"[0-9a-fA-F]{40}")
+# A YAML sequence entry: a dash followed by whitespace at the scanned indent.
+SEQUENCE_ENTRY_PATTERN = re.compile(r"-\s")
 SCANNER_REQUEST_TIMEOUT_SECONDS = 60.0
 _SCANNER_WORKER = None
 
@@ -164,7 +166,7 @@ def _step_blocks(content: str) -> list[str]:
             candidate_indent = len(candidate) - len(candidate.lstrip(" "))
             if candidate.strip() and candidate_indent < indent:
                 break
-            if re.match(rf"^ {{{indent}}}-\s+", candidate):
+            if candidate_indent == indent and SEQUENCE_ENTRY_PATTERN.match(candidate, indent):
                 break
             end += 1
         blocks.append("\n".join(lines[index:end]))

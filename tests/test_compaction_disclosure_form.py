@@ -7,11 +7,13 @@ import sys
 import unittest
 from pathlib import Path
 
+from tests.shard_guard_timeout import read_guard_timeout_seconds
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 HOOK_PATH = REPO_ROOT / "hooks" / "reinject_agents_policy.py"
 DISCLOSURE_MARKER = "COMPACTION TEXT DISCLOSURE"
 # A hung hook fails this test instead of hanging the suite.
-HOOK_TIMEOUT_SECONDS = 30
+HOOK_TIMEOUT_SECONDS = read_guard_timeout_seconds()
 REQUIRED_PHRASES = (
     "Reproduce it verbatim inside a fenced block",
     "The client interface hides the compaction message",
