@@ -46,6 +46,11 @@ from infiniteprep.services.library_import.path_mapping import (
     apply_mapping,
     resolve_inside_root,
 )
+from infiniteprep.services.library_import.performance_data import (
+    GRID_FIELD,
+    find_data_conflicts,
+    prepare_track,
+)
 from infiniteprep.services.library_import.plan import ImportPlan, build_source_group
 from infiniteprep.services.library_import.relocation import (
     MissingReference,
@@ -162,12 +167,13 @@ class LibraryImportService:
             )
         )
         plan.apply_merge(outcome)
+        waiting_grids = self._plan_performance_data(library, plan, file_ids)
         return LibraryImportResult(
             library=record,
             plan=plan,
-            conflicts=list(outcome.conflicts),
-            unresolved_paths=list(plan.unresolved_paths),
-            pending_fields=_pending_fields(outcome),
+            conflicts=list(plan.conflicts),
+            unresolved_paths=[*plan.unresolved_paths, *library.skipped_entries],
+            pending_fields=[*_pending_fields(outcome), *waiting_grids],
             relocations=list(plan.relocations),
             path_mappings=list(mappings),
             pending_values=list(plan.pending_values),
@@ -181,6 +187,27 @@ class LibraryImportService:
         the whole import back.
         """
         result.plan.commit(self.repo)
+
+    def _plan_performance_data(
+        self, library: SourceLibrary, plan: ImportPlan, file_ids: dict[str, str]
+    ) -> list[str]:
+        """Hold the cues and the grid of every found track.
+
+        Returns one field name for each grid that has no beat inside its audio file. Two
+        source paths can name one file. The first entry supplies its cues and its grid.
+        """
+        durations = {asset.id: asset.duration for asset in plan.assets}
+        waiting: list[str] = []
+        for track in library.tracks:
+            file_id = file_ids.get(track.source_path)
+            if file_id not in durations or not (track.cues or track.tempo_markers):
+                continue
+            data = prepare_track(track, file_id, durations.pop(file_id))
+            if track.tempo_markers and data.grid is None:
+                waiting.append(GRID_FIELD)
+            plan.performance_data.append(data)
+            plan.conflicts.extend(find_data_conflicts(self.repo, data))
+        return waiting
 
     def _resolve_tracks(
         self,

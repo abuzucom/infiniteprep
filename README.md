@@ -22,6 +22,7 @@ Large windows give the sidebar and track details more width. Small windows place
    - Import detects duplicates across folders and flags files over 20 minutes as suspected continuous mixes.
    - Import groups files that share a folder into `SourceGroup` records.
    - The DJ library import can look for moved files. Its optional search folder must sit inside the music folder. The search covers that folder and three levels below it. It finds only tracks that the library already holds.
+   - The DJ library import reads a rekordbox XML file with its cues and beat grids. In rekordbox, choose **File > Export Collection in xml format** first. Cues and grids already in the library stay in place.
    - Pioneer XDJ-RX3 warnings mark sample rates above 48 kHz, 32-bit float WAV files, and OGG containers.
 2. **Local analysis.**
    - `LocalDspAnalyzer` computes BPM, musical key, and a waveform overview with `numpy`, `scipy`, and `soundfile`.
@@ -469,9 +470,10 @@ Analysis:
   half or double tempo, and nothing corrects it.
 - BPM proposals take the key strength as the confidence score.
 - No energy rating, beat grid, or cue point analysis exists. The library database
-  stores beat grids. No part of the app creates one yet.
+  stores beat grids, hot cues, and memory cues. Beat grids come from a library import only.
+- **Import DJ Library** reads rekordbox XML files only. Loops and playlists stay out.
 - The **Cues** button in the player opens the cue controls. **Add cue** places a
-  cue at the playhead. No part of the app suggests cues yet.
+  cue at the playhead. Suggested cues come from a library import only.
 - A beat step of a cue uses the BPM of the track until the track has a beat grid.
 
 Writing and export:

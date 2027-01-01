@@ -6,6 +6,7 @@ vendor page. Each one is untrusted, so every one renders as plain text.
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -63,6 +64,28 @@ CONFLICT_VALUE_FORMAT: Final[str] = (
     "{field_name}: library has {imported_value}, app has {stored_value}"
 )
 PENDING_VALUE_FORMAT: Final[str] = "{field_name}"
+# The name each waiting field carries on screen. Any other field shows its own name.
+PENDING_FIELD_NAMES: Final[dict[str, str]] = {
+    "beat_grid": "Beat grids that don't fit the audio",
+    "comments": "Comments",
+    "composer": "Composer",
+    "cue_color": "Cue colors with no match",
+    "date_added": "Date added",
+    "date_modified": "Date changed",
+    "fade_in": "Fade-in points",
+    "fade_out": "Fade-out points",
+    "grouping": "Grouping",
+    "key": "Key",
+    "last_played": "Last played",
+    "load": "Load points",
+    "loop": "Loops",
+    "my_tags": "My Tags",
+    "play_count": "Play count",
+    "rating": "Rating",
+    "track_color": "Track color",
+    "unreadable_beat_marker": "Beat grid markers we couldn't read",
+    "unreadable_cue": "Cues we couldn't read",
+}
 TIMESTAMP_FORMAT: Final[str] = "%Y-%m-%d %H:%M"
 
 
@@ -126,6 +149,15 @@ def format_conflict(field_name: str, imported_value: str, stored_value: str) -> 
 def format_pending(field_name: str) -> str:
     """Return the line of one value that waits for its storage."""
     return PENDING_VALUE_FORMAT.format(field_name=field_name)
+
+
+def list_pending_values(field_names: Sequence[str]) -> list[str]:
+    """Return one line per field with the number of tracks that hold a value."""
+    return [
+        f"{format_pending(PENDING_FIELD_NAMES.get(name, name))}: "
+        f"{format_count(count, 'track', 'tracks')}"
+        for name, count in Counter(field_names).items()
+    ]
 
 
 def list_moved_files(relocations: Sequence[RelocationResult]) -> list[str]:

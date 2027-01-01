@@ -12,6 +12,8 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any, Final
 
+from infiniteprep.domain.models import CuePoint
+
 # The field name that holds the Hot Cue Auto Load setting. The cue model issue
 # owns the final name once it merges.
 HOT_CUE_AUTO_LOAD_FIELD: Final[str] = "hot_cue_auto_load"
@@ -39,6 +41,14 @@ STORED_FIELD_NAMES: Final[frozenset[str]] = frozenset(
 )
 
 
+class LibraryReadError(ValueError):
+    """Raised when a reader refuses a source library file.
+
+    The message states the failure and the recovery action in plain words, so
+    the dialog can show it. It quotes no content of the file.
+    """
+
+
 class SourceCollectionKind(StrEnum):
     """The two collection kinds a source library can carry."""
 
@@ -56,10 +66,21 @@ class ImportedValue:
 
 @dataclass(frozen=True)
 class ImportedPendingValue:
-    """One value the app has no storage for yet, such as a cue or a beat grid."""
+    """One value the app has no storage for yet, such as a loop or a rating."""
 
     field_name: str
     payload: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class TempoMarker:
+    """The start of a grid section with one tempo, in seconds from the start of the track."""
+
+    start_seconds: float
+    bpm: float
+    beats_per_bar: int
+    # The number of the first beat inside its bar, from one up.
+    beat_in_bar: int
 
 
 @dataclass(frozen=True)
@@ -67,12 +88,15 @@ class ImportedTrack:
     """One track read from a source library.
 
     source_path holds the path exactly as the source library wrote it. The path
-    style of that text decides how the path mapping reads it.
+    style of that text decides how the path mapping reads it. The ID of a cue
+    counts inside this track only. The commit gives each stored cue a new ID.
     """
 
     source_path: str
     values: tuple[ImportedValue, ...] = ()
     pending: tuple[ImportedPendingValue, ...] = ()
+    cues: tuple[CuePoint, ...] = ()
+    tempo_markers: tuple[TempoMarker, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -91,7 +115,11 @@ class ImportedPlaylist:
 
 @dataclass(frozen=True)
 class SourceLibrary:
-    """A source library read in full by one importer."""
+    """A source library read in full by one importer.
+
+    skipped_entries holds one line of plain text for each entry the reader left
+    out, such as a track with no file location.
+    """
 
     source_format: str
     source_path: str
@@ -99,3 +127,4 @@ class SourceLibrary:
     tracks: tuple[ImportedTrack, ...] = ()
     playlists: tuple[ImportedPlaylist, ...] = ()
     folders: tuple[tuple[str, ...], ...] = ()
+    skipped_entries: tuple[str, ...] = ()
