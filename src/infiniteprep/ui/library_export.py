@@ -61,6 +61,8 @@ MISSING_TRACKS_TEXT: Final[str] = (
 READ_FAILED_TEXT: Final[str] = (
     "Couldn't read your library. Close other copies of InfinitePrep, then export again."
 )
+WRITE_NOTE_FORMAT: Final[str] = "Export writes {path}."
+REPLACE_NOTE_FORMAT: Final[str] = "Export replaces {path}."
 NEXT_STEP_FORMAT: Final[str] = (
     "Saved to {path}. In rekordbox, open Preferences, choose Bridge, and pick this file under "
     "Imported Library."
@@ -87,14 +89,17 @@ def export_rekordbox_library(
     destination = _ask_destination(parent, rekordbox)
     if destination is None:
         return None
-    if _is_library_file(destination, rekordbox):
-        show_plain_message(parent, QMessageBox.Icon.Warning, EXPORT_TITLE, LIBRARY_FILE_TEXT)
-        return None
     adapter = RekordboxXmlAdapter(destination)
     approve = repository.export_mappings.approve
     with _busy_cursor():
         planned = preview_export(repository, model, adapter)
-    preview = ExportReportDialog(planned, approve, parent, confirm_label=CONFIRM_LABEL)
+    preview = ExportReportDialog(
+        planned,
+        approve,
+        parent,
+        confirm_label=CONFIRM_LABEL,
+        note=_describe_target(destination),
+    )
     if preview.exec() != QDialog.DialogCode.Accepted:
         return None
     with _busy_cursor():
@@ -103,6 +108,12 @@ def export_rekordbox_library(
     note = NEXT_STEP_FORMAT.format(path=destination) if was_written else ""
     ExportReportDialog(report, approve, parent, note=note).exec()
     return report
+
+
+def _describe_target(destination: Path) -> str:
+    """Return which file the export writes or replaces."""
+    note = REPLACE_NOTE_FORMAT if destination.exists() else WRITE_NOTE_FORMAT
+    return note.format(path=destination)
 
 
 @contextmanager
@@ -144,7 +155,7 @@ def _list_tracks(repository: Repository, file_ids: list[str]) -> str:
 
 
 def _ask_destination(parent: QWidget | None, libraries: list[LocatedLibrary]) -> Path | None:
-    """Return the file to write, or None after a cancel.
+    """Return the file to write, or None after a cancel or a refused library file.
 
     The folders of the installed rekordbox libraries come as a start, beside any other folder.
     """
@@ -164,12 +175,16 @@ def _ask_destination(parent: QWidget | None, libraries: list[LocatedLibrary]) ->
         return None
     destination = Path(chosen)
     # Append rather than replace, so a name like "set.v2" keeps its full stem.
+    chosen_name = destination.name
     if destination.suffix.lower() != FILE_SUFFIX:
-        chosen_name = destination.name
         destination = destination.with_name(chosen_name + FILE_SUFFIX)
+    if _is_library_file(destination, libraries):
+        show_plain_message(parent, QMessageBox.Icon.Warning, EXPORT_TITLE, LIBRARY_FILE_TEXT)
+        return None
+    if destination.name != chosen_name and destination.exists():
         # The save dialog asked about the shorter name only.
         question = REPLACE_FORMAT.format(chosen=chosen_name, name=destination.name)
-        if destination.exists() and not ask_plain_question(parent, EXPORT_TITLE, question):
+        if not ask_plain_question(parent, EXPORT_TITLE, question):
             return None
     return destination
 

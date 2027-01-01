@@ -128,7 +128,7 @@ class ExportReportDialog(QDialog):
         if confirm_label:
             hint = CONFIRM_HINT_FORMAT.format(label=confirm_label)
             self.confirm_btn.setAccessibleDescription(hint)
-            self.setAccessibleDescription(f"{self.summary_label.text()} {hint}")
+            self.setAccessibleDescription(f"{self.accessibleDescription()} {hint}")
         row = QHBoxLayout()
         row.addStretch()
         for button in (self.close_btn, self.confirm_btn):
