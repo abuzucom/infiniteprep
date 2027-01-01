@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import math
 import sys
 from collections.abc import Iterable
 from dataclasses import dataclass, field
@@ -236,7 +235,8 @@ class BeatMarker:
 
     def __post_init__(self) -> None:
         """Reject a position that no beat can have."""
-        if not math.isfinite(self.position_seconds) or self.position_seconds < 0:
+        # math.isfinite raises OverflowError for a whole number past the float range.
+        if not 0 <= self.position_seconds <= sys.float_info.max:
             raise ValueError("A beat position must be a finite number of seconds from zero up.")
 
 
