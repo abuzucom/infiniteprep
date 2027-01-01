@@ -1,12 +1,14 @@
 """Store the cues and the beat grid that a source library holds for a track (D333).
 
 Imported data never replaces the DJ's own work. A track without cues takes the imported
-cues. A track with cues keeps them, and the imported cues wait as candidates. An imported
-grid replaces only the estimated stand-in.
+cues. A track with cues keeps them, and the imported cues wait as candidates. An unsaved cue
+draft takes the imported cues as candidates too. An imported grid replaces only the estimated
+stand-in.
 """
 
 from __future__ import annotations
 
+import logging
 import math
 import uuid
 from collections.abc import Sequence
@@ -17,8 +19,12 @@ from typing import Final
 from infiniteprep.db.repositories import Repository
 from infiniteprep.domain.enums import BeatGridSource, BeatGridState, CueSource
 from infiniteprep.domain.models import BeatGrid, BeatMarker, CuePoint, CueSet
+from infiniteprep.services.cue_edits import CueFeature, decode_cues, encode_cues
+from infiniteprep.services.edit_lifecycle import EditLifecycle, Payload
 from infiniteprep.services.library_import.merge import FieldConflict
 from infiniteprep.services.library_import.models import ImportedTrack, TempoMarker
+
+logger = logging.getLogger(__name__)
 
 CUES_FIELD: Final[str] = "cues"
 GRID_FIELD: Final[str] = "beat_grid"
@@ -118,11 +124,33 @@ def store_track_data(repository: Repository, data: TrackPerformanceData) -> None
         repository.replace_cues(data.file_id, CueSet(current.saved, (*current.candidates, *added)))
     elif added:
         repository.replace_cues(data.file_id, CueSet(added, current.candidates))
+    _add_to_draft(repository, data)
     if data.grid is None:
         return
     own = repository.get_beat_grid(data.file_id)
     if own is None or own.source is BeatGridSource.ESTIMATED:
         repository.upsert_beat_grid(data.grid)
+
+
+def _add_to_draft(repository: Repository, data: TrackPerformanceData) -> None:
+    """Add the imported cues to an unsaved cue draft as candidates.
+
+    A save of the draft replaces every stored cue. Without this step it would drop the import.
+    """
+    if not data.cues:
+        return
+
+    def add_candidates(payload: Payload | None) -> Payload | None:
+        draft = decode_cues(payload)
+        added = _new_cues(draft, data.cues)
+        return encode_cues(draft.with_candidates((*draft.candidates, *added)))
+
+    try:
+        EditLifecycle(repository, CueFeature(repository)).change_draft(data.file_id, add_candidates)
+    except (LookupError, ValueError):
+        # One unreadable draft must not stop the import of a whole library. The stored cues
+        # hold the import, and a discard of the draft shows them.
+        logger.warning("An unsaved cue draft is unreadable. It stays as it is.", exc_info=True)
 
 
 def _new_cues(current: CueSet, imported: Sequence[CuePoint]) -> tuple[CuePoint, ...]:

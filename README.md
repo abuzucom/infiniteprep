@@ -472,6 +472,7 @@ Analysis:
 - No energy rating, beat grid, or cue point analysis exists. The library database
   stores beat grids, hot cues, and memory cues. A library import is the only source of this data.
 - **Import DJ Library** reads rekordbox XML files only. Loops and playlists stay out.
+- A track with unsaved cue edits keeps the edits. Imported cues join as suggestions.
 
 Writing and export:
 

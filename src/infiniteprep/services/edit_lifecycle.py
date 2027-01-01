@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import json
 from abc import ABC, abstractmethod
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, Final
@@ -118,7 +118,8 @@ def _decode_payload(text: str | None) -> Payload | None:
 class EditLifecycle:
     """Edit one feature's data with drafts, undo, redo, save, and discard.
 
-    Each public method opens its own Repository.batch(). Call it outside any open batch.
+    Each public method opens its own Repository.batch(). Call it outside any open batch. Only
+    change_draft() joins the batch of its caller.
     """
 
     def __init__(
@@ -157,6 +158,26 @@ class EditLifecycle:
             if text != self._step(file_id, position.current):
                 position = self._append(file_id, position, text)
             return self._settle(file_id, position, had_draft=had_draft)
+
+    def change_draft(
+        self, file_id: str, change: Callable[[Payload | None], Mapping[str, Any] | None]
+    ) -> bool:
+        """Add a change from another writer to an unsaved draft. Return whether a draft exists.
+
+        The change becomes one history step, so one undo removes it. It joins the open batch of
+        the caller, and a rollback there removes it too. An unchanged payload adds no step.
+        """
+        if not self._repository.db.connect().in_transaction:
+            raise RuntimeError("change_draft needs an open batch. Call it in Repository.batch().")
+        position = self._stored_position(file_id)
+        if position is None or not position.has_draft:
+            return False
+        current = self._step(file_id, position.current)
+        text = _encode_payload(change(_decode_payload(current)))
+        if text != current:
+            position = self._append(file_id, self._sync(file_id), text)
+            self._settle(file_id, position, had_draft=True)
+        return True
 
     def undo(self, file_id: str) -> EditState:
         """Step back once. In draft mode the result stays a draft."""
