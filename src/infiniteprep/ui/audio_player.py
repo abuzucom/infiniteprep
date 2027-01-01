@@ -19,10 +19,13 @@ from PySide6.QtGui import (
     QDragLeaveEvent,
     QDragMoveEvent,
     QDropEvent,
+    QFocusEvent,
     QImage,
+    QKeyEvent,
     QMouseEvent,
     QPainter,
     QPaintEvent,
+    QPen,
 )
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtWidgets import (
@@ -44,6 +47,7 @@ from infiniteprep.config.settings import (
     SettingsManager,
 )
 from infiniteprep.ui.accessible_names import announce, name_combo_box
+from infiniteprep.ui.cue_markers import CueMarkerLayer
 from infiniteprep.ui.time_format import split_time_seconds
 
 logger = logging.getLogger(__name__)
@@ -131,6 +135,14 @@ SEEK_SILENCE_MS: Final[int] = 32
 # A report this close to the seek target belongs to the new position. A smaller jump of the
 # playhead is hard to see.
 SEEK_SETTLE_RANGE_MS: Final[int] = 150
+CUE_REVIEW_BUTTON_TEXT: Final[str] = "Cues"
+FOCUS_FRAME_COLOR: Final[str] = "#ffffff"
+FOCUS_FRAME_WIDTH_PX: Final[int] = 2
+CUE_WAVEFORM_NAME: Final[str] = "Waveform with cues"
+CUE_KEYS_TEXT: Final[str] = (
+    "Arrow keys up and down select a cue. Left and right move it. Shift moves it further."
+)
+CUE_REVIEW_BUTTON_TOOLTIP: Final[str] = "Show or hide the cue controls"
 POSITION_SLIDER_NAME: Final[str] = "Playback position"
 # The drag payload carries the file ID of a library row. A path would break when
 # the file moves, and the ID is what the player and the panel both address.
@@ -407,6 +419,9 @@ class WaveformOverviewBar(QWidget):
         self._overview_image: QImage | None = None
         self._overview_image_source: OverviewColumns | None = None
         self.on_seek_ratio = None
+        self.cue_layer = CueMarkerLayer(WAVEFORM_BACKGROUND_COLOR, self)
+        self.cue_layer.changed.connect(self.update)
+        self.cue_layer.editable_changed.connect(self._set_cue_keys)
         self.setMouseTracking(True)
         # Only a library row drag reaches the waveform. A file from the file
         # manager carries no file ID, so the drop stays ignored.
@@ -473,6 +488,34 @@ class WaveformOverviewBar(QWidget):
             self.position_sec + width / WAVEFORM_CENTER_DIVISOR,
         )
 
+    def _set_cue_keys(self, enabled: bool) -> None:
+        """Let Tab reach the waveform while the arrow keys edit cues."""
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus if enabled else Qt.FocusPolicy.NoFocus)
+        self.setAccessibleName(CUE_WAVEFORM_NAME if enabled else "")
+        self.setAccessibleDescription(CUE_KEYS_TEXT if enabled else "")
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:
+        """Edit cues with the arrow keys while the cue controls are open."""
+        if not self.cue_layer.handle_key(event, self.duration_sec):
+            super().keyPressEvent(event)
+
+    def keyReleaseEvent(self, event: QKeyEvent) -> None:
+        """Store the move of a cue once the arrow key comes up."""
+        if self.cue_layer.dragging and not event.isAutoRepeat():
+            self.cue_layer.release()
+            return
+        super().keyReleaseEvent(event)
+
+    def focusOutEvent(self, event: QFocusEvent) -> None:
+        """Store a running move. The key release goes to the next control."""
+        if self.cue_layer.dragging:
+            self.cue_layer.release()
+        super().focusOutEvent(event)
+
+    def visible_window(self) -> tuple[float, float]:
+        """Return the time interval that the full width shows."""
+        return self.zoom_window() if self.view_mode == ZOOM_MODE else (0.0, self.duration_sec)
+
     def _seek_from_x(self, x: float) -> None:
         """Map a canvas coordinate to the overview or zoom time interval."""
         self._last_seek_x = x
@@ -490,18 +533,28 @@ class WaveformOverviewBar(QWidget):
             self.on_seek_ratio(seek_ratio)
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
-        """Allow clicking on the waveform bar to seek to that ratio."""
+        """Pick the cue under the mouse, or seek to the clicked position."""
+        if self.cue_layer.press(event.position(), self.size(), self.visible_window()):
+            return
         self._dragging = True
         self._drag_window = self.zoom_window()
         self._seek_from_x(event.position().x())
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:
-        """Allow drag scrubbing in zoom mode."""
+        """Drag the held cue, or scrub in zoom mode."""
+        if self.cue_layer.dragging:
+            self.cue_layer.move(
+                event.position().x(), self.size(), self.visible_window(), self.duration_sec
+            )
+            return
         if self.view_mode == ZOOM_MODE and self._dragging and self.duration_sec > 0:
             self._seek_from_x(event.position().x())
 
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:
-        """Finish a zoom scrub gesture."""
+        """Drop the held cue, or finish a zoom scrub gesture."""
+        if self.cue_layer.dragging:
+            self.cue_layer.release()
+            return
         x = event.position().x()
         if (
             self._dragging
@@ -550,6 +603,13 @@ class WaveformOverviewBar(QWidget):
         self._drop_highlight = active
         self.update()
 
+    def _paint_cues(self, painter: QPainter) -> None:
+        """Draw the cues, and a frame while the arrow keys act on them."""
+        self.cue_layer.paint(painter, self.size(), self.visible_window())
+        if self.hasFocus():
+            painter.setPen(QPen(QColor(FOCUS_FRAME_COLOR), FOCUS_FRAME_WIDTH_PX))
+            painter.drawRect(self.rect().adjusted(1, 1, -1, -1))
+
     def _paint_drop_highlight(self, painter: QPainter) -> None:
         """Draw the border that marks the waveform as a drop target."""
         painter.setPen(QColor(DROP_HIGHLIGHT_COLOR))
@@ -574,6 +634,7 @@ class WaveformOverviewBar(QWidget):
                 self._paint_zoom_overview(painter, rect.width(), rect.height())
             else:
                 self._paint_zoom(painter, rect.width(), rect.height())
+            self._paint_cues(painter)
             if self._drop_highlight:
                 self._paint_drop_highlight(painter)
             painter.end()
@@ -586,6 +647,7 @@ class WaveformOverviewBar(QWidget):
             OVERVIEW_PLAYHEAD_WIDTH_PX,
             OVERVIEW_PLAYHEAD_COLOR,
         )
+        self._paint_cues(painter)
         if self._drop_highlight:
             self._paint_drop_highlight(painter)
         painter.end()
@@ -957,6 +1019,9 @@ def _ignore_signal(*_args: object) -> None:
 class AudioPreviewWidget(QWidget):
     """Audio preview transport with waveform overview and needle-drop cue buttons."""
 
+    # Reports that the cue strip opened or closed, so the deck height can follow.
+    cue_review_toggled = Signal(bool)
+
     def __init__(
         self,
         parent: QWidget | None = None,
@@ -974,6 +1039,7 @@ class AudioPreviewWidget(QWidget):
         self.current_file_path: Path | None = None
         self.duration_sec: float = 0.0
         self.current_position_sec: float = 0.0
+        self._play_position_after_load: float | None = None
         self.cue_positions: dict[str, float] = compute_cue_jump_positions(0.0)
         self.enable_multimedia_backend = enable_multimedia_backend
         self.settings_manager = settings_manager or SettingsManager()
@@ -1032,6 +1098,11 @@ class AudioPreviewWidget(QWidget):
         self.play_btn = QPushButton("Play", self)
         self.stop_btn = QPushButton("Stop", self)
         self.cue_buttons: dict[str, QPushButton] = {}
+        self.cue_review_button = QPushButton(CUE_REVIEW_BUTTON_TEXT, self)
+        self.cue_review_button.setCheckable(True)
+        self.cue_review_button.setToolTip(CUE_REVIEW_BUTTON_TOOLTIP)
+        self.cue_review_button.hide()
+        self.cue_review_strip: QWidget | None = None
 
     def _build_layout(self) -> None:
         """Construct the widget layout with waveform bar, transport, and cue buttons."""
@@ -1047,6 +1118,7 @@ class AudioPreviewWidget(QWidget):
         controls = QHBoxLayout()
         controls.addWidget(self.play_btn)
         controls.addWidget(self.stop_btn)
+        controls.addWidget(self.cue_review_button)
         controls.addWidget(self.loaded_track_label)
         self._add_cue_buttons(controls)
         controls.addStretch()
@@ -1077,6 +1149,21 @@ class AudioPreviewWidget(QWidget):
             cue_button.clicked.connect(lambda _checked=False, cue=label: self.jump_to_cue(cue))
             self.cue_buttons[label] = cue_button
             controls.addWidget(cue_button)
+
+    def attach_cue_review(self, strip: QWidget) -> None:
+        """Place a closed strip under the waveform and show the button that opens it."""
+        self.cue_review_strip = strip
+        root = self.layout()
+        root.insertWidget(root.indexOf(self.position_slider) + 1, strip)
+        self.cue_review_button.show()
+        self.cue_review_button.toggled.connect(self.cue_review_toggled)
+
+    def cue_strip_height(self) -> int:
+        """Return the height that an open cue strip adds to the deck."""
+        strip = self.cue_review_strip
+        if strip is None or not self.cue_review_button.isChecked():
+            return 0
+        return strip.sizeHint().height() + self.layout().spacing()
 
     def place_in_deck(self) -> None:
         """Pin the player identity and controls around a waveform that takes spare height."""
@@ -1111,12 +1198,15 @@ class AudioPreviewWidget(QWidget):
         root.addLayout(self.deck_heading)
         root.addWidget(self.waveform_bar, 1)
         root.addWidget(self.position_slider)
+        if self.cue_review_strip is not None:
+            root.addWidget(self.cue_review_strip)
 
         self.deck_controls = QBoxLayout(QBoxLayout.Direction.LeftToRight)
         self.deck_transport = QHBoxLayout()
         self.deck_transport.setSpacing(DECK_SPACING)
         self.deck_transport.addWidget(self.play_btn)
         self.deck_transport.addWidget(self.stop_btn)
+        self.deck_transport.addWidget(self.cue_review_button)
         self.deck_transport.addStretch()
         cues = QHBoxLayout()
         cues.setSpacing(DECK_SPACING)
@@ -1178,6 +1268,7 @@ class AudioPreviewWidget(QWidget):
             self.player.positionChanged.connect(self._on_media_position_changed)
             self.player.durationChanged.connect(self._on_media_duration_changed)
             self.player.errorOccurred.connect(self._on_player_error)
+            self.player.mediaStatusChanged.connect(self._on_media_status_changed)
             self.player.playbackStateChanged.connect(self._on_playback_state_changed)
 
     def show_status(self, text: str) -> None:
@@ -1214,6 +1305,7 @@ class AudioPreviewWidget(QWidget):
         if self._waveform_seek is not None:
             self._waveform_seek.cancel()
         self.current_file_path = file_path
+        self._play_position_after_load = None
         self.current_position_sec = 0.0
         self.loaded_track_label.setText(f"{LOADED_TRACK_LABEL_PREFIX}{file_path.name}")
         if self._in_deck:
@@ -1297,6 +1389,28 @@ class AudioPreviewWidget(QWidget):
             self.player.play()
         self.play_btn.setText("Pause")
 
+    def play_from_seconds(self, position_sec: float) -> None:
+        """Play the loaded track from a position. A running track fades to it."""
+        if self.current_file_path is None:
+            return
+        if self.player is not None:
+            loading = self.player.mediaStatus() == QMediaPlayer.MediaStatus.LoadingMedia
+            if loading:
+                # A player that still loads drops the position and plays from the start.
+                self._play_position_after_load = position_sec
+                return
+        self._seek_position(position_sec, fade=True)
+        self.start_playback()
+
+    def _on_media_status_changed(self, status: QMediaPlayer.MediaStatus) -> None:
+        """Start the playback that waited for the track to load."""
+        position = self._play_position_after_load
+        if position is None or status == QMediaPlayer.MediaStatus.LoadingMedia:
+            return
+        self._play_position_after_load = None
+        if status != QMediaPlayer.MediaStatus.InvalidMedia:
+            self.play_from_seconds(position)
+
     def _handle_file_id_dropped(self, file_id: str) -> None:
         """Pass a dropped library file to the owner of the widget."""
         if self.on_file_dropped is None:
@@ -1326,6 +1440,7 @@ class AudioPreviewWidget(QWidget):
 
     def stop_playback(self) -> None:
         """Stop playback and reset playhead to 0.0."""
+        self._play_position_after_load = None
         # Restore the gain before stop() tears down the audio output.
         if self._waveform_seek is not None:
             self._waveform_seek.cancel()

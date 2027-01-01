@@ -10,6 +10,16 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 
 - An import into a track with an unsaved cue draft adds its cues to the draft as suggestions. One undo removes the added cues. A save of the draft keeps the imported cues. `EditLifecycle.change_draft` adds the step inside the transaction of the import. `tests/unit/test_import_into_cue_draft.py` covers the draft, the undo, and a failed import.
+- The waveform shows the cues of the loaded track in **Overview** and **Zoom**. A saved cue has a solid line and a filled flag. A suggested cue has a dashed line and a hollow flag. The flag holds the pad letter of a hot cue or `M` for a memory cue.
+- A **Cues** button in the player opens the cue controls under the waveform. The controls play, add, move, accept, reject, and delete cues. The library table gives up the height, and the waveform keeps its height.
+- With open controls, a drag of a flag moves a cue. The **-1 beat** and **+1 beat** buttons follow the saved beat grid. Without a grid, the BPM sets the step. A cue stays in place when the next beat is outside the track. Without both, the buttons stay off.
+- **Accept all** lists each added, replaced, and remaining cue before a change. **Cancel** is the default.
+- A cue that changes between hot and memory takes the closest color of the other set by hue (D340). A new hot cue avoids the pads of suggested cues while another pad is free.
+- With open controls, Tab reaches the waveform. Up and Down select a cue. Left and Right move it by 10 milliseconds, and Shift by 100. A screen reader hears each cue, each change, and the new time of a moved cue.
+- Cue edits stay a draft until **Save cues**. Undo and redo cover every cue edit.
+- Each open of the cue controls reads the cues again. A failed read then gets a retry. A library import also updates open controls. Undo and discard stay available for a draft that the app cannot read.
+- `domain/cue_review.py`, `ui/cue_markers.py`, and `ui/cue_review.py` hold the rules, the markers, and the controls.
+- `tests/unit/test_cue_review_rules.py`, `tests/unit/test_cue_kind_change.py`, `tests/unit/test_cue_pad_claims.py`, `tests/unit/test_cue_nudge_and_delete.py`, `tests/unit/test_cue_nudge_limits.py`, `tests/unit/test_cue_review_strip.py`, `tests/unit/test_cue_markers.py`, `tests/unit/test_cue_review_access.py`, `tests/unit/test_cue_selection_speech.py`, `tests/unit/test_cue_move_interruptions.py`, `tests/unit/test_cue_key_then_mouse.py`, `tests/unit/test_cue_key_and_hover.py`, `tests/unit/test_cue_move_speech.py`, `tests/unit/test_cue_store_failure.py`, `tests/unit/test_cue_read_failure_text.py`, `tests/unit/test_cue_damaged_draft.py`, `tests/unit/test_cue_empty_player.py`, `tests/unit/test_cue_strip_import.py`, `tests/unit/test_cue_button_names.py`, `tests/unit/test_cue_strip_opening.py`, and `tests/unit/test_cue_review_window.py` cover the cue review.
 - **Import DJ Library** reads a rekordbox XML file (#144). The reader takes track details, BPM, key, hot cues, memory cues, exact cue colors, and beat grid markers. It also reads the playlist tree. The import does not store playlists yet (#260).
 - The import stores cues and beat grids. A track without cues gets the imported cues. The saved cues of any other track stay. The imported cues then wait as suggestions. An imported grid replaces only an estimated grid. The Review step lists each track value that stays over the import.
 - The Review step names each kind of value that the app cannot store. A count shows the number of tracks. Examples are loops, ratings, comments, and `My Tags`. The vendor format list names no field for Hot Cue Auto Load. An attribute outside that list appears under its own name.
@@ -19,7 +29,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- The version advances from 0.114.0 to 0.115.2 and then 0.117.0 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+- The version advances from 0.114.0 to 0.115.2, 0.116.0, and then 0.117.0 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
 
 ### Fixed
 

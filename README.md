@@ -470,8 +470,11 @@ Analysis:
   half or double tempo, and nothing corrects it.
 - BPM proposals take the key strength as the confidence score.
 - No energy rating, beat grid, or cue point analysis exists. The library database
-  stores beat grids, hot cues, and memory cues. A library import is the only source of this data.
+  stores beat grids, hot cues, and memory cues. Beat grids come from a library import only.
 - **Import DJ Library** reads rekordbox XML files only. Loops and playlists stay out.
+- The **Cues** button in the player opens the cue controls. **Add cue** places a
+  cue at the playhead. Suggested cues come from a library import only.
+- A beat step of a cue uses the BPM of the track until the track has a beat grid.
 - A track with unsaved cue edits keeps the edits. Imported cues join as suggestions.
 
 Writing and export:
