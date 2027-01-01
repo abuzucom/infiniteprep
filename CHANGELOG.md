@@ -9,7 +9,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- An import into a track with an unsaved cue draft adds its cues to the draft as suggestions. One undo removes the added cues. A save of the draft used to drop the import. `EditLifecycle.change_draft` adds the step inside the transaction of the import. `tests/unit/test_import_into_cue_draft.py` covers the draft, the undo, and a failed import.
+- An import into a track with an unsaved cue draft adds its cues to the draft as suggestions. One undo removes the added cues. A save of the draft keeps the imported cues. `EditLifecycle.change_draft` adds the step inside the transaction of the import. `tests/unit/test_import_into_cue_draft.py` covers the draft, the undo, and a failed import.
 - **Import DJ Library** reads a rekordbox XML file (#144). The reader takes track details, BPM, key, hot cues, memory cues, exact cue colors, and beat grid markers. It also reads the playlist tree. The import does not store playlists yet (#260).
 - The import stores cues and beat grids. A track without cues gets the imported cues. The saved cues of any other track stay. The imported cues then wait as suggestions. An imported grid replaces only an estimated grid. The Review step lists each track value that stays over the import.
 - The Review step names each kind of value that the app cannot store. A count shows the number of tracks. Examples are loops, ratings, comments, and `My Tags`. The vendor format list names no field for Hot Cue Auto Load. An attribute outside that list appears under its own name.
