@@ -35,6 +35,7 @@ from infiniteprep.services.library_import.format_detection import detect_format
 from infiniteprep.services.library_import.importer import NoImporterError, production_registry
 from infiniteprep.services.library_import.locations import format_display_name
 from infiniteprep.services.library_import.locator import LocatedLibrary, read_library_version
+from infiniteprep.services.library_import.models import LibraryReadError
 from infiniteprep.services.library_import.path_mapping import PathMapping
 from infiniteprep.services.library_import.service import (
     LibraryImportResult,
@@ -79,10 +80,10 @@ from infiniteprep.ui.library_import_model import (
     WINDOW_TITLE,
     format_conflict,
     format_moved_count,
-    format_pending,
     format_timestamp,
     format_version,
     list_moved_files,
+    list_pending_values,
 )
 
 DIALOG_WIDTH: Final[int] = 760
@@ -448,7 +449,7 @@ class LibraryImportDialog(QDialog):
             return False
         try:
             result = self._create_plan(self._chosen, root_text)
-        except NoImporterError as exc:
+        except (NoImporterError, LibraryReadError) as exc:
             show_plain_message(self, QMessageBox.Icon.Warning, WINDOW_TITLE, str(exc))
             return False
         if result is None:
@@ -462,7 +463,7 @@ class LibraryImportDialog(QDialog):
                 for c in result.conflicts
             ]
         )
-        self.set_pending([format_pending_line(name) for name in result.pending_fields])
+        self.set_pending(list_pending_values(result.pending_fields))
         self.set_unresolved(list(result.unresolved_paths))
         self.set_moved(list_moved_files(result.relocations))
         self._pending_result = result
@@ -541,8 +542,3 @@ def _modified_time(file_path: Path) -> float | None:
         return file_path.stat().st_mtime
     except OSError:
         return None
-
-
-def format_pending_line(field_name: str) -> str:
-    """Return the line of one value that waits for its storage."""
-    return format_pending(field_name)
