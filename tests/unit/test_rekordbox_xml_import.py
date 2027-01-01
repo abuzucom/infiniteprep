@@ -13,7 +13,7 @@ from infiniteprep.services.library_import import (
     LibraryImportService,
     PathMapping,
 )
-from infiniteprep.ui.library_import_model import list_pending_values
+from infiniteprep.ui.library_import_model import format_conflict, list_pending_values
 
 FIXTURE = Path(__file__).parents[1] / "fixtures" / "rekordbox_xml" / "library.xml"
 
@@ -50,8 +50,8 @@ def test_fixture_library_imports(tmp_path: Path) -> None:
     fields = repository.get_approved_fields_map(asset.id)
     assert fields["title"].approved_value == "Second"
     assert FIXTURE.read_bytes() == source_bytes
-    assert result.unresolved_paths[0] == "/Volumes/Music/First & Last.mp3"
-    assert result.unresolved_paths[1].startswith("Shared: ")
+    assert result.unresolved_paths == ["/Volumes/Music/First & Last.mp3"]
+    assert result.skipped_entries[0].startswith("Shared: ")
     assert "my_tags" in result.pending_fields
 
 
@@ -88,3 +88,21 @@ def test_pending_lines_group_fields() -> None:
     lines = list_pending_values(["comments", "my_tags", "comments", "HotCueAutoLoad"])
 
     assert lines == ["Comments: 2 tracks", "My Tags: 1 track", "HotCueAutoLoad: 1 track"]
+
+
+def test_number_fields_have_names() -> None:
+    """A number the app could not read shows a plain name."""
+    lines = list_pending_values(["bpm", "year", "track_number", "disc_number"])
+
+    assert lines == [
+        "BPM: 1 track",
+        "Year: 1 track",
+        "Track number: 1 track",
+        "Disc number: 1 track",
+    ]
+
+
+def test_conflicts_name_data_plainly() -> None:
+    """A conflict over cues or a grid shows a plain name."""
+    assert format_conflict("beat_grid", "9", "8") == "Beat grid: library has 9, app has 8"
+    assert format_conflict("cues", "9", "8") == "Cues: library has 9, app has 8"

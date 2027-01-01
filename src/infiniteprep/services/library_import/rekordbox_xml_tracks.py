@@ -94,6 +94,8 @@ UNSUPPORTED_MARK_TYPES: Final[dict[str, str]] = {
     "4": "loop",
 }
 MEMORY_CUE_NUMBER: Final[int] = -1
+# No track reaches this tempo. A higher value would fill the library with false beats.
+MAX_BPM: Final[float] = 1_000.0
 MAX_COLOR_CHANNEL: Final[int] = 255
 MEMORY_COLOR_IDS: Final[dict[int, int]] = {color.rgb: color.rekordbox_id for color in CueColor}
 HOT_COLOR_IDS: Final[dict[int, int]] = {
@@ -307,7 +309,7 @@ def _read_marker(tempo: Attributes) -> TempoMarker | None:
     bpm = _read_number(tempo.get("Bpm", ""))
     meter = METER_PATTERN.fullmatch(tempo.get("Metro", ""))
     beat = _read_integer(tempo.get("Battito", ""))
-    if start is None or not bpm or meter is None or beat is None:
+    if start is None or not bpm or bpm > MAX_BPM or meter is None or beat is None:
         return None
     beats_per_bar = int(meter.group(1))
     if not 1 <= beat <= beats_per_bar:

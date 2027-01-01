@@ -22,7 +22,7 @@ from infiniteprep.domain.models import BeatGrid, BeatMarker, CuePoint, CueSet
 from infiniteprep.services.cue_edits import CueFeature, decode_cues, encode_cues
 from infiniteprep.services.edit_lifecycle import EditLifecycle, Payload
 from infiniteprep.services.library_import.merge import FieldConflict
-from infiniteprep.services.library_import.models import ImportedTrack, TempoMarker
+from infiniteprep.services.library_import.models import TempoMarker
 
 logger = logging.getLogger(__name__)
 
@@ -37,19 +37,20 @@ POSITION_TOLERANCE_SECONDS: Final[float] = 0.0015
 
 @dataclass(frozen=True)
 class TrackPerformanceData:
-    """Hold the imported cues and the imported grid of one library track."""
+    """Hold the imported cues and the tempo markers of one library track.
+
+    The markers stay short until the commit. A large library holds millions of single beats,
+    so no more than one expanded grid exists at a time.
+    """
 
     file_id: str
     cues: tuple[CuePoint, ...] = ()
-    grid: BeatGrid | None = None
+    tempo_markers: tuple[TempoMarker, ...] = ()
+    duration: float | None = None
 
-
-def prepare_track(
-    track: ImportedTrack, file_id: str, duration: float | None
-) -> TrackPerformanceData:
-    """Return what the commit stores for one track. The grid is None when none can be built."""
-    grid = expand_tempo_markers(file_id, track.tempo_markers, duration)
-    return TrackPerformanceData(file_id, track.cues, grid)
+    def build_grid(self) -> BeatGrid | None:
+        """Return the imported grid with its single beats, or None when none can be built."""
+        return expand_tempo_markers(self.file_id, self.tempo_markers, self.duration)
 
 
 def expand_tempo_markers(
@@ -97,7 +98,9 @@ def expand_tempo_markers(
     )
 
 
-def find_data_conflicts(repository: Repository, data: TrackPerformanceData) -> list[FieldConflict]:
+def find_data_conflicts(
+    repository: Repository, data: TrackPerformanceData, grid: BeatGrid | None
+) -> list[FieldConflict]:
     """Return a conflict for the cues and the grid that the track keeps over the import."""
     conflicts: list[FieldConflict] = []
     current = repository.get_cues(data.file_id)
@@ -106,10 +109,8 @@ def find_data_conflicts(repository: Repository, data: TrackPerformanceData) -> l
             FieldConflict(CUES_FIELD, _count(current.saved, "cue"), _count(data.cues, "cue"))
         )
     own = repository.get_beat_grid(data.file_id)
-    if own is not None and data.grid is not None and _keeps_own_grid(own, data.grid):
-        conflicts.append(
-            FieldConflict(GRID_FIELD, _count(own.beats, "beat"), _count(data.grid.beats, "beat"))
-        )
+    if own is not None and grid is not None and _keeps_own_grid(own, grid):
+        conflicts.append(FieldConflict(GRID_FIELD, _describe_grid(own), _describe_grid(grid)))
     return conflicts
 
 
@@ -125,11 +126,12 @@ def store_track_data(repository: Repository, data: TrackPerformanceData) -> None
     elif added:
         repository.replace_cues(data.file_id, CueSet(added, current.candidates))
     _add_to_draft(repository, data)
-    if data.grid is None:
-        return
     own = repository.get_beat_grid(data.file_id)
-    if own is None or own.source is BeatGridSource.ESTIMATED:
-        repository.upsert_beat_grid(data.grid)
+    if own is not None and own.source is not BeatGridSource.ESTIMATED:
+        return
+    grid = data.build_grid()
+    if grid is not None:
+        repository.upsert_beat_grid(grid)
 
 
 def _add_to_draft(repository: Repository, data: TrackPerformanceData) -> None:
@@ -186,6 +188,11 @@ def _keeps_own_grid(own: BeatGrid, imported: BeatGrid) -> bool:
         or not _is_same_position(mine.position_seconds, other.position_seconds)
         for mine, other in zip(own.beats, imported.beats, strict=True)
     )
+
+
+def _describe_grid(grid: BeatGrid) -> str:
+    """Return the beat count and the first beat, so two grids of one length differ."""
+    return f"{_count(grid.beats, 'beat')} from {grid.beats[0].position_seconds:.3f} s"
 
 
 def _count(items: Sequence[object], noun: str) -> str:

@@ -288,3 +288,14 @@ def test_grid_beats_are_bounded() -> None:
 
     assert expand_tempo_markers("file", (fast,), 4.0) is None
     assert MAX_GRID_BEATS < 1_000_000
+
+
+def test_plan_holds_no_expanded_grid(repository: Repository, song: Path) -> None:
+    """The plan keeps the short markers, so a large library fits in memory."""
+    _service, result = plan_import(
+        repository, song, ImportedTrack(str(song), tempo_markers=MARKERS)
+    )
+
+    (data,) = result.plan.performance_data
+    assert data.tempo_markers == MARKERS
+    assert not any(isinstance(value, BeatGrid) for value in vars(data).values())

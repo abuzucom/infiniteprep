@@ -5,24 +5,26 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.116.0] (2027-01-01)
+## [0.117.0] (2027-01-01)
 
 ### Added
 
+- An import into a track with an unsaved cue draft adds its cues to the draft as suggestions. One undo removes the added cues. A save of the draft used to drop the import. `EditLifecycle.change_draft` adds the step inside the transaction of the import. `tests/unit/test_import_into_cue_draft.py` covers the draft, the undo, and a failed import.
 - **Import DJ Library** reads a rekordbox XML file (#144). The reader takes track details, BPM, key, hot cues, memory cues, exact cue colors, and beat grid markers. It also reads the playlist tree. The import does not store playlists yet (#260).
 - The import stores cues and beat grids. A track without cues gets the imported cues. The saved cues of any other track stay. The imported cues then wait as suggestions. An imported grid replaces only an estimated grid. The Review step lists each track value that stays over the import.
-- An import into a track with an unsaved cue draft adds its cues to the draft as suggestions. One undo removes the added cues. A save of the draft used to drop the import. `EditLifecycle.change_draft` adds the step inside the transaction of the import. `tests/unit/test_import_into_cue_draft.py` covers the draft, the undo, and a failed import.
 - The Review step names each kind of value that the app cannot store. A count shows the number of tracks. Examples are loops, ratings, comments, and `My Tags`. The vendor format list names no field for Hot Cue Auto Load. An attribute outside that list appears under its own name.
-- The reader refuses every file with a DOCTYPE. No external entity loads. No entity expands. File size, element count, and nesting depth have limits. A track on a network share stays out and appears under **Files not found**.
+- The reader refuses every file with a DOCTYPE. No external entity loads. No entity expands. File size, element count, and nesting depth have limits. A track on a network share stays out and appears under **Left out of the import**.
 - A file that the reader refuses shows its reason in the import dialog.
 - `tests/unit/test_rekordbox_xml_reader.py`, `tests/unit/test_rekordbox_xml_import.py`, `tests/unit/test_rekordbox_xml_dialog.py`, and `tests/unit/test_library_import_cues_grids.py` cover the reader, the limits, and the stored data with a synthetic library.
 
 ### Changed
 
-- The version advances from 0.114.0 to 0.115.0 and then 0.116.0 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+- The version advances from 0.114.0 to 0.115.1 and then 0.117.0 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
 
 ### Fixed
 
+- The import plan keeps the short grid markers of each track. A large library no longer fills the memory with single beats. The reader reports a tempo above 1,000 BPM.
+- The Review step shows plain names for cues, beat grids, and number fields. Entries that the reader left out have a separate list. Size limits appear in MB.
 - A cue position past the float range and a hot cue slot past the database range raise `ValueError`, like every other invalid cue value. Both raised `OverflowError` before.
 - A cue edit without one of its fields or lists raises `ValueError`. The message names the missing value. The edit raised `KeyError` or `TypeError` before. The saved cues stay in both cases.
 - `tests/unit/test_cue_error_types.py` covers the error types and the saved cues after each failure.
