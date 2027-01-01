@@ -274,13 +274,15 @@ class CueReviewStrip(QWidget):
             self._cues = CueSet()
             self._show_state()
             return
+        state = EditState(payload=None)
         try:
             state = self._edits.read(self._file_id)
             cues = decode_cues(state.payload)
             self._read_tempo(self._file_id)
         except EDIT_ERRORS as error:
             self._readable = False
-            self._state = EditState(payload=None)
+            # A damaged draft keeps its history, so undo and discard can remove it.
+            self._state = state
             self._cues = CueSet()
             self._show_state()
             self._report_failure("Couldn't read the cues of this track", error)
@@ -313,7 +315,11 @@ class CueReviewStrip(QWidget):
         self._layer.set_editable(not self.isHidden() and self._can_edit())
 
     def _can_edit(self) -> bool:
-        return self._file_id is not None and self._readable and not self._locked
+        return self._can_step() and self._readable
+
+    def _can_step(self) -> bool:
+        """Allow undo, redo, and discard. They also lead out of a draft that no one can read."""
+        return self._file_id is not None and not self._locked
 
     def _selected_cue(self) -> CuePoint | None:
         cues = (*self._cues.saved, *self._cues.candidates)
@@ -362,6 +368,7 @@ class CueReviewStrip(QWidget):
         """Turn on the actions that the selected cue and the history allow."""
         cue = self._selected_cue()
         can_edit = self._can_edit()
+        can_step = self._can_step()
         can_edit_cue = can_edit and cue is not None
         candidate = cue is not None and self._is_candidate(cue)
         self.play_button.setEnabled(cue is not None)
@@ -379,15 +386,17 @@ class CueReviewStrip(QWidget):
         self.delete_button.setEnabled(can_edit_cue and not candidate)
         self.add_button.setEnabled(can_edit)
         self.accept_all_button.setEnabled(can_edit and bool(self._cues.candidates))
-        self.undo_button.setEnabled(can_edit and self._state.can_undo)
-        self.redo_button.setEnabled(can_edit and self._state.can_redo)
+        self.undo_button.setEnabled(can_step and self._state.can_undo)
+        self.redo_button.setEnabled(can_step and self._state.can_redo)
         self.save_button.setEnabled(can_edit and self._state.has_draft)
-        self.discard_button.setEnabled(can_edit and self._state.has_draft)
+        self.discard_button.setEnabled(can_step and self._state.has_draft)
 
     def _summarize(self) -> str:
         """Return the counts of the track, and whether a save is due."""
         if self._file_id is None:
             return ""
+        if not self._readable:
+            return UNREAD_CUES_TEXT
         if not self._cues.saved and not self._cues.candidates and not self._state.has_draft:
             return FIRST_CUE_TEXT
         counts = f"{len(self._cues.saved)} saved, {len(self._cues.candidates)} {SUGGESTED_TEXT}."
@@ -458,7 +467,7 @@ class CueReviewStrip(QWidget):
 
     def _run_history(self, step: Callable[[str], EditState]) -> None:
         """Run undo, redo, save, or discard for the loaded track."""
-        if self._file_id is None or not self._can_edit():
+        if self._file_id is None or not self._can_step():
             return
         try:
             state = step(self._file_id)
@@ -467,7 +476,11 @@ class CueReviewStrip(QWidget):
             self.refresh()
             self._report_failure("Couldn't change the cues", error)
             return
-        self._take_state(state, cues)
+        if self._readable:
+            self._take_state(state, cues)
+        else:
+            # The failed read also left the BPM and the beat grid unread.
+            self.refresh()
         announce(self.status_label, self.status_label.text())
 
     def _play_selected(self) -> None:
