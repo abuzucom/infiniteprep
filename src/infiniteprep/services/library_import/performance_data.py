@@ -31,6 +31,8 @@ GRID_FIELD: Final[str] = "beat_grid"
 SECONDS_PER_MINUTE: Final[float] = 60.0
 # Ten hours at 200 BPM hold 120,000 beats.
 MAX_GRID_BEATS: Final[int] = 200_000
+# Float noise must not add a beat at the end of a section.
+SPAN_DECIMALS: Final[int] = 6
 # A source library rounds a position to milliseconds.
 POSITION_TOLERANCE_SECONDS: Final[float] = 0.0015
 
@@ -73,7 +75,7 @@ def expand_tempo_markers(
             following is None or marker.start_seconds < following.start_seconds
         )
         # Rounding first keeps a beat that lands on the end out.
-        span = round((end - marker.start_seconds) / step, 6)
+        span = round((end - marker.start_seconds) / step, SPAN_DECIMALS)
         count = max(math.ceil(min(span, MAX_GRID_BEATS + 1)), int(is_first_kept))
         if len(beats) + count > MAX_GRID_BEATS:
             return None
