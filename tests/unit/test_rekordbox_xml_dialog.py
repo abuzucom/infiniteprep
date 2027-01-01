@@ -58,6 +58,9 @@ def test_dialog_lists_waiting_fields(qtbot: Any, tmp_path: Path) -> None:
 
     assert dialog.steps.currentIndex() == STEP_REVIEW
     assert "My Tags: 1 track" in lines
+    assert dialog.skipped_group.isHidden() is False
+    assert dialog.skipped_list.item(0).text().startswith("Shared: ")
+    assert dialog.skipped_list.accessibleName() == "Left out of the import"
 
 
 def test_dialog_warns_about_unsafe_file(

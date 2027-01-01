@@ -58,6 +58,7 @@ REMOVE_MAPPING_BUTTON: Final[str] = "Remove"
 CONFLICT_LABEL: Final[str] = "Conflicts"
 PENDING_LABEL: Final[str] = "Values waiting for storage"
 UNRESOLVED_LABEL: Final[str] = "Files not found"
+SKIPPED_LABEL: Final[str] = "Left out of the import"
 MOVED_LABEL: Final[str] = "Moved files found"
 MOVED_FILE_FORMAT: Final[str] = "{old_path} is now at {new_path}"
 CONFLICT_VALUE_FORMAT: Final[str] = (
@@ -67,11 +68,13 @@ PENDING_VALUE_FORMAT: Final[str] = "{field_name}"
 # The name each waiting field carries on screen. Any other field shows its own name.
 PENDING_FIELD_NAMES: Final[dict[str, str]] = {
     "beat_grid": "Beat grids that don't fit the audio",
+    "bpm": "BPM",
     "comments": "Comments",
     "composer": "Composer",
     "cue_color": "Cue colors with no match",
     "date_added": "Date added",
     "date_modified": "Date changed",
+    "disc_number": "Disc number",
     "fade_in": "Fade-in points",
     "fade_out": "Fade-out points",
     "grouping": "Grouping",
@@ -83,9 +86,13 @@ PENDING_FIELD_NAMES: Final[dict[str, str]] = {
     "play_count": "Play count",
     "rating": "Rating",
     "track_color": "Track color",
+    "track_number": "Track number",
     "unreadable_beat_marker": "Beat grid markers we couldn't read",
     "unreadable_cue": "Cues we couldn't read",
+    "year": "Year",
 }
+# The name a conflict shows for data that holds more than one value.
+CONFLICT_FIELD_NAMES: Final[dict[str, str]] = {"beat_grid": "Beat grid", "cues": "Cues"}
 TIMESTAMP_FORMAT: Final[str] = "%Y-%m-%d %H:%M"
 
 
@@ -140,7 +147,7 @@ def build_rows(libraries: Sequence[LocatedLibrary]) -> list[LocatedLibraryRow]:
 def format_conflict(field_name: str, imported_value: str, stored_value: str) -> str:
     """Return the line of one conflict."""
     return CONFLICT_VALUE_FORMAT.format(
-        field_name=field_name,
+        field_name=CONFLICT_FIELD_NAMES.get(field_name, field_name),
         imported_value=imported_value,
         stored_value=stored_value,
     )
