@@ -1515,6 +1515,8 @@ class MainWindow(QMainWindow, LibraryRows):
         if result is not None:
             service.commit(result)
             self.refresh_file_table()
+            # The player can hold a track that no table row selects.
+            self.cue_review.refresh()
 
     def start_folder_import(self, folder: Path) -> bool:
         """Add a folder import to the batch queue. It runs on a worker thread. Return True."""
