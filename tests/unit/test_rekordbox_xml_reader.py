@@ -174,6 +174,7 @@ def test_repeated_hot_cue_is_reported(tmp_path: Path) -> None:
     "marker",
     [
         '<TEMPO Inizio="0" Bpm="0" Metro="4/4" Battito="1"/>',
+        '<TEMPO Inizio="0" Bpm="66700" Metro="4/4" Battito="1"/>',
         '<TEMPO Inizio="0" Bpm="inf" Metro="4/4" Battito="1"/>',
         '<TEMPO Inizio="0" Bpm="120" Metro="0/4" Battito="1"/>',
         '<TEMPO Inizio="0" Bpm="120" Metro="4/4" Battito="5"/>',
@@ -303,10 +304,10 @@ def test_reader_bounds_depth(tmp_path: Path) -> None:
 def test_reader_bounds_file_size(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A file over the size limit is refused before the parser sees it."""
     module = "infiniteprep.services.library_import.rekordbox_xml_reader"
-    monkeypatch.setattr(f"{module}.MAX_XML_BYTES", 10)
+    monkeypatch.setattr(f"{module}.MAX_XML_BYTES", 1024 * 1024)
 
-    with pytest.raises(LibraryReadError, match="larger"):
-        read_text(tmp_path, "<DJ_PLAYLISTS></DJ_PLAYLISTS>")
+    with pytest.raises(LibraryReadError, match="larger than 1 MB"):
+        read_text(tmp_path, "<DJ_PLAYLISTS>" + " " * 1024 * 1024 + "</DJ_PLAYLISTS>")
 
 
 def test_reader_bounds_element_count(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
