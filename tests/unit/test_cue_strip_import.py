@@ -28,6 +28,8 @@ def test_import_updates_open_strip(
     window.detail_panel.audio_player.cue_review_button.click()
     assert window.cue_review.cues == CueSet((SAVED,))
     dialog = SimpleNamespace(exec=lambda: QDialog.DialogCode.Accepted, pending_result=object)
+    # A search of the real drives would depend on the computer that runs the test.
+    monkeypatch.setattr(main_window_module, "find_installed_libraries", lambda *_args: [])
     monkeypatch.setattr(main_window_module, "LibraryImportDialog", lambda *_a, **_k: dialog)
     after_import = CueSet((SAVED,), (IMPORTED,))
     window.library_import_service = SimpleNamespace(
