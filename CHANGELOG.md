@@ -5,7 +5,7 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.115.1] (2027-01-01)
+## [0.115.2] (2027-01-01)
 
 ### Added
 
@@ -18,11 +18,12 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- The version advances from 0.114.0 to 0.115.1 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+- The version advances from 0.114.0 to 0.115.2 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
 
 ### Fixed
 
 - The import plan keeps the short grid markers of each track. A large library no longer fills the memory with single beats. The reader reports a tempo above 1,000 BPM.
+- The reader reports a hot cue past pad Z and a track outside the collection. `tests/unit/test_rekordbox_xml_damage.py` covers both reports.
 - The Review step shows plain names for cues, beat grids, and number fields. Entries that the reader left out have a separate list. Size limits appear in MB.
 - A cue position past the float range and a hot cue slot past the database range raise `ValueError`, like every other invalid cue value. Both raised `OverflowError` before.
 - A cue edit without one of its fields or lists raises `ValueError`. The message names the missing value. The edit raised `KeyError` or `TypeError` before. The saved cues stay in both cases.

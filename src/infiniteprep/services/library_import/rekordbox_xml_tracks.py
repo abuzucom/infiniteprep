@@ -94,6 +94,8 @@ UNSUPPORTED_MARK_TYPES: Final[dict[str, str]] = {
     "4": "loop",
 }
 MEMORY_CUE_NUMBER: Final[int] = -1
+# The app letters the pads from A to Z. Pad A has the number 0.
+LAST_HOT_CUE_NUMBER: Final[int] = 25
 # No track reaches this tempo. A higher value would fill the library with false beats.
 MAX_BPM: Final[float] = 1_000.0
 MAX_COLOR_CHANNEL: Final[int] = 255
@@ -260,7 +262,7 @@ def _read_cue(cue_id: str, mark: Attributes) -> CuePoint | None:
     """Return one cue, or None when no player can hold it."""
     position = _read_number(mark.get("Start", ""))
     number = _read_integer(mark.get("Num", ""))
-    if position is None or number is None:
+    if position is None or number is None or number > LAST_HOT_CUE_NUMBER:
         return None
     kind = CueKind.MEMORY if number == MEMORY_CUE_NUMBER else CueKind.HOT
     try:
