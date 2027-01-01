@@ -6,6 +6,7 @@ one of 62 numbered shades. Each cue stores the exact ID that rekordbox uses.
 
 from __future__ import annotations
 
+import colorsys
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Final
@@ -87,6 +88,40 @@ class HotCueColor:
     def rgb(self) -> int:
         """Return the shade as a 0xRRGGBB number."""
         return _HOT_CUE_SHADES[self.rekordbox_id - 1]
+
+
+_HOT_CUE_COLORS: Final[tuple[HotCueColor, ...]] = tuple(
+    HotCueColor(code) for code in range(1, HOT_CUE_COLOR_COUNT + 1)
+)
+_CHANNEL_MAX: Final[int] = 255
+
+
+def _split_rgb(rgb: int) -> tuple[float, float]:
+    """Return the hue and the brightness of a 0xRRGGBB number, each from 0 to 1."""
+    red, green, blue = (channel / _CHANNEL_MAX for channel in rgb.to_bytes(3, "big"))
+    hue, _saturation, brightness = colorsys.rgb_to_hsv(red, green, blue)
+    return hue, brightness
+
+
+def match_cue_color(
+    kind: CueKind, color: CueColor | HotCueColor | None
+) -> CueColor | HotCueColor | None:
+    """Return the color of a cue kind with the closest hue. Brightness settles a tie.
+
+    A match on the full RGB distance turns yellow into lime and purple into blue.
+    """
+    if color is None or isinstance(color, HotCueColor) == (kind is CueKind.HOT):
+        return color
+    hue, brightness = _split_rgb(color.rgb)
+
+    def measure_distance(option: CueColor | HotCueColor) -> tuple[float, float, int]:
+        option_hue, option_brightness = _split_rgb(option.rgb)
+        # Hue runs in a circle, so 0 and 1 are the same red.
+        gap = abs(option_hue - hue)
+        return min(gap, 1.0 - gap), abs(option_brightness - brightness), option.rekordbox_id
+
+    options = _HOT_CUE_COLORS if kind is CueKind.HOT else tuple(CueColor)
+    return min(options, key=measure_distance)
 
 
 def read_cue_color(kind: CueKind, rekordbox_id: int | None) -> CueColor | HotCueColor | None:

@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -393,6 +393,9 @@ class DetailPanel(QWidget):
     # the rebuild keeps unsaved text in every row, including a row whose Accept failed.
     _acted_field: str | None = None
 
+    # Carries the file ID in the player after a load, and again after a refresh of that file.
+    player_track_shown = Signal(str)
+
     def __init__(
         self,
         repository: Repository,
@@ -594,6 +597,9 @@ class DetailPanel(QWidget):
         self._populate_other_tags(asset)
         self._populate_candidates_list(file_id)
         self.play_selected_btn.setEnabled(True)
+        if file_id == self._loaded_audio_id:
+            # A field approval or an import can change the BPM or the cues.
+            self.player_track_shown.emit(file_id)
         return asset
 
     def show_issues(self) -> QWidget:
@@ -687,6 +693,7 @@ class DetailPanel(QWidget):
         self._loaded_audio_id = asset.id
         self._analysis_file_id = None
         self.audio_player.load_file(Path(asset.current_path), fallback_duration_sec=asset.duration)
+        self.player_track_shown.emit(asset.id)
 
     def _load_audio_if_changed(self, asset: FileAsset) -> None:
         """Load the asset into the player only when a different file ID is selected.

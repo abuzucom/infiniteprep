@@ -91,6 +91,7 @@ from infiniteprep.ui.batch_queue_dock import BatchQueueDock
 from infiniteprep.ui.batch_queue_strip import BatchQueueStrip
 from infiniteprep.ui.collection_pane import CollectionPane
 from infiniteprep.ui.column_sizing import WeightedColumnSizer
+from infiniteprep.ui.cue_review import CueReviewStrip
 from infiniteprep.ui.detail_panel import DetailPanel
 from infiniteprep.ui.folder_import import FolderImportController, ImportReportDialog
 from infiniteprep.ui.icon_loader import cached_themed_icon, themed_icon
@@ -606,6 +607,7 @@ class MainWindow(QMainWindow, LibraryRows):
         root_layout = QVBoxLayout(central)
         self.workflow_bar.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         root_layout.addWidget(self.workflow_bar)
+        self._add_cue_review()
         self.detail_panel.audio_player.place_in_deck()
         root_layout.addWidget(self.detail_panel.audio_player)
         content = QWidget(central)
@@ -636,6 +638,16 @@ class MainWindow(QMainWindow, LibraryRows):
         self.detail_splitter.splitterMoved.connect(lambda: setattr(self, "_detail_moved", True))
         root_layout.addWidget(self.body_splitter, 1)
         self.setCentralWidget(central)
+
+    def _add_cue_review(self) -> None:
+        """Give the player a cue strip that follows the loaded track."""
+        player = self.detail_panel.audio_player
+        self.cue_review = CueReviewStrip(self.repo, player)
+        player.attach_cue_review(self.cue_review)
+        # The strip opens first. The deck then reads its height.
+        player.cue_review_toggled.connect(self.cue_review.set_open)
+        player.cue_review_toggled.connect(self._resize_player_deck)
+        self.detail_panel.player_track_shown.connect(self.cue_review.show_track)
 
     def _build_filter_row(self) -> QHBoxLayout:
         """Return the row above the table: sidebar toggle, search, key notation, and sort."""
@@ -888,7 +900,9 @@ class MainWindow(QMainWindow, LibraryRows):
         """Size the deck by window height and the active text size."""
         lower, upper = PLAYER_DECK_STANDARD_BOUNDS
         height = max(lower, min(upper, round(self.height() * PLAYER_DECK_HEIGHT_SHARE)))
-        self.detail_panel.audio_player.setFixedHeight(scaled_size(height, self._text_size))
+        player = self.detail_panel.audio_player
+        # An open cue strip takes its height from the library, never from the waveform.
+        player.setFixedHeight(scaled_size(height, self._text_size) + player.cue_strip_height())
 
     def _restore_table_layouts(self) -> None:
         """Restore saved file and detail column layouts when column counts match."""
@@ -1501,6 +1515,8 @@ class MainWindow(QMainWindow, LibraryRows):
         if result is not None:
             service.commit(result)
             self.refresh_file_table()
+            # The player can hold a track that no table row selects.
+            self.cue_review.refresh()
 
     def start_folder_import(self, folder: Path) -> bool:
         """Add a folder import to the batch queue. It runs on a worker thread. Return True."""
@@ -1533,7 +1549,7 @@ class MainWindow(QMainWindow, LibraryRows):
     def _update_action_locks(self) -> None:
         """Disable the library changes that run outside the queue while a batch is active.
 
-        Transcode, journal restore, Bulk Approve, and field edits stay off until the
+        Transcode, journal restore, Bulk Approve, field edits, and cue edits stay off until the
         queue is idle. Browsing, playback, filtering, and playlist export stay on.
         """
         idle = not self.batch_queue.is_busy()
@@ -1547,6 +1563,7 @@ class MainWindow(QMainWindow, LibraryRows):
             self.detail_panel.fields_table,
         ):
             widget.setEnabled(idle)
+        self.cue_review.set_edits_locked(not idle)
 
     def show_batch_result(self, batch: QueuedBatch) -> None:
         """Open the result of a finished batch. Nothing opens it automatically."""
