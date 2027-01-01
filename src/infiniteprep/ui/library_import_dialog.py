@@ -72,6 +72,7 @@ from infiniteprep.ui.library_import_model import (
     SEARCH_FOLDER_LABEL,
     SEARCH_FOLDER_PLACEHOLDER,
     SEARCH_FOLDER_TOOLTIP,
+    SKIPPED_LABEL,
     SOURCE_PREFIX_LABEL,
     TARGET_PREFIX_LABEL,
     UNREADABLE_FILE_TEXT,
@@ -225,6 +226,12 @@ class LibraryImportDialog(QDialog):
         self.moved_list.addItems(moved_lines)
         self.moved_group.setVisible(bool(moved_lines))
 
+    def set_skipped(self, skipped_lines: list[str]) -> None:
+        """Show the entries the reader left out. An empty list hides the group."""
+        self.skipped_list.clear()
+        self.skipped_list.addItems(skipped_lines)
+        self.skipped_group.setVisible(bool(skipped_lines))
+
     def _fill_found_list(self) -> None:
         """Add one row per located library the app can read."""
         self._shown = [library for library in self._libraries if self._can_read(library)]
@@ -324,6 +331,10 @@ class LibraryImportDialog(QDialog):
         self.moved_group.hide()
         layout.addWidget(self.moved_group)
         layout.addWidget(self._titled_group(UNRESOLVED_LABEL, self.unresolved_list, page))
+        self.skipped_list = QListWidget(page)
+        self.skipped_group = self._titled_group(SKIPPED_LABEL, self.skipped_list, page)
+        self.skipped_group.hide()
+        layout.addWidget(self.skipped_group)
         return page
 
     def _titled_group(self, title: str, widget: QListWidget, page: QWidget) -> QGroupBox:
@@ -465,6 +476,7 @@ class LibraryImportDialog(QDialog):
         )
         self.set_pending(list_pending_values(result.pending_fields))
         self.set_unresolved(list(result.unresolved_paths))
+        self.set_skipped(list(result.skipped_entries))
         self.set_moved(list_moved_files(result.relocations))
         self._pending_result = result
         return True

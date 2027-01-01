@@ -33,7 +33,8 @@ from infiniteprep.services.library_import.rekordbox_xml_tracks import (
 REKORDBOX_FORMAT_ID: Final[str] = "rekordbox"
 ROOT_ELEMENT: Final[str] = "DJ_PLAYLISTS"
 # A library of 100,000 tracks with cues and grids stays below this size.
-MAX_XML_BYTES: Final[int] = 512 * 1024 * 1024
+BYTES_PER_MB: Final[int] = 1024 * 1024
+MAX_XML_BYTES: Final[int] = 512 * BYTES_PER_MB
 MAX_XML_ELEMENTS: Final[int] = 5_000_000
 # The app stores eight folder levels. The limit leaves room for a deeper source tree.
 MAX_XML_DEPTH: Final[int] = 64
@@ -106,7 +107,7 @@ class _LibraryHandler:
             raise LibraryReadError(f"This XML file is no rekordbox library. {EXPORT_HINT}")
         if self._element_count > MAX_XML_ELEMENTS:
             raise LibraryReadError(
-                f"This XML file holds more than {MAX_XML_ELEMENTS} elements. "
+                f"This XML file holds more than {MAX_XML_ELEMENTS:,} elements. "
                 "Export a smaller part of the library."
             )
         if len(self._elements) > MAX_XML_DEPTH:
@@ -249,7 +250,7 @@ def _open_library(path: Path) -> OpenedFile:
     if os.fstat(opened.handle.fileno()).st_size > MAX_XML_BYTES:
         opened.handle.close()
         raise LibraryReadError(
-            f"The file {path.name} is larger than {MAX_XML_BYTES} bytes. "
+            f"The file {path.name} is larger than {MAX_XML_BYTES // BYTES_PER_MB} MB. "
             "Export a smaller part of the library."
         )
     return opened
