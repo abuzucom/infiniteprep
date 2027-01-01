@@ -123,6 +123,9 @@ class _LibraryHandler:
         playlist = self._nodes[-1] if self._nodes else None
         if playlist is not None:
             playlist.keys.append(attributes.get("Key", ""))
+            return
+        label = _plain_label(attributes.get("Name", "") or attributes.get("Key", ""))
+        self.skipped.append(f"{label or UNTITLED_NAME}: the track sits outside the collection")
 
     def end_element(self, name: str) -> None:
         """Take one closing tag."""
