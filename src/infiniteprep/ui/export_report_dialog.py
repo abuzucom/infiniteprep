@@ -59,6 +59,7 @@ WINDOW_TITLE: Final[str] = "Export report"
 PREVIEW_TITLE: Final[str] = "Check before export"
 CLOSE_LABEL: Final[str] = "Close"
 CANCEL_LABEL: Final[str] = "Cancel"
+CONFIRM_HINT_FORMAT: Final[str] = "Press {label} to write the file. Cancel writes nothing."
 DIALOG_WIDTH: Final[int] = 960
 DIALOG_HEIGHT: Final[int] = 600
 TRACK_HEADERS: Final[tuple[str, ...]] = ("Track", "Status", "Audio file")
@@ -124,6 +125,10 @@ class ExportReportDialog(QDialog):
         self.close_btn = QPushButton(CANCEL_LABEL if confirm_label else CLOSE_LABEL, self)
         self.confirm_btn = QPushButton(confirm_label, self)
         self.confirm_btn.setVisible(bool(confirm_label))
+        if confirm_label:
+            hint = CONFIRM_HINT_FORMAT.format(label=confirm_label)
+            self.confirm_btn.setAccessibleDescription(hint)
+            self.setAccessibleDescription(f"{self.summary_label.text()} {hint}")
         row = QHBoxLayout()
         row.addStretch()
         for button in (self.close_btn, self.confirm_btn):

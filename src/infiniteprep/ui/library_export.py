@@ -39,7 +39,9 @@ LIBRARY_FILE_TEXT: Final[str] = (
     "rekordbox keeps its own library in that file. Choose another name, so nothing in "
     "rekordbox gets lost."
 )
-REPLACE_FORMAT: Final[str] = "{name} already exists. Replace it?"
+REPLACE_FORMAT: Final[str] = (
+    "{chosen} will be saved as {name}. That file already exists. Replace it?"
+)
 UNSAVED_EDITS_TEXT: Final[str] = (
     "Some tracks have unsaved edits. Save or discard them, then export again."
 )
@@ -142,9 +144,10 @@ def _ask_destination(parent: QWidget | None, libraries: list[LocatedLibrary]) ->
     destination = Path(chosen)
     # Append rather than replace, so a name like "set.v2" keeps its full stem.
     if destination.suffix.lower() != FILE_SUFFIX:
-        destination = destination.with_name(destination.name + FILE_SUFFIX)
+        chosen_name = destination.name
+        destination = destination.with_name(chosen_name + FILE_SUFFIX)
         # The save dialog asked about the shorter name only.
-        question = REPLACE_FORMAT.format(name=destination.name)
+        question = REPLACE_FORMAT.format(chosen=chosen_name, name=destination.name)
         if destination.exists() and not ask_plain_question(parent, EXPORT_TITLE, question):
             return None
     return destination
