@@ -15,6 +15,10 @@ from infiniteprep.adapters.transcoder.safe_transcoder import (
     TranscodePreset,
     TranscodeResult,
 )
+from infiniteprep.config.settings import SAFE_FORMAT_CHOICE
+from infiniteprep.db.repositories import Repository
+from infiniteprep.domain.conversion_choice import ConversionLoss, find_conversion_loss
+from infiniteprep.domain.device_profiles import DeviceCodec, SafeFormat
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +32,14 @@ EXPECTED_TRANSCODE_ERRORS: Final[tuple[type[Exception], ...]] = (
     MemoryError,
 )
 
+# The output codec of each preset. The automatic preset can also write FLAC or AIFF. All
+# three are lossless, so WAV stands for the group.
+PRESET_OUTPUTS: Final[dict[TranscodePreset, DeviceCodec]] = {
+    TranscodePreset.XDJ_LOSSLESS_AUTO: DeviceCodec.WAV,
+    TranscodePreset.FORCE_WAV_48K_24B: DeviceCodec.WAV,
+    TranscodePreset.FORCE_WAV_44K_16B: DeviceCodec.WAV,
+    TranscodePreset.MP3_320_CBR: DeviceCodec.MP3,
+}
 
 CancelCheck = Callable[[], bool]
 ProgressCallback = Callable[[int, int, str], None]
@@ -52,12 +64,37 @@ def resolve_transcode_options(
     except ValueError:
         logger.warning("Unknown transcode mode %r; using sibling_export.", mode_value)
         mode = TranscodeMode.SIBLING_EXPORT
+    if preset_value == SAFE_FORMAT_CHOICE:
+        # The caller passes the safe format beside the preset, and that format wins.
+        return mode, TranscodePreset.XDJ_LOSSLESS_AUTO
     try:
         preset = TranscodePreset(preset_value)
     except ValueError:
         logger.warning("Unknown transcode preset %r; using XDJ_LOSSLESS_AUTO.", preset_value)
         preset = TranscodePreset.XDJ_LOSSLESS_AUTO
     return mode, preset
+
+
+def group_files_by_loss(
+    repo: Repository,
+    file_ids: list[str],
+    *,
+    preset: TranscodePreset,
+    safe_format: SafeFormat | None = None,
+) -> dict[ConversionLoss, list[str]]:
+    """Return the file IDs under each kind of quality loss, without the lossless conversions.
+
+    A file ID without a library row stays out. The transcode itself reports it as failed.
+    """
+    output = safe_format.codec if safe_format is not None else PRESET_OUTPUTS[preset]
+    assets = repo.files_by_id(file_ids)
+    groups: dict[ConversionLoss, list[str]] = {}
+    for file_id in file_ids:
+        asset = assets.get(file_id)
+        loss = find_conversion_loss(asset.format, output) if asset is not None else None
+        if loss is not None:
+            groups.setdefault(loss, []).append(file_id)
+    return groups
 
 
 def transcode_files(
@@ -68,12 +105,16 @@ def transcode_files(
     mode: TranscodeMode,
     should_cancel: CancelCheck | None = None,
     progress: ProgressCallback | None = None,
+    safe_format: SafeFormat | None = None,
 ) -> TranscodeBatchSummary:
     """Transcode each file in order and record a failure without stopping the batch.
 
     A true should_cancel stops before the next file and keeps the finished files.
-    progress receives (file number, total, path) before each file.
+    progress receives (file number, total, path) before each file. A safe_format replaces
+    the output format of the preset.
     """
+    # A transcoder written before safe formats takes only the preset and the mode.
+    options = {} if safe_format is None else {"safe_format": safe_format}
     summary = TranscodeBatchSummary()
     total = len(file_ids)
     for index, file_id in enumerate(file_ids):
@@ -84,7 +125,9 @@ def transcode_files(
             asset = transcoder.repo.get_file_by_id(file_id)
             progress(index + 1, total, asset.current_path if asset is not None else file_id)
         try:
-            summary.results.append(transcoder.transcode_file(file_id, preset=preset, mode=mode))
+            summary.results.append(
+                transcoder.transcode_file(file_id, preset=preset, mode=mode, **options)
+            )
         except EXPECTED_TRANSCODE_ERRORS as exc:
             logger.warning("Transcode failed for file %s: %s", file_id, exc.__class__.__name__)
             summary.failures[file_id] = f"{exc.__class__.__name__}: {exc}"

@@ -5,10 +5,15 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.113.0] (2026-12-31)
+## [0.114.0] (2026-12-31)
 
 ### Added
 
+- **Settings > Transcode** offers `Safe format for your players and apps` beside the existing formats. The safe format is FLAC within the limits of every ticked player and app. With nothing ticked, the limit is 48 kHz and 24-bit.
+- A selection that rejects FLAC opens a format question. It lists the formats that the selection plays, in the order AIFF, WAV, MP3. A selection without any confirmed format stops the transcode and names the reason.
+- A quality warning appears before a transcode from lossless to MP3, from a compressed file to MP3, and from a compressed file to a lossless format. Each warning offers to convert the files or to leave the files out. Cancel stops the transcode. The app stores a remembered answer after the final confirmation. The confirmation states when a saved answer left files out. A remembered answer covers its own warning until a reset in **Settings > Transcode**.
+- `domain/conversion_choice.py` holds the output order and the kinds of quality loss. `ui/conversion_dialogs.py` holds the questions.
+- `tests/unit/test_conversion_choice.py`, `tests/unit/test_safe_format_transcode.py`, `tests/unit/test_conversion_choice_dialogs.py`, and `tests/unit/test_safe_format_settings.py` cover the choices. A cut output fails the audio check in FLAC, AIFF, WAV, and MP3.
 - The new `services/export/` package builds one reviewed preparation model for every export destination (#148). The model holds saved cues, the saved beat grid, approved values, and the tags of the file. An unsaved edit on a chosen track blocks the build.
 - A destination report lists each omitted value, its reason, its source value, and the audio state of each track. Suggested cues and estimated grids stay in the app and appear in the report. An unsure grid reaches the destination and carries a mark in the report.
 - A value with only a close match in the destination stays out until an approval. An approval belongs to one exporter version and one destination profile. Schema migration 11 adds the table. Older app versions refuse a library after this step.
@@ -24,7 +29,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- The version advances from 0.110.0 to 0.110.1, 0.110.2, 0.111.1, 0.112.0, and then 0.113.0 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+- The version advances from 0.110.0 to 0.110.1, 0.110.2, 0.111.1, 0.112.0, 0.113.0, and then 0.114.0 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
 - Decision D340 allows two cue color sets, as rekordbox does. Hot cues take 62 numbered shades. Memory cues take eight named colors.
 - This entry includes the library import list name changes from #441. Main recorded those changes under 0.110.1 on the same date.
 - `platformdirs` moves to 4.16.0 in the runtime dependencies and in `requirements-lock.txt`. The release adds a null byte check on the application name, the author, and the version. The application passes the constant `InfinitePrep` to every platformdirs call. The check never fires.

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 from typing import Final
 
@@ -24,6 +25,14 @@ from infiniteprep.services.transcode_batch import (
     TranscodeBatchSummary,
     resolve_transcode_options,
     transcode_files,
+)
+from infiniteprep.ui.conversion_dialogs import (
+    SAVED_LEFT_OUT_TEXT,
+    ConversionPlan,
+    describe_safe_format,
+    format_name_list,
+    plan_conversion,
+    store_answers,
 )
 
 logger = logging.getLogger(__name__)
@@ -96,13 +105,24 @@ def build_transcode_confirmation_text(
     mode: TranscodeMode,
     preset: TranscodePreset,
     preflight_warnings: list[str] | None = None,
+    plan: ConversionPlan | None = None,
 ) -> str:
-    """Return the confirmation prompt naming the file count, mode, and preset."""
+    """Return the confirmation prompt naming the file count, mode, and output format."""
+    target = f"with preset {preset.value}"
+    advice = "Change the mode and preset in Settings > Transcode."
+    if plan is not None and plan.safe_format is not None:
+        target = f"to {describe_safe_format(plan.safe_format)},"
+        advice = "Change the mode and format in Settings > Transcode."
     note = IN_PLACE_WARNING if mode == TranscodeMode.IN_PLACE_BACKED_UP else SIBLING_EXPORT_NOTE
     base = (
-        f"Transcode {file_count} visible file(s) with preset {preset.value} "
-        f"in mode {mode.value}?\n\n{note}\n\nChange the mode and preset in Settings & Providers."
+        f"Transcode {file_count} visible file(s) {target} "
+        f"in mode {mode.value}?\n\n{note}\n\n{advice}"
     )
+    if plan is not None and plan.left_out_names:
+        names = plan.left_out_names
+        base += f"\n\n{len(names)} file(s) stay as they are:\n{format_name_list(names)}"
+        if plan.saved_left_out:
+            base += f"\n\n{SAVED_LEFT_OUT_TEXT}"
     if not preflight_warnings:
         return base
     listed = "\n".join(f"- {item}" for item in preflight_warnings[:MAX_LISTED_FAILURES])
@@ -126,6 +146,21 @@ def build_transcode_summary_text(repo: Repository, summary: TranscodeBatchSummar
     return "\n".join(lines)
 
 
+def _confirm_plan(
+    parent: QWidget | None,
+    settings_manager: SettingsManager,
+    plan: ConversionPlan,
+    confirmation: str,
+) -> bool:
+    """Ask the last question. Only Yes stores the answers that the user chose to remember."""
+    title = TRANSCODE_DIALOG_TITLE
+    # The confirmation and the summary both list file names from imported files.
+    if not ask_plain_question(parent, title, confirmation):
+        return False
+    store_answers(parent, settings_manager, plan.remembered, title, show_plain_message)
+    return True
+
+
 def run_transcode_with_confirmation(
     parent: QWidget | None,
     repo: Repository,
@@ -146,28 +181,41 @@ def run_transcode_with_confirmation(
         return None
     settings = settings_manager.load()
     mode, preset = resolve_transcode_options(settings.transcode_mode, settings.transcode_preset)
-    preflight_warnings = collect_transcode_preflight_warnings(repo, file_ids)
-    confirmation = build_transcode_confirmation_text(
-        len(file_ids), mode, preset, preflight_warnings=preflight_warnings
+    plan = plan_conversion(
+        parent,
+        repo,
+        file_ids,
+        settings_manager,
+        preset,
+        title=TRANSCODE_DIALOG_TITLE,
+        show_message=show_plain_message,
     )
-    # The confirmation and the summary both list file names from imported files.
-    if not ask_plain_question(parent, TRANSCODE_DIALOG_TITLE, confirmation):
+    if plan is None:
         return None
+    preflight_warnings = collect_transcode_preflight_warnings(repo, plan.file_ids)
+    confirmation = build_transcode_confirmation_text(
+        len(plan.file_ids), mode, preset, preflight_warnings=preflight_warnings, plan=plan
+    )
+    if not _confirm_plan(parent, settings_manager, plan, confirmation):
+        return None
+    run_batch = partial(
+        transcode_files,
+        transcoder,
+        list(plan.file_ids),
+        preset=preset,
+        mode=mode,
+        safe_format=plan.safe_format,
+    )
     if queue_batch is not None:
-        queued_ids = list(file_ids)
+        target = "XDJ" if plan.safe_format is None else describe_safe_format(plan.safe_format)
         return queue_batch(
             BatchKind.TRANSCODE,
-            f"Transcode {len(queued_ids)} file(s) to XDJ",
-            lambda should_cancel, progress: transcode_files(
-                transcoder,
-                queued_ids,
-                preset=preset,
-                mode=mode,
-                should_cancel=should_cancel,
-                progress=progress,
+            f"Transcode {len(plan.file_ids)} file(s) to {target}",
+            lambda should_cancel, progress: run_batch(
+                should_cancel=should_cancel, progress=progress
             ),
         )
-    summary = transcode_files(transcoder, file_ids, preset=preset, mode=mode)
+    summary = run_batch()
     message = build_transcode_summary_text(repo, summary)
     icon = QMessageBox.Icon.Warning if summary.failures else QMessageBox.Icon.Information
     show_plain_message(parent, icon, TRANSCODE_DIALOG_TITLE, message)
