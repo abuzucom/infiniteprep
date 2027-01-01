@@ -4,11 +4,20 @@ from __future__ import annotations
 
 import logging
 import sqlite3
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Final
 
-from PySide6.QtWidgets import QDialog, QFileDialog, QInputDialog, QMessageBox, QWidget
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (
+    QApplication,
+    QDialog,
+    QFileDialog,
+    QInputDialog,
+    QMessageBox,
+    QWidget,
+)
 
 from infiniteprep.db.repositories import Repository
 from infiniteprep.services.export.preparation import (
@@ -83,16 +92,27 @@ def export_rekordbox_library(
         return None
     adapter = RekordboxXmlAdapter(destination)
     approve = repository.export_mappings.approve
-    preview = ExportReportDialog(
-        preview_export(repository, model, adapter), approve, parent, confirm_label=CONFIRM_LABEL
-    )
+    with _busy_cursor():
+        planned = preview_export(repository, model, adapter)
+    preview = ExportReportDialog(planned, approve, parent, confirm_label=CONFIRM_LABEL)
     if preview.exec() != QDialog.DialogCode.Accepted:
         return None
-    report = run_export(repository, model, adapter)
+    with _busy_cursor():
+        report = run_export(repository, model, adapter)
     was_written = any(track.status in WRITTEN_STATES for track in report.tracks)
     note = NEXT_STEP_FORMAT.format(path=destination) if was_written else ""
     ExportReportDialog(report, approve, parent, note=note).exec()
     return report
+
+
+@contextmanager
+def _busy_cursor() -> Iterator[None]:
+    """Show the busy cursor, because a large library takes several seconds."""
+    QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+    try:
+        yield
+    finally:
+        QApplication.restoreOverrideCursor()
 
 
 def _read_tracks(
@@ -100,7 +120,8 @@ def _read_tracks(
 ) -> PreparationModel | None:
     """Return the reviewed tracks, or explain why the export cannot start."""
     try:
-        return build_preparation_model(repository, file_ids)
+        with _busy_cursor():
+            return build_preparation_model(repository, file_ids)
     except OpenDraftsError as error:
         drafts = dict.fromkeys(draft.file_id for draft in error.drafts)
         text = f"{UNSAVED_EDITS_TEXT}\n\n{_list_tracks(repository, list(drafts))}"

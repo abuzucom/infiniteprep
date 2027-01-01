@@ -108,7 +108,7 @@ class ExportReportDialog(QDialog):
         root = QVBoxLayout(self)
         self.summary_label = _plain_label(self)
         self.summary_label.setText(summary_text(report))
-        self.setAccessibleDescription(self.summary_label.text())
+        self.setAccessibleDescription(f"{self.summary_label.text()} {note}".strip())
         root.addWidget(self.summary_label)
         self.note_label = _plain_label(self)
         self.note_label.setText(note)
@@ -230,10 +230,12 @@ class ExportReportDialog(QDialog):
             announce(self.message_label, spoken_summary(track, self.detail_table.rowCount()))
 
     def showEvent(self, event: QShowEvent) -> None:
-        """Speak the first track once the dialog opens. A hidden dialog cannot speak."""
+        """Speak the note and the first track on opening. A hidden dialog cannot speak."""
         super().showEvent(event)
         if not self._was_shown:
             self._was_shown = True
+            if self.note_label.text():
+                announce(self.note_label, self.note_label.text())
             self._speak_selected_track()
 
     def _fill_details(self, track: TrackReport) -> None:
