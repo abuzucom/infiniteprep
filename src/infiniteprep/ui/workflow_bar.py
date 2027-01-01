@@ -43,11 +43,13 @@ STAGE_ACTION_LABELS: Final[dict[WorkflowStage, str]] = {
     WorkflowStage.EXPORT: "Export playlist",
 }
 IMPORT_LIBRARY_TOOL_LABEL: Final[str] = "Import DJ library"
+EXPORT_LIBRARY_TOOL_LABEL: Final[str] = "Export DJ library"
 TRANSCODE_TOOL_LABEL: Final[str] = "Transcode"
 HISTORY_TOOL_LABEL: Final[str] = "History"
 SETTINGS_TOOL_LABEL: Final[str] = "Settings"
 COLLECTIONS_TOOL_LABEL: Final[str] = "Playlists and crates"
 IMPORT_LIBRARY_ICON: Final[str] = "database"
+EXPORT_LIBRARY_ICON: Final[str] = "square-arrow-out-up-right"
 TRANSCODE_ICON: Final[str] = "replace"
 HISTORY_ICON: Final[str] = "history"
 SETTINGS_ICON: Final[str] = "settings"
@@ -85,14 +87,15 @@ def format_stage_name(stage: WorkflowStage, count: int) -> str:
 
 
 class WorkflowBar(QWidget):
-    """Top bar with the five stages, the current stage's action, and three tools.
+    """Top bar with the five stages, the current stage's action, and the tools.
 
     A stage button runs its stage's action. The primary button runs the action of
-    the current stage. Transcode, History, and Settings sit at the right end.
+    the current stage. The library, Transcode, History, and Settings tools sit at the right end.
     """
 
     stage_triggered = Signal(str)
     import_library_requested = Signal()
+    export_library_requested = Signal()
     transcode_requested = Signal()
     history_requested = Signal()
     settings_requested = Signal()
@@ -119,18 +122,21 @@ class WorkflowBar(QWidget):
         layout.addWidget(self.primary_button)
         layout.addStretch()
         self.import_library_btn = self._build_tool_button(IMPORT_LIBRARY_TOOL_LABEL)
+        self.export_library_btn = self._build_tool_button(EXPORT_LIBRARY_TOOL_LABEL)
         self.transcode_btn = self._build_tool_button(TRANSCODE_TOOL_LABEL)
         self.history_btn = self._build_tool_button(HISTORY_TOOL_LABEL)
         self.settings_btn = self._build_tool_button(SETTINGS_TOOL_LABEL)
         self.collections_btn = self._build_tool_button(COLLECTIONS_TOOL_LABEL)
         self.collections_btn.setCheckable(True)
         self.import_library_btn.clicked.connect(self.import_library_requested)
+        self.export_library_btn.clicked.connect(self.export_library_requested)
         self.transcode_btn.clicked.connect(self.transcode_requested)
         self.history_btn.clicked.connect(self.history_requested)
         self.settings_btn.clicked.connect(self.settings_requested)
         self.collections_btn.toggled.connect(self.collections_toggled)
         for button in (
             self.import_library_btn,
+            self.export_library_btn,
             self.transcode_btn,
             self.history_btn,
             self.settings_btn,
@@ -214,6 +220,7 @@ class WorkflowBar(QWidget):
         self.primary_button.setEnabled(self._current not in self._locked)
         tool_icons = (
             (self.import_library_btn, IMPORT_LIBRARY_ICON),
+            (self.export_library_btn, EXPORT_LIBRARY_ICON),
             (self.transcode_btn, TRANSCODE_ICON),
             (self.history_btn, HISTORY_ICON),
             (self.settings_btn, SETTINGS_ICON),

@@ -49,6 +49,7 @@ Large windows give the sidebar and track details more width. Small windows place
    - **Change Journal & Restore** restores any completed write from its verified backup. The restore asks for confirmation and copies the current file aside first. A file edited after the write gets a second confirmation.
 7. **Transcode and export.**
    - **Transcode to XDJ** converts tracks for the XDJ-RX3, either as a `_XDJ` copy or in place with a verified backup.
+   - **Export DJ library** writes approved details, saved cues, and saved beat grids to a rekordbox XML file. A report lists every value left out.
    - **Export Playlist (.m3u8)** writes a UTF-8 Extended M3U playlist with paths relative to the playlist folder by default.
 
 ### Built but not wired into the application
@@ -424,6 +425,12 @@ between launches.
       write absolute paths.
     - The export leaves out a track with a control character in its path.
       The result dialog names that track.
+11. **Export to rekordbox.** Click **Export DJ library** and pick a file. The
+    export covers the visible rows. A preview lists each value that rekordbox
+    has no place for. Press **Export** to write the file.
+    - In rekordbox, open **Preferences**, choose **Bridge**, and pick the file
+      under **Imported Library**.
+    - An unsaved edit on a visible track stops the export.
 
 ### Evaluate a folder from the command line
 
@@ -479,8 +486,10 @@ Writing and export:
   the display.
 - `settings.json` stores `key_display_notation` and `rename_template`. No
   code reads either setting.
-- Export covers M3U8 playlists only. No cue, beat grid, or library export to
-  rekordbox, Serato, Traktor, or XDJ/CDJ USB media exists.
+- Export covers M3U8 playlists and rekordbox XML. No cue, beat grid, or library
+  export to Serato, Traktor, or XDJ/CDJ USB media exists.
+- The rekordbox file holds no playlist and no memory cue color. It applies no
+  time offset to MP3 files.
 - The `MP3_320_CBR` preset writes a 320 kbps MP3. It refuses a track with more
   than two channels.
 - An in-place transcode of an OGG or M4A file writes a file in the format of

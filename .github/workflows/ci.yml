@@ -129,6 +129,43 @@ jobs:
       - name: Run agents lint
         run: make lint PYTHON=python
 
+  # A second reader checks the rekordbox XML export. The Rust program runs here only and never
+  # ships. Cargo.lock pins every crate with its checksum.
+  rekordbox-reader:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.light != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/../reader-target
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: requirements-lock.txt
+
+      # The exporter itself needs the standard library only. Its storage module imports this one.
+      - name: Install the storage path package
+        run: python -m pip install --require-hashes --constraint requirements-lock.txt platformdirs
+
+      - name: Build the reader
+        working-directory: tests/rekordbox_reader
+        run: cargo build --locked
+
+      - name: Compare the export with the reader
+        env:
+          PYTHONPATH: src:.
+        run: python tests/rekordbox_reader/check_export.py "$CARGO_TARGET_DIR/debug/rekordbox-reader"
+
   # The status function replaces the implicit success check on needs. A
   # failed changes job yields no light flag, and the tests then run.
   test-matrix:

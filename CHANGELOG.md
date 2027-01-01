@@ -5,10 +5,18 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.115.1] (2027-01-01)
+## [0.116.0] (2027-01-01)
 
 ### Added
 
+- **Export DJ library** writes the visible tracks to a rekordbox XML file (#149). The button sits beside **Import DJ library**. The file holds track details, BPM, key, colored hot cues, memory cues, and beat grids. The export uses the Python standard library and adds no dependency.
+- A preview lists every value that stays out. A press of **Export** writes the file. The final report names the saved file and the next step in rekordbox.
+- The folders of installed rekordbox libraries appear as targets. The export refuses to replace a library file that rekordbox manages.
+- A grid gets a new tempo entry where a two-decimal tempo would move a beat by more than one millisecond.
+- The report lists memory cue colors, hot cues past slot H, catalog numbers, vinyl positions, styles, and online IDs as left out. A track without a length, in OGG format, or with an unreadable path stays out. The report gives the reason.
+- The file header names InfinitePrep as the product. Cue names and comments get no mark.
+- The `rekordbox-reader` CI job reads every exported fixture track with `openanalysis-convert` 3.4.0 (Apache-2.0). `Cargo.lock` pins it. The program never ships.
+- `tests/unit/test_rekordbox_xml_export.py`, `tests/unit/test_rekordbox_xml_round_trip.py`, `tests/unit/test_rekordbox_export_window.py`, and `tests/test_rekordbox_reader_job.py` cover the file, the import of the file, the window, and the CI job.
 - **Import DJ Library** reads a rekordbox XML file (#144). The reader takes track details, BPM, key, hot cues, memory cues, exact cue colors, and beat grid markers. It also reads the playlist tree. The import does not store playlists yet (#260).
 - The import stores cues and beat grids. A track without cues gets the imported cues. The saved cues of any other track stay. The imported cues then wait as suggestions. An imported grid replaces only an estimated grid. The Review step lists each track value that stays over the import.
 - The Review step names each kind of value that the app cannot store. A count shows the number of tracks. Examples are loops, ratings, comments, and `My Tags`. The vendor format list names no field for Hot Cue Auto Load. An attribute outside that list appears under its own name.
@@ -18,7 +26,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- The version advances from 0.114.0 to 0.115.1 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+- The version advances from 0.114.0 to 0.116.0 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
 
 ### Fixed
 

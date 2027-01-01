@@ -104,6 +104,7 @@ from infiniteprep.ui.library_columns import (
     parse_column_choices,
     status_icon,
 )
+from infiniteprep.ui.library_export import export_rekordbox_library
 from infiniteprep.ui.library_import_dialog import LibraryImportDialog
 from infiniteprep.ui.library_rows import (
     LibraryRows,
@@ -228,6 +229,7 @@ BULK_APPROVE_TITLE: Final[str] = "Approve all matches"
 WRITE_TITLE: Final[str] = "Review changes"
 TRANSCODE_TITLE: Final[str] = "Transcode"
 EXPORT_TITLE: Final[str] = "Export playlist"
+EXPORT_LIBRARY_TITLE: Final[str] = "Export DJ library"
 BATCH_RESULT_TITLE: Final[str] = "Results"
 IMPORT_FAILED_TITLE: Final[str] = "Import failed"
 CHOOSE_FOLDER_TITLE: Final[str] = "Choose a music folder"
@@ -499,6 +501,7 @@ class MainWindow(QMainWindow, LibraryRows):
         bar = self.workflow_bar
         bar.stage_triggered.connect(self._on_stage_triggered)
         bar.import_library_requested.connect(self._trigger_import_library)
+        bar.export_library_requested.connect(self._trigger_export_library)
         bar.transcode_requested.connect(self._trigger_transcode_batch)
         bar.history_requested.connect(self._trigger_open_journal)
         bar.settings_requested.connect(self._trigger_open_settings)
@@ -1693,6 +1696,13 @@ class MainWindow(QMainWindow, LibraryRows):
         if destination.suffix.lower() != PLAYLIST_SUFFIX:
             destination = destination.with_name(destination.name + PLAYLIST_SUFFIX)
         self.on_export_playlist(list(self.visible_file_ids), destination)
+
+    def _trigger_export_library(self) -> None:
+        """Export the visible tracks for rekordbox, with the installed libraries as targets."""
+        if not self._has_visible_files(EXPORT_LIBRARY_TITLE):
+            return
+        libraries = find_installed_libraries(Path.home(), _current_import_platform())
+        export_rekordbox_library(self, self.repo, list(self.visible_file_ids), libraries)
 
     def _trigger_open_journal(self) -> None:
         """Open the History dialog if its callback is registered, then show any restore.
