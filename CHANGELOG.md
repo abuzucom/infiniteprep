@@ -5,7 +5,7 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.114.0] (2026-12-31)
+## [0.115.0] (2027-01-01)
 
 ### Added
 
@@ -19,6 +19,20 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Each open of the cue controls reads the cues again. A failed read then gets a retry.
 - `domain/cue_review.py`, `ui/cue_markers.py`, and `ui/cue_review.py` hold the rules, the markers, and the controls.
 - `tests/unit/test_cue_review_rules.py`, `tests/unit/test_cue_kind_change.py`, `tests/unit/test_cue_pad_claims.py`, `tests/unit/test_cue_nudge_and_delete.py`, `tests/unit/test_cue_nudge_limits.py`, `tests/unit/test_cue_review_strip.py`, `tests/unit/test_cue_markers.py`, `tests/unit/test_cue_review_access.py`, `tests/unit/test_cue_selection_speech.py`, `tests/unit/test_cue_move_interruptions.py`, `tests/unit/test_cue_key_then_mouse.py`, `tests/unit/test_cue_move_speech.py`, `tests/unit/test_cue_store_failure.py`, `tests/unit/test_cue_read_failure_text.py`, `tests/unit/test_cue_strip_opening.py`, and `tests/unit/test_cue_review_window.py` cover the cue review.
+
+### Changed
+
+- The version advances from 0.114.0 to 0.115.0 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+
+## [0.114.0] (2026-12-31)
+
+### Added
+
+- **Settings > Transcode** offers `Safe format for your players and apps` beside the existing formats. The safe format is FLAC within the limits of every ticked player and app. With nothing ticked, the limit is 48 kHz and 24-bit.
+- A selection that rejects FLAC opens a format question. It lists the formats that the selection plays, in the order AIFF, WAV, MP3. A selection without any confirmed format stops the transcode and names the reason.
+- A quality warning appears before a transcode from lossless to MP3, from a compressed file to MP3, and from a compressed file to a lossless format. Each warning offers to convert the files or to leave the files out. Cancel stops the transcode. The app stores a remembered answer after the final confirmation. The confirmation states when a saved answer left files out. A remembered answer covers its own warning until a reset in **Settings > Transcode**.
+- `domain/conversion_choice.py` holds the output order and the kinds of quality loss. `ui/conversion_dialogs.py` holds the questions.
+- `tests/unit/test_conversion_choice.py`, `tests/unit/test_safe_format_transcode.py`, `tests/unit/test_conversion_choice_dialogs.py`, and `tests/unit/test_safe_format_settings.py` cover the choices. A cut output fails the audio check in FLAC, AIFF, WAV, and MP3.
 - The new `services/export/` package builds one reviewed preparation model for every export destination (#148). The model holds saved cues, the saved beat grid, approved values, and the tags of the file. An unsaved edit on a chosen track blocks the build.
 - A destination report lists each omitted value, its reason, its source value, and the audio state of each track. Suggested cues and estimated grids stay in the app and appear in the report. An unsure grid reaches the destination and carries a mark in the report.
 - A value with only a close match in the destination stays out until an approval. An approval belongs to one exporter version and one destination profile. Schema migration 11 adds the table. Older app versions refuse a library after this step.

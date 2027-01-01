@@ -25,6 +25,18 @@ from infiniteprep.private_files import create_private_dirs
 logger = logging.getLogger(__name__)
 DEFAULT_FAKE_LOSSLESS_METHOD: Final[str] = "signal_analysis"
 SUPPORTED_FAKE_LOSSLESS_METHODS: Final[frozenset[str]] = frozenset({DEFAULT_FAKE_LOSSLESS_METHOD})
+# The stored transcode format that follows the selected players and apps, not a fixed preset.
+SAFE_FORMAT_CHOICE: Final[str] = "SAFE_FORMAT"
+# Remembered answers to a quality warning. "ask" shows the warning again.
+LOSS_ANSWER_ASK: Final[str] = "ask"
+LOSS_ANSWER_CONVERT: Final[str] = "convert"
+LOSS_ANSWER_LEAVE_OUT: Final[str] = "leave_out"
+SUPPORTED_LOSS_ANSWERS: Final[tuple[str, ...]] = (
+    LOSS_ANSWER_ASK,
+    LOSS_ANSWER_CONVERT,
+    LOSS_ANSWER_LEAVE_OUT,
+)
+TARGET_SEPARATOR: Final[str] = ","
 SUPPORTED_TAG_KEY_NOTATIONS: Final[frozenset[str]] = frozenset(KeyDisplayNotation)
 SUPPORTED_KEY_DETECTION_MODES: Final[frozenset[str]] = frozenset(KeyDetectionMode)
 # Where the rows without a value for the sorted column sit in the table.
@@ -197,6 +209,11 @@ class AppSettings:
     fpcalc_custom_path: str = ""
     transcode_mode: str = "sibling_export"
     transcode_preset: str = "XDJ_LOSSLESS_AUTO"
+    # Comma-separated DeviceTarget values that the safe format has to suit.
+    transcode_targets: str = ""
+    lossless_to_lossy_answer: str = LOSS_ANSWER_ASK
+    lossy_to_lossy_answer: str = LOSS_ANSWER_ASK
+    lossy_to_lossless_answer: str = LOSS_ANSWER_ASK
     fake_lossless_method: str = DEFAULT_FAKE_LOSSLESS_METHOD
     playlist_relative_paths: bool = True
     # Ends an Analyze or write batch at its first failed file. Imports ignore it.
@@ -231,11 +248,20 @@ class AppSettings:
     tag_bpm_decimals: int = 0
 
 
+def split_transcode_targets(stored: str) -> list[str]:
+    """Return the target values of a stored transcode_targets setting."""
+    return [value.strip() for value in stored.split(TARGET_SEPARATOR) if value.strip()]
+
+
 def replace_legacy_theme(theme: str) -> str:
     """Return the project theme for a legacy theme value, or the value unchanged."""
     return LEGACY_THEME_REPLACEMENTS.get(theme, theme)
 
 
+_LOSS_ANSWER_RULE: Final[tuple[Collection[object], str]] = (
+    SUPPORTED_LOSS_ANSWERS,
+    "an unsupported answer to a quality warning",
+)
 # Settings that accept only a fixed set of values, with the problem a log names otherwise.
 CHOICE_SETTINGS: Final[dict[str, tuple[Collection[object], str]]] = {
     "waveform_zoom_seconds": (
@@ -252,6 +278,9 @@ CHOICE_SETTINGS: Final[dict[str, tuple[Collection[object], str]]] = {
         SUPPORTED_UNSORTED_PLACEMENTS,
         "an unsupported unsorted row placement",
     ),
+    "lossless_to_lossy_answer": _LOSS_ANSWER_RULE,
+    "lossy_to_lossy_answer": _LOSS_ANSWER_RULE,
+    "lossy_to_lossless_answer": _LOSS_ANSWER_RULE,
     "text_size": (SUPPORTED_TEXT_SIZES, "an unsupported text size"),
     "analysis_workers": (
         tuple(range(MIN_ANALYSIS_WORKERS, MAX_ANALYSIS_WORKERS + 1)),
