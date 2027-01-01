@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import sys
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -276,6 +277,10 @@ class BeatGrid:
                 raise ValueError("A beat grid confidence must be between 0 and 1.")
 
 
+# The largest whole number that an SQLite column holds.
+MAX_CUE_SLOT: Final[int] = 2**63 - 1
+
+
 @dataclass(frozen=True)
 class CuePoint:
     """One hot cue or memory cue, in seconds from the first decoded audio sample."""
@@ -302,7 +307,8 @@ class CuePoint:
         # Python counts a bool as a number.
         position = self.position_seconds
         is_number = isinstance(position, (int, float)) and not isinstance(position, bool)
-        if not is_number or not math.isfinite(position) or position < 0:
+        # math.isfinite raises OverflowError for a whole number past the float range.
+        if not is_number or not 0 <= position <= sys.float_info.max:
             raise ValueError("A cue position must be a finite number of seconds from zero up.")
         # The database returns a float without a negative zero. Equal cues need the same form.
         object.__setattr__(self, "position_seconds", float(position) + 0.0)
@@ -313,6 +319,8 @@ class CuePoint:
             raise ValueError("A memory cue has no hot cue slot.")
         if self.kind is CueKind.HOT and (type(self.slot) is not int or self.slot < 0):
             raise ValueError("A hot cue needs a whole slot number from zero up.")
+        if self.slot is not None and self.slot > MAX_CUE_SLOT:
+            raise ValueError(f"A hot cue slot number must not exceed {MAX_CUE_SLOT}.")
 
     def _check_color(self) -> None:
         """Reject a color that rekordbox cannot store on this kind of cue."""

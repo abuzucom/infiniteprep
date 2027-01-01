@@ -5,6 +5,18 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.114.1] (2027-01-01)
+
+### Changed
+
+- The version advances from 0.114.0 to 0.114.1 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+
+### Fixed
+
+- A cue position past the float range and a hot cue slot past the database range raise `ValueError`, like every other invalid cue value. Both raised `OverflowError` before.
+- A cue edit without one of its fields or lists raises `ValueError`. The message names the missing value. The edit raised `KeyError` or `TypeError` before. The saved cues stay in both cases.
+- `tests/unit/test_cue_error_types.py` covers the error types and the saved cues after each failure.
+
 ## [0.114.0] (2026-12-31)
 
 ### Added
