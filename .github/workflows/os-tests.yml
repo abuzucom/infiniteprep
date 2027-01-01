@@ -80,6 +80,10 @@ jobs:
       # override of GITHUB_* variables. The shell removes the variable, as in
       # ci.yml. The command wraps the runner default pwsh template.
       - name: Run tests
+        # A template test copies the whole working tree. The copy of this
+        # tree outlasts the default shard limit.
+        env:
+          AGENTS_TEST_SHARD_TIMEOUT_SECONDS: '180'
         shell: pwsh -command "Remove-Item Env:GITHUB_EVENT_PATH -ErrorAction SilentlyContinue; . '{0}'; exit $LASTEXITCODE"
         run: python scripts/run_tests.py
       - name: Verify trusted GitHub CLI routing
