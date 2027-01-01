@@ -48,8 +48,8 @@ from infiniteprep.services.library_import.path_mapping import (
 )
 from infiniteprep.services.library_import.performance_data import (
     GRID_FIELD,
+    TrackPerformanceData,
     find_data_conflicts,
-    prepare_track,
 )
 from infiniteprep.services.library_import.plan import ImportPlan, build_source_group
 from infiniteprep.services.library_import.relocation import (
@@ -94,6 +94,7 @@ class LibraryImportResult:
     path_mappings: list[LibraryPathMapping] = field(default_factory=list)
     pending_values: list[ImportedPendingValue] = field(default_factory=list)
     error: str = ""
+    skipped_entries: list[str] = field(default_factory=list)
 
     @property
     def has_changes(self) -> bool:
@@ -172,7 +173,8 @@ class LibraryImportService:
             library=record,
             plan=plan,
             conflicts=list(plan.conflicts),
-            unresolved_paths=[*plan.unresolved_paths, *library.skipped_entries],
+            unresolved_paths=list(plan.unresolved_paths),
+            skipped_entries=list(library.skipped_entries),
             pending_fields=[*_pending_fields(outcome), *waiting_grids],
             relocations=list(plan.relocations),
             path_mappings=list(mappings),
@@ -202,11 +204,13 @@ class LibraryImportService:
             file_id = file_ids.get(track.source_path)
             if file_id not in durations or not (track.cues or track.tempo_markers):
                 continue
-            data = prepare_track(track, file_id, durations.pop(file_id))
-            if track.tempo_markers and data.grid is None:
+            duration = durations.pop(file_id)
+            data = TrackPerformanceData(file_id, track.cues, track.tempo_markers, duration)
+            grid = data.build_grid()
+            if track.tempo_markers and grid is None:
                 waiting.append(GRID_FIELD)
             plan.performance_data.append(data)
-            plan.conflicts.extend(find_data_conflicts(self.repo, data))
+            plan.conflicts.extend(find_data_conflicts(self.repo, data, grid))
         return waiting
 
     def _resolve_tracks(
