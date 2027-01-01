@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Final, Protocol, runtime_checkable
 
 from infiniteprep.services.library_import.models import SourceLibrary
+from infiniteprep.services.library_import.rekordbox_xml_reader import RekordboxXmlImporter
 
 
 @runtime_checkable
@@ -67,7 +68,7 @@ FORMAT_READER_ISSUES: Final[dict[str, tuple[str, ...]]] = {
 # The importers the app reads source libraries through. Each format reader
 # issue adds its importer here, so the desktop dialog and the headless
 # conversion pass of EXPORT-7 read every format the same way.
-BUILTIN_IMPORTERS: Final[tuple[LibraryImporter, ...]] = ()
+BUILTIN_IMPORTERS: Final[tuple[LibraryImporter, ...]] = (RekordboxXmlImporter(),)
 
 
 def production_registry(

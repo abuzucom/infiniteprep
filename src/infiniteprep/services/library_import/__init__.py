@@ -39,8 +39,10 @@ from infiniteprep.services.library_import.models import (
     ImportedPlaylist,
     ImportedTrack,
     ImportedValue,
+    LibraryReadError,
     SourceCollectionKind,
     SourceLibrary,
+    TempoMarker,
 )
 from infiniteprep.services.library_import.path_mapping import (
     PathMapping,
@@ -84,6 +86,7 @@ __all__ = [
     "LibraryImportResult",
     "LibraryImportService",
     "LibraryImporter",
+    "LibraryReadError",
     "LocatedLibrary",
     "MergeContext",
     "MergeOutcome",
@@ -97,6 +100,7 @@ __all__ = [
     "RelocationResult",
     "SourceCollectionKind",
     "SourceLibrary",
+    "TempoMarker",
     "TrackFileFacts",
     "apply_mapping",
     "build_source_group",

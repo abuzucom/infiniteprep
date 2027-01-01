@@ -22,6 +22,10 @@ from infiniteprep.domain.models import (
 )
 from infiniteprep.services.library_import.merge import FieldConflict, MergeOutcome, build_proposal
 from infiniteprep.services.library_import.models import ImportedPendingValue, SourceLibrary
+from infiniteprep.services.library_import.performance_data import (
+    TrackPerformanceData,
+    store_track_data,
+)
 from infiniteprep.services.library_import.relocation import RelocationResult
 
 
@@ -46,6 +50,7 @@ class ImportPlan:
     library_record: ImportedLibrary | None = None
     path_mappings: list[LibraryPathMapping] = field(default_factory=list)
     pending_values: list[ImportedPendingValue] = field(default_factory=list)
+    performance_data: list[TrackPerformanceData] = field(default_factory=list)
 
     def apply_merge(self, outcome: MergeOutcome) -> None:
         """Take the approved fields, the proposals, and the conflicts of a merge."""
@@ -69,6 +74,7 @@ class ImportPlan:
             or self.source_groups
             or self.library_record
             or self.path_mappings
+            or self.performance_data
         )
 
     def commit(
@@ -101,6 +107,8 @@ class ImportPlan:
                 repository.upsert_approved_field(item)
             for proposal in proposals:
                 repository.upsert_field_proposal(proposal)
+            for data in self.performance_data:
+                store_track_data(repository, data)
             if record is not None:
                 repository.upsert_imported_library(record)
             for mapping in mappings:
