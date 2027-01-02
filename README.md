@@ -475,6 +475,7 @@ Analysis:
 - The **Cues** button in the player opens the cue controls. **Add cue** places a
   cue at the playhead. Suggested cues come from a library import only.
 - A beat step of a cue uses the BPM of the track until the track has a beat grid.
+- A track with unsaved cue edits keeps the edits. Imported cues join as suggestions.
 
 Writing and export:
 

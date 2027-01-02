@@ -5,10 +5,11 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.116.0] (2027-01-01)
+## [0.117.0] (2027-01-01)
 
 ### Added
 
+- An import into a track with an unsaved cue draft adds its cues to the draft as suggestions. One undo removes the added cues. A save of the draft keeps the imported cues. `EditLifecycle.change_draft` adds the step inside the transaction of the import. `tests/unit/test_import_into_cue_draft.py` covers the draft, the undo, and a failed import.
 - The waveform shows the cues of the loaded track in **Overview** and **Zoom**. A saved cue has a solid line and a filled flag. A suggested cue has a dashed line and a hollow flag. The flag holds the pad letter of a hot cue or `M` for a memory cue.
 - A **Cues** button in the player opens the cue controls under the waveform. The controls play, add, move, accept, reject, and delete cues. The library table gives up the height, and the waveform keeps its height.
 - With open controls, a drag of a flag moves a cue. The **-1 beat** and **+1 beat** buttons follow the saved beat grid. Without a grid, the BPM sets the step. A cue stays in place when the next beat is outside the track. Without both, the buttons stay off.
@@ -28,7 +29,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- The version advances from 0.114.0 to 0.115.2 and then 0.116.0 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+- The version advances from 0.114.0 to 0.115.2, 0.116.0, and then 0.117.0 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
 
 ### Fixed
 
