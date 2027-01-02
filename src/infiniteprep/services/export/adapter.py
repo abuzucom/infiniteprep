@@ -26,6 +26,9 @@ class TrackReview:
     omissions: tuple[Omission, ...] = ()
     # A value with a close match. It stays out until the DJ approves the match (D168).
     approximations: tuple[ValueMapping, ...] = ()
+    # Plain text that tells the DJ why the destination cannot take the track at all. write() then
+    # never gets the track, and the report shows it as skipped.
+    skip_reason: str = ""
 
 
 @dataclass(frozen=True)

@@ -5,6 +5,26 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.118.0] (2027-01-02)
+
+### Added
+
+- **Export DJ library** writes the visible tracks to a rekordbox XML file (#149). The button sits beside **Import DJ library**. The file holds track details, BPM, key, colored hot cues, memory cues, and beat grids. The export uses the Python standard library and adds no dependency.
+- A preview lists every value that stays out. A press of **Export** writes the file. The final report names the saved file and the next step in rekordbox.
+- Screen readers hear that **Export** writes the file. A name without `.xml` gets a question with both names before a replacement. `tests/unit/test_rekordbox_export_clarity.py` covers both.
+- A busy cursor shows during the export. Screen readers hear the saved path and the next step. `tests/unit/test_rekordbox_export_feedback.py` covers both.
+- The preview names the file that **Export** writes or replaces. A library file of rekordbox gets a refusal before any replace question. `tests/unit/test_rekordbox_export_target.py` covers both.
+- The folders of installed rekordbox libraries appear as targets. The export refuses to replace a library file that rekordbox manages.
+- A grid gets a new tempo entry where a two-decimal tempo would move a beat by more than one millisecond.
+- The report lists memory cue colors, hot cues past slot H, catalog numbers, vinyl positions, styles, and online IDs as left out. A track without a length, in OGG format, or with an unreadable path stays out. The report gives the reason.
+- The file header names InfinitePrep as the product. Cue names and comments get no mark.
+- The `rekordbox-reader` CI job reads every exported fixture track with `openanalysis-convert` 3.4.0 (Apache-2.0). `Cargo.lock` pins it. The program never ships.
+- `tests/unit/test_rekordbox_xml_export.py`, `tests/unit/test_rekordbox_xml_round_trip.py`, `tests/unit/test_rekordbox_export_window.py`, and `tests/test_rekordbox_reader_job.py` cover the file, the import of the file, the window, and the CI job.
+
+### Changed
+
+- The version advances from 0.117.0 to 0.118.0 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+
 ## [0.117.0] (2027-01-01)
 
 ### Added

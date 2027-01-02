@@ -1,7 +1,8 @@
 """The export report: tracks on the left, the chosen track's omissions on the right.
 
 Closest matches that wait for an approval sit below. An approval applies to later exports with
-the same exporter version and destination profile (D168 to D170).
+the same exporter version and destination profile (D168 to D170). With a confirm label, the
+dialog shows a preview and returns Accepted only after a press of that button.
 """
 
 from __future__ import annotations
@@ -55,6 +56,10 @@ from infiniteprep.ui.export_report_model import (
 logger = logging.getLogger(__name__)
 
 WINDOW_TITLE: Final[str] = "Export report"
+PREVIEW_TITLE: Final[str] = "Check before export"
+CLOSE_LABEL: Final[str] = "Close"
+CANCEL_LABEL: Final[str] = "Cancel"
+CONFIRM_HINT_FORMAT: Final[str] = "Press {label} to write the file. Cancel writes nothing."
 DIALOG_WIDTH: Final[int] = 960
 DIALOG_HEIGHT: Final[int] = 600
 TRACK_HEADERS: Final[tuple[str, ...]] = ("Track", "Status", "Audio file")
@@ -77,15 +82,25 @@ class ExportReportDialog(QDialog):
     """Show what one destination got from each track, and take approvals of closest matches."""
 
     def __init__(
-        self, report: DestinationReport, approve: ApproveMappings, parent: QWidget | None = None
+        self,
+        report: DestinationReport,
+        approve: ApproveMappings,
+        parent: QWidget | None = None,
+        *,
+        confirm_label: str = "",
+        note: str = "",
     ) -> None:
-        """Build the dialog. approve stores the matches, such as export_mappings.approve."""
+        """Build the dialog. approve stores the matches, such as export_mappings.approve.
+
+        confirm_label names the button that starts the export, such as "Export". note adds one
+        line below the summary.
+        """
         super().__init__(parent)
         self._report = report
         self._approve = approve
         self._just_approved: set[ValueMapping] = set()
         self._was_shown = False
-        self.setWindowTitle(WINDOW_TITLE)
+        self.setWindowTitle(PREVIEW_TITLE if confirm_label else WINDOW_TITLE)
         # A scaled laptop screen can be smaller than the usual size.
         self.resize(
             QSize(DIALOG_WIDTH, DIALOG_HEIGHT).boundedTo(self.screen().availableGeometry().size())
@@ -93,17 +108,36 @@ class ExportReportDialog(QDialog):
         root = QVBoxLayout(self)
         self.summary_label = _plain_label(self)
         self.summary_label.setText(summary_text(report))
-        self.setAccessibleDescription(self.summary_label.text())
+        self.setAccessibleDescription(f"{self.summary_label.text()} {note}".strip())
         root.addWidget(self.summary_label)
+        self.note_label = _plain_label(self)
+        self.note_label.setText(note)
+        self.note_label.setVisible(bool(note))
+        root.addWidget(self.note_label)
         root.addWidget(self._build_tables(), stretch=1)
         root.addWidget(self._build_match_section())
-        self.close_btn = QPushButton("Close", self)
-        # Enter must not close the report, because the check marks would be lost.
-        self.close_btn.setAutoDefault(False)
-        root.addWidget(self.close_btn, alignment=Qt.AlignmentFlag.AlignRight)
-        self.close_btn.clicked.connect(self.accept)
+        root.addLayout(self._build_end_buttons(confirm_label))
         self._fill_tracks()
         self._fill_matches()
+
+    def _build_end_buttons(self, confirm_label: str) -> QHBoxLayout:
+        """Build Close for a report, or Cancel and the confirm button for a preview."""
+        self.close_btn = QPushButton(CANCEL_LABEL if confirm_label else CLOSE_LABEL, self)
+        self.confirm_btn = QPushButton(confirm_label, self)
+        self.confirm_btn.setVisible(bool(confirm_label))
+        if confirm_label:
+            hint = CONFIRM_HINT_FORMAT.format(label=confirm_label)
+            self.confirm_btn.setAccessibleDescription(hint)
+            self.setAccessibleDescription(f"{self.accessibleDescription()} {hint}")
+        row = QHBoxLayout()
+        row.addStretch()
+        for button in (self.close_btn, self.confirm_btn):
+            # Enter must not close the report, because the check marks would be lost.
+            button.setAutoDefault(False)
+            row.addWidget(button)
+        self.close_btn.clicked.connect(self.reject if confirm_label else self.accept)
+        self.confirm_btn.clicked.connect(self.accept)
+        return row
 
     def _build_tables(self) -> QSplitter:
         """Place the track table beside the message and the values of the chosen track."""
@@ -196,10 +230,12 @@ class ExportReportDialog(QDialog):
             announce(self.message_label, spoken_summary(track, self.detail_table.rowCount()))
 
     def showEvent(self, event: QShowEvent) -> None:
-        """Speak the first track once the dialog opens. A hidden dialog cannot speak."""
+        """Speak the note and the first track on opening. A hidden dialog cannot speak."""
         super().showEvent(event)
         if not self._was_shown:
             self._was_shown = True
+            if self.note_label.text():
+                announce(self.note_label, self.note_label.text())
             self._speak_selected_track()
 
     def _fill_details(self, track: TrackReport) -> None:

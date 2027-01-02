@@ -51,7 +51,7 @@ ADAPTER_ERROR_TEXT: Final[str] = (
 class _PlannedTrack:
     """One track as the adapter gets it, with its report before the write."""
 
-    # None after a failed review. The track then stays out of the write.
+    # None after a failed review or a skip. The track then stays out of the write.
     approved: ApprovedTrack | None
     report: TrackReport
 
@@ -110,6 +110,15 @@ def _plan_track(
             message=REVIEW_ERROR_TEXT if isinstance(error, OSError) else REVIEW_DEFECT_TEXT,
         )
         return _PlannedTrack(None, failed)
+    if review.skip_reason:
+        skipped = TrackReport(
+            track.file_id,
+            track.path,
+            ExportStatus.SKIPPED,
+            omissions=track.held_back,
+            message=review.skip_reason,
+        )
+        return _PlannedTrack(None, skipped)
     # Two cues can share a color. The report names each value once.
     mappings = tuple(dict.fromkeys(review.approximations))
     usable = tuple(mapping for mapping in mappings if mapping in approved)

@@ -1,0 +1,11 @@
+# A second reader for the rekordbox XML export. It runs in CI only and never ships.
+[package]
+name = "rekordbox-reader"
+version = "0.0.0"
+edition = "2021"
+publish = false
+license = "BSD-3-Clause"
+
+[dependencies]
+openanalysis-convert = "=3.4.0"
+serde_json = "=1.0.158"
