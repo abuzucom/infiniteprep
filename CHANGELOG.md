@@ -34,6 +34,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Keep the `abuzucom/agents-personas` 1.20.8 pin of the review callers.
 - Skip the new `abuzucom/agents` test files in Ruff. Raise the shard limit
   of the Windows gate tests in `os-tests.yml`.
+- Keep LF line endings in every working tree through `.gitattributes`.
 - The version advances from 0.114.0 to 0.115.2, 0.116.0, and then 0.117.0 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
 
 ### Fixed

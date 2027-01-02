@@ -1,5 +1,6 @@
-# Normalize line endings: LF in repo, platform-native in working tree.
-* text=auto
+# Normalize line endings: LF in the repository and in every working tree.
+# Tests hash the checked-out bytes of the icon files.
+* text=auto eol=lf
 
 # Keep policy inputs within the byte limit on every platform.
 AGENTS.md text eol=lf
