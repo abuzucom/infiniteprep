@@ -43,9 +43,14 @@ from infiniteprep.services.usb.models import (
 
 DISKUTIL_LIST_COMMAND: Final[tuple[str, ...]] = ("diskutil", "list", "-plist")
 DISKUTIL_INFO_COMMAND: Final[tuple[str, ...]] = ("diskutil", "info", "-plist")
-# diskutil emits whole disks (diskN) or single-suffix partitions (diskNsM) in
-# list output; identifiers with deeper sN chains are outside the accepted shape.
+# Whole disks (diskN) and single-suffix partitions (diskNsM). Device lookups, probes,
+# physical stores, and partition entries accept no other name.
 MACOS_DEVICE_SAFE_RE: Final[re.Pattern[str]] = re.compile(r"^disk\d+(?:s\d+)?$")
+# A mounted APFS snapshot adds a second suffix to the name of its volume (diskNsMsK).
+# A Mac with a sealed system volume lists one under APFSVolumes with the root mount.
+MACOS_SNAPSHOT_RE: Final[re.Pattern[str]] = re.compile(r"^disk\d+s\d+s\d+$")
+PARTITIONS_KEY: Final[str] = "Partitions"
+APFS_VOLUMES_KEY: Final[str] = "APFSVolumes"
 MAX_PLIST_OUTPUT_BYTES: Final[int] = 8 * 1024 * 1024
 MAX_STDERR_BYTES: Final[int] = 64 * 1024
 CHUNK_BYTES: Final[int] = 64 * 1024
@@ -237,14 +242,26 @@ def _sanitize_diskutil_identifier(value: Any) -> str:
     return raw
 
 
+def _is_snapshot_identifier(identifier: str | None) -> bool:
+    """Return True for the device name of a mounted APFS snapshot."""
+    return identifier is not None and MACOS_SNAPSHOT_RE.match(identifier) is not None
+
+
+def _sanitize_volume_identifier(value: Any) -> str:
+    """Validate an APFS volume identifier, which can also name a mounted snapshot."""
+    raw = clean_str(value)
+    if raw is not None and _is_snapshot_identifier(raw):
+        return raw
+    return _sanitize_diskutil_identifier(value)
+
+
 def _partition_number_from_identifier(identifier: str, fallback_index: int) -> int:
-    """Derive the partition number from a diskNsM identifier suffix.
+    """Derive the partition number from the first suffix of an identifier.
 
     APFS container volumes keep their container volume index as the partition
-    number. Validation guarantees at most one sN suffix per identifier, so the
-    suffix is unambiguous.
+    number. A snapshot (diskNsMsK) keeps the index of its volume.
     """
-    match = re.search(r"s(\d+)$", identifier)
+    match = re.match(r"^disk\d+s(\d+)", identifier)
     if match and int(match.group(1)) > 0:
         return int(match.group(1))
     return fallback_index
@@ -366,8 +383,10 @@ class MacOSDriveInspector:
         """Validate identifiers and partition structure before any info invocation."""
         for entry in entries:
             _sanitize_diskutil_identifier(entry.get("DeviceIdentifier"))
-            for part_dict in MacOSDriveInspector._partition_entries(entry):
+            for part_dict in MacOSDriveInspector._mapping_entries(entry, PARTITIONS_KEY):
                 _sanitize_diskutil_identifier(part_dict.get("DeviceIdentifier"))
+            for volume_dict in MacOSDriveInspector._mapping_entries(entry, APFS_VOLUMES_KEY):
+                _sanitize_volume_identifier(volume_dict.get("DeviceIdentifier"))
 
     def _run_info_plist(self, identifier: str) -> dict[str, Any]:
         """Run diskutil info -plist for one device identifier and validate the mapping."""
@@ -465,20 +484,17 @@ class MacOSDriveInspector:
         )
 
     @staticmethod
-    def _partition_entries(entry: dict[str, Any]) -> list[dict[str, Any]]:
-        """Collect partition and APFS volume mappings, validating plist structure."""
-        collected: list[dict[str, Any]] = []
-        for key in ("Partitions", "APFSVolumes"):
-            raw = entry.get(key)
-            if raw is None:
-                continue
-            if not isinstance(raw, list):
-                raise InspectionParseError(f"diskutil '{key}' must be a list or null.")
-            for item in raw:
-                if not isinstance(item, dict):
-                    raise InspectionParseError(f"diskutil '{key}' entry is not a mapping.")
-                collected.append(item)
-        return collected
+    def _mapping_entries(entry: dict[str, Any], key: str) -> list[dict[str, Any]]:
+        """Return the mappings of one entry list, validating plist structure."""
+        raw = entry.get(key)
+        if raw is None:
+            return []
+        if not isinstance(raw, list):
+            raise InspectionParseError(f"diskutil '{key}' must be a list or null.")
+        for item in raw:
+            if not isinstance(item, dict):
+                raise InspectionParseError(f"diskutil '{key}' entry is not a mapping.")
+        return raw
 
     @staticmethod
     def _is_container_entry(entry: dict[str, Any]) -> bool:
@@ -567,7 +583,7 @@ class MacOSDriveInspector:
         """Return True when one of the entry's devices matches the target identifier."""
         part_dicts = self._partition_and_volume_entries(entry, volumes_by_disk)
         return any(
-            _sanitize_diskutil_identifier(part_dict.get("DeviceIdentifier")) == target_name
+            _sanitize_volume_identifier(part_dict.get("DeviceIdentifier")) == target_name
             for part_dict in part_dicts
         )
 
@@ -577,8 +593,12 @@ class MacOSDriveInspector:
         parent_scheme: str | None,
         fallback_index: int,
     ) -> tuple[PartitionInfo, list[tuple[str, SpaceInfo]]]:
-        """Parse one partition entry, querying volume info for mounted volumes only."""
-        identifier = _sanitize_diskutil_identifier(part_dict.get("DeviceIdentifier"))
+        """Parse one partition entry, querying volume info for mounted volumes only.
+
+        APFS snapshots are read-only by design. The record states it even when the
+        volume info lacks the flag, so the export preflight refuses the drive.
+        """
+        identifier = _sanitize_volume_identifier(part_dict.get("DeviceIdentifier"))
         mount_point = sanitize_mount_point(part_dict.get("MountPoint"))
         mount_points = (mount_point,) if mount_point else ()
         volume_info = self._run_info_plist(identifier) if mount_point else None
@@ -603,7 +623,8 @@ class MacOSDriveInspector:
             uuid=clean_str(part_dict.get("VolumeUUID"))
             or clean_str(part_dict.get("PartitionUUID")),
             mount_points=mount_points,
-            is_read_only=_info_flag(volume_info, "Read-Only Volume") if volume_info else False,
+            is_read_only=_is_snapshot_identifier(identifier)
+            or (_info_flag(volume_info, "Read-Only Volume") if volume_info else False),
         )
         return partition, space_entries
 

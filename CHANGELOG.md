@@ -5,6 +5,17 @@ This file documents every notable project change.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.117.1] (2027-01-02)
+
+### Changed
+
+- The version advances from 0.117.0 to 0.117.1 in `pyproject.toml`, `src/infiniteprep/__init__.py`, and `requirements-lock.txt`.
+
+### Fixed
+
+- **Import DJ Library** opens on a Mac that runs from a system snapshot. The drive check refused the device name of the snapshot, such as `disk3s1s1`. The USB drive list failed for the same reason.
+- The drive check accepts a snapshot name only in the APFS volume list. A snapshot counts as read-only. A USB export refuses a drive that holds one. `tests/unit/test_macos_snapshot_names.py` covers the import, the drive list, and the names that stay refused.
+
 ## [0.117.0] (2027-01-01)
 
 ### Added
